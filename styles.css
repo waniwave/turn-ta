@@ -6675,3 +6675,629 @@ html, body {
     max-width: 240px;
   }
 }
+
+/* ==========================================================================
+   9-Slot Expansion Toggle Board & PeerJS Online Friend Match UI
+   Strictly 6-color palette (design-spec-c.md), Dela Gothic One + Zen Kaku Gothic New
+   ========================================================================== */
+
+.match-select-screen .sub-screen-inner {
+  gap: 8px;
+}
+
+.exp-board-card {
+  flex: 0 0 auto;
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border: 2px solid var(--bg-night);
+  outline: 2px solid var(--accent-amber);
+  border-radius: 5px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exp-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.exp-board-title {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--bg-night);
+}
+
+.exp-board-pool-pill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+  white-space: nowrap;
+}
+
+.exp-grid-9 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.exp-slot-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-muted);
+  background: rgba(23, 26, 46, 0.06);
+  color: var(--bg-night);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.exp-slot-tile:active:not(.is-future) {
+  transform: scale(0.98);
+}
+
+.exp-slot-tile.is-on {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border-color: var(--bg-night);
+  box-shadow: inset 0 0 0 1.5px var(--accent-amber);
+}
+
+.exp-slot-tile.is-off {
+  background: rgba(23, 26, 46, 0.07);
+  color: var(--ink-muted);
+  border-color: var(--ink-muted);
+}
+
+.exp-slot-tile.is-future {
+  background: rgba(74, 78, 105, 0.11);
+  color: var(--ink-muted);
+  border: 1px dashed rgba(74, 78, 105, 0.48);
+  opacity: 0.56;
+  cursor: default;
+}
+
+.exp-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.exp-slot-badge {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.exp-slot-status {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 8.5px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.exp-slot-status.is-on {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+.exp-slot-status.is-off {
+  background: rgba(74, 78, 105, 0.22);
+  color: var(--ink-muted);
+}
+
+.exp-slot-status.is-future {
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 8px;
+  padding: 0;
+}
+
+.exp-slot-name {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1.15;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exp-slot-tile.is-on .exp-slot-name {
+  color: var(--accent-amber);
+}
+
+.exp-slot-tile.is-future .exp-slot-name {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 9.5px;
+}
+
+.exp-slot-count {
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.exp-min-warn {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-vermilion);
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* Shared compact rules card & stacked mode cards on Match Select */
+.mode-card-rules {
+  flex: 0 0 auto;
+  padding: 9px 10px;
+  gap: 7px;
+  outline-width: 1.5px;
+}
+
+.mode-rules-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.match-select-screen .mode-option-group {
+  gap: 3px;
+}
+
+.match-select-screen .mode-option-label {
+  font-size: 10.5px;
+}
+
+.match-select-screen .seg-btn {
+  padding: 6px 6px;
+}
+
+.match-select-screen .seg-main {
+  font-size: 12px;
+}
+
+.match-select-screen .seg-sub {
+  font-size: 9px;
+}
+
+.match-select-screen .match-mode-stack {
+  gap: 8px;
+}
+
+.match-select-screen .mode-card-cpu,
+.match-select-screen .mode-card-online {
+  padding: 10px 11px;
+  gap: 7px;
+}
+
+.match-select-screen .mode-card-title {
+  font-size: 16px;
+}
+
+.match-select-screen .mode-card-desc {
+  font-size: 10.5px;
+  margin-top: 1px;
+}
+
+.match-select-screen .mode-start-btn {
+  padding: 9px 12px;
+  font-size: 14.5px;
+  margin-top: 0;
+}
+
+.mode-ready-tag.is-online {
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
+.online-entry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.online-entry-btn {
+  width: 100%;
+  padding: 9px 8px;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+
+/* Modal expansion toggle chips */
+.modal-exp-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modal-exp-chip {
+  appearance: none;
+  flex: 1 1 45%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-muted);
+  background: rgba(23, 26, 46, 0.06);
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modal-exp-chip.is-on {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border-color: var(--bg-night);
+  box-shadow: inset 0 0 0 1.5px var(--accent-amber);
+}
+
+.modal-exp-state {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(74, 78, 105, 0.2);
+}
+
+.modal-exp-chip.is-on .modal-exp-state {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+/* ===== Online Friend Match Lobby Screen ===== */
+.online-lobby-card {
+  gap: 11px;
+}
+
+.online-lobby-card.is-error-card {
+  outline-color: var(--accent-vermilion);
+}
+
+.online-room-code-box {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border: 2px solid var(--accent-amber);
+  border-radius: 5px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+}
+
+.online-room-code-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--wood-90);
+}
+
+.online-room-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.online-room-code-val {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 28px;
+  letter-spacing: 0.16em;
+  color: var(--accent-amber);
+  user-select: text;
+}
+
+.online-copy-btn {
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border-color: var(--accent-amber);
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+
+.online-status-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.online-status-pill.is-waiting {
+  background: var(--amber-18);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+}
+
+.online-status-pill.is-connected {
+  background: var(--teal-20);
+  color: var(--accent-teal);
+  border: 1px solid var(--accent-teal);
+}
+
+.online-lobby-card > .online-status-pill.is-connected {
+  background: var(--bg-night);
+  color: var(--accent-teal);
+}
+
+.online-config-summary {
+  background: rgba(23, 26, 46, 0.06);
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 4px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.online-config-head {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--bg-night);
+  border-bottom: 1px solid rgba(74, 78, 105, 0.35);
+  padding-bottom: 4px;
+  margin-bottom: 2px;
+}
+
+.online-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.online-cfg-key {
+  font-weight: 700;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.online-cfg-val {
+  font-weight: 700;
+  color: var(--bg-night);
+  text-align: right;
+}
+
+.seg-group.seg-group-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.seg-group.seg-group-3 .seg-btn {
+  padding: 7px 4px;
+}
+
+.seg-group.seg-group-3 .seg-main {
+  font-size: 11.5px;
+}
+
+.online-join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.room-code-input {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 5px;
+  border: 2.5px solid var(--bg-night);
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 24px;
+  letter-spacing: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+}
+
+.room-code-input::placeholder {
+  color: var(--ink-muted);
+  letter-spacing: 0.08em;
+  font-size: 16px;
+}
+
+.room-code-input:focus {
+  border-color: var(--accent-teal);
+  box-shadow: 0 0 0 2px var(--accent-teal);
+}
+
+.online-status-banner {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  border: 1.5px solid var(--accent-amber);
+}
+
+.online-lobby-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.online-inline-error,
+.online-error-box {
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: rgba(226, 85, 63, 0.14);
+  border: 1.5px solid var(--accent-vermilion);
+  color: var(--bg-night);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.online-disconnect-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.online-rematch-note {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.online-rematch-note.is-ready {
+  color: var(--bg-night);
+  background: var(--teal-20);
+  border: 1px solid var(--accent-teal);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.online-rematch-note.is-warn {
+  color: var(--accent-vermilion);
+}
+
+/* Compact iPhone SE (375x667) tuning for zero-scroll Match Select & Online Lobby */
+@media (max-height: 700px) and (max-width: 859px) {
+  .match-select-screen {
+    padding: 6px 10px;
+  }
+
+  .match-select-screen .sub-screen-inner {
+    gap: 5px;
+  }
+
+  .match-select-screen .sub-header {
+    padding-bottom: 5px;
+  }
+
+  .match-select-screen .sub-header-title {
+    font-size: 17px;
+  }
+
+  .exp-board-card {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+
+  .exp-board-title {
+    font-size: 11px;
+  }
+
+  .exp-board-pool-pill {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
+
+  .exp-grid-9 {
+    gap: 3.5px;
+  }
+
+  .exp-slot-tile {
+    padding: 3.5px 5px;
+    gap: 1px;
+  }
+
+  .exp-slot-badge {
+    font-size: 8px;
+  }
+
+  .exp-slot-status {
+    font-size: 7.5px;
+    padding: 0.5px 3px;
+  }
+
+  .exp-slot-name {
+    font-size: 10px;
+  }
+
+  .mode-card-rules {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .mode-rules-grid {
+    gap: 4px;
+  }
+
+  .match-select-screen .seg-btn {
+    padding: 4px 5px;
+    gap: 1px;
+  }
+
+  .match-select-screen .seg-main {
+    font-size: 11px;
+  }
+
+  .match-select-screen .seg-sub {
+    font-size: 8px;
+  }
+
+  .match-select-screen .match-mode-stack {
+    gap: 5px;
+  }
+
+  .match-select-screen .mode-card-cpu,
+  .match-select-screen .mode-card-online {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+
+  .match-select-screen .mode-card-title {
+    font-size: 14px;
+  }
+
+  .match-select-screen .mode-card-desc {
+    font-size: 9.5px;
+  }
+
+  .match-select-screen .mode-start-btn,
+  .online-entry-btn {
+    padding: 7px 8px;
+    font-size: 12.5px;
+  }
+}
