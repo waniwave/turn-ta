@@ -19,6 +19,7 @@ import {
   frontDir,
   getAllActions,
   inBoard,
+  manhattan,
   otherSide,
   unitAt,
 } from './rules.ts';
@@ -30,6 +31,7 @@ function cloneState(state: GameState): GameState {
     initialPool: [...state.initialPool],
     pool: [...state.pool],
     picks: { A: [...state.picks.A], B: [...state.picks.B] },
+    reserve: { ...state.reserve },
     units: state.units.map((u) => ({ ...u })),
     traps: state.traps.map((t) => ({ ...t })),
     passes: { ...state.passes },
@@ -134,6 +136,7 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
     pickTurn,
     battleFirst,
     placeTurn: null,
+    reserve: { A: null, B: null },
     units: [],
     traps: [],
     turnSide: null,
@@ -441,8 +444,8 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
 
     case 'soutou':
       if (target && target.side !== u.side) {
-        const dmg = target.hp >= 6 ? 4 : 1;
-        emitActiveUse(st, u, dmg === 4 ? 'HP6以上特効（4ダメ）' : '老の一撃（1ダメ）', 'attack', {
+        const dmg = target.hp >= 6 ? 4 : 2;
+        emitActiveUse(st, u, dmg === 4 ? 'HP6以上特効（4ダメ）' : '老の一撃（2ダメ）', 'attack', {
           targetUid: target.uid,
           toX: target.x,
           toY: target.y,
@@ -453,13 +456,21 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
 
     case 'wani':
       if (target && target.side !== u.side) {
-        emitActiveUse(st, u, '引き寄せ咬撃（引寄＋1ダメ）', 'pull', {
-          targetUid: target.uid,
-          toX: target.x,
-          toY: target.y,
-        });
-        applyDamage(st, target, 1, 'ワニ（本物）', { bySide: u.side });
-        if (target.hp > 0) {
+        const isAdj = manhattan(u, target) === 1;
+        const dmg = isAdj ? 2 : 1;
+        emitActiveUse(
+          st,
+          u,
+          isAdj ? '至近咬撃（隣接2ダメ）' : '引き寄せ咬撃（引寄＋1ダメ）',
+          isAdj ? 'attack' : 'pull',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, 'ワニ（本物）', { bySide: u.side });
+        if (target.hp > 0 && !isAdj) {
           pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
         }
       }
@@ -489,12 +500,12 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
 
     case 'kisei':
       if (target && target.side !== u.side) {
-        emitActiveUse(st, u, '書き込み規制（1ダメ＋封じ）', 'seal', {
+        emitActiveUse(st, u, '書き込み規制（2ダメ＋封じ）', 'seal', {
           targetUid: target.uid,
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '書き込み規制', { bySide: u.side });
+        applyDamage(st, target, 2, '書き込み規制', { bySide: u.side });
         target.sealed = 2;
         if (target.hp > 0) {
           st.lastEvents.push({ type: 'status', uid: target.uid, status: 'sealed' });
@@ -732,21 +743,30 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
 
   if (action.type === 'COMMIT_PLACEMENT') {
     if (state.phase !== 'place' || state.placeTurn !== action.side) return state;
-    const expected = [...state.picks[action.side]].sort();
-    const provided = [...action.slots].sort();
+    const expected = state.picks[action.side];
+    if (expected.length !== 3 || action.slots.length !== 3) return state;
+
+    const placedEntries = action.slots
+      .map((cardId, x) => ({ cardId, x }))
+      .filter((entry): entry is { cardId: string; x: number } => entry.cardId !== null);
+
+    // v0.9 Reserve rule: place exactly 2 of the 3 drafted cards; the remaining 1 becomes open reserve
+    if (placedEntries.length !== 2) return state;
+    const placedIds = placedEntries.map((e) => e.cardId);
     if (
-      provided.length !== 3 ||
-      expected.length !== 3 ||
-      expected.some((id, i) => id !== provided[i])
+      placedIds[0] === placedIds[1] ||
+      !expected.includes(placedIds[0]) ||
+      !expected.includes(placedIds[1])
     ) {
       return state;
     }
+    const reserveCardId = expected.find((id) => !placedIds.includes(id)) ?? null;
+    if (!reserveCardId) return state;
 
     const st = cloneState(state);
     const y = backRow(action.side);
     const placements: Array<{ cardId: string; x: number; y: number }> = [];
-    for (let x = 0; x < 3; x++) {
-      const cardId = action.slots[x];
+    for (const { cardId, x } of placedEntries) {
       const card = getCard(cardId);
       st.units.push({
         uid: `u_${st.nextUid++}`,
@@ -763,14 +783,18 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       });
       placements.push({ cardId, x, y });
     }
+    st.reserve[action.side] = reserveCardId;
     st.lastEvents.push({
       type: 'place_commit',
       side: action.side,
       placements,
+      reserveCardId,
     });
-    st.log.push(`${sideName(st, action.side)}の初期配置が完了`);
+    st.log.push(
+      `${sideName(st, action.side)}の初期配置が完了（控え：${getCard(reserveCardId).name}）`,
+    );
 
-    if (aliveUnits(st).length === 6) {
+    if (aliveUnits(st, 'A').length === 2 && aliveUnits(st, 'B').length === 2) {
       st.phase = 'battle';
       st.placeTurn = null;
       st.turnSide = st.battleFirst;
@@ -796,6 +820,45 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
     const u = findUnit(st, action.uid);
     if (!u || u.side !== currentSide) return state;
     executeActive(st, action);
+  } else if (action.type === 'DEPLOY') {
+    const reserveId = st.reserve[currentSide];
+    const expectedY = backRow(currentSide);
+    if (
+      !reserveId ||
+      reserveId !== action.cardId ||
+      action.y !== expectedY ||
+      !inBoard(action.x, action.y) ||
+      unitAt(st, action.x, action.y)
+    ) {
+      return state;
+    }
+    const card = getCard(reserveId);
+    const deployedUnit: UnitState = {
+      uid: `u_${st.nextUid++}`,
+      cardId: reserveId,
+      side: currentSide,
+      x: action.x,
+      y: action.y,
+      hp: card.hp,
+      maxhp: card.hp,
+      charged: false,
+      sealed: 0,
+      moveLock: 0,
+      centerCount: 0,
+    };
+    st.units.push(deployedUnit);
+    st.reserve[currentSide] = null;
+    st.lastEvents.push({
+      type: 'deploy',
+      uid: deployedUnit.uid,
+      side: currentSide,
+      cardId: reserveId,
+      cardName: card.name,
+      x: action.x,
+      y: action.y,
+      isThreat: !!card.threat,
+    });
+    checkTrap(st, deployedUnit);
   } else if (action.type === 'PASS') {
     if (!action.forced) {
       if (st.passes[currentSide] >= 2) return state;
