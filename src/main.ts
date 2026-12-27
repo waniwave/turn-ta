@@ -2,7 +2,9 @@ import type {
   ActiveEffectKind,
   BattleAction,
   Coord,
+  DraftFirstPref,
   ExpansionPreset,
+  GameAction,
   GameEvent,
   GameState,
   LotteryMode,
@@ -34,21 +36,35 @@ import {
   isChougouBlockedAt,
   isChougouCard,
   isNewlyScorchedCell,
+  makeSeed,
   manhattan,
   moveDestinations,
   otherSide,
   reduceGame,
+  reduceGameForSide,
   unitAt,
 } from './engine/index.ts';
 import {
+  EXPANSION_SLOTS,
   expansionIdsForPreset,
-  expansionPresetLabel,
+  formatActiveExpansionsSummary,
+  getAllExpansions,
   getCard,
   getCardsForExpansions,
   getPieceShapeForCard,
+  getTotalCardsForExpansions,
   MOVE_DETAIL,
   MOVE_LABEL,
+  normalizeExpansionIds,
 } from './expansions/registry.ts';
+import {
+  generateMatchId,
+  generateRoomCode,
+  normalizeRoomCode,
+  PeerRoomClient,
+  type OnlineMatchConfig,
+  type OnlineMessage,
+} from './net/peerClient.ts';
 import { CURRY_TRANSFORMED_ART } from './expansions/exp02/cards.ts';
 import { renderMoveDotsSVG } from './ui/moveDots.ts';
 import { sfx } from './audio/sfx.ts';
@@ -99,11 +115,69 @@ interface CutinItem {
   kind: ActiveEffectKind | 'passive';
 }
 
-type Screen = 'title' | 'match-select' | 'dex' | 'settings' | 'story-select' | 'story-adv' | 'game';
+type Screen =
+  | 'title'
+  | 'match-select'
+  | 'online-lobby'
+  | 'dex'
+  | 'settings'
+  | 'story-select'
+  | 'story-adv'
+  | 'game';
 type DexTab = 'cards' | 'glossary';
 type DexFilter = 'all' | 'threat' | 'counter' | 'standard';
-type DexExpansionTab = 'exp01' | 'exp02' | 'all';
+type DexExpansionTab = string;
 type SettingsTab = 'general' | 'rules' | 'credits';
+
+type OnlineLobbyView =
+  | 'host-creating'
+  | 'host-waiting'
+  | 'guest-join'
+  | 'guest-connecting'
+  | 'guest-waiting'
+  | 'error';
+
+interface OnlineState {
+  active: boolean;
+  role: 'host' | 'guest' | null;
+  localSide: Side;
+  lobbyView: OnlineLobbyView;
+  roomCode: string;
+  joinInput: string;
+  matchId: string | null;
+  actionSeq: number;
+  connected: boolean;
+  peerDisconnected: boolean;
+  opponentLeft: boolean;
+  disconnectMessage: string | null;
+  errorMessage: string | null;
+  copiedToast: boolean;
+  rematchRequestedByPeer: boolean;
+  rematchWaiting: boolean;
+  syncedConfig: OnlineMatchConfig | null;
+}
+
+function createEmptyOnlineState(): OnlineState {
+  return {
+    active: false,
+    role: null,
+    localSide: 'A',
+    lobbyView: 'guest-join',
+    roomCode: '',
+    joinInput: '',
+    matchId: null,
+    actionSeq: 0,
+    connected: false,
+    peerDisconnected: false,
+    opponentLeft: false,
+    disconnectMessage: null,
+    errorMessage: null,
+    copiedToast: false,
+    rematchRequestedByPeer: false,
+    rematchWaiting: false,
+    syncedConfig: null,
+  };
+}
 
 function isRushCard(cardId: string): boolean {
   return cardId === 'neko' || cardId === 'empty_retort';
@@ -193,9 +267,13 @@ interface UiState {
   resultOverlayReady: boolean;
   resultOverlayDismissed: boolean;
   /** Settings */
-  expansionPreset: ExpansionPreset;
+  activeExpansions: string[];
+  draftFirstPref: DraftFirstPref;
+  expansionMinWarn: boolean;
   lottery: LotteryMode;
   killsToWin: 3 | 2;
+  /** Online P2P session state */
+  online: OnlineState;
 }
 
 const rootEl = document.getElementById('app')!;
@@ -257,7 +335,8 @@ function persistSettings(): void {
   savePersistedSettings({
     muted: sfx.muted,
     animSpeed: ui.animSpeed,
-    expansionPreset: ui.expansionPreset,
+    activeExpansions: normalizeExpansionIds(ui.activeExpansions),
+    draftFirstPref: ui.draftFirstPref,
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     storyFirstClear: ui.storyFirstClear,
@@ -304,7 +383,7 @@ const ui: UiState = {
   ep2ErosionWarningVisible: false,
   game: createInitialState({
     mode: 'cpu',
-    expansionIds: expansionIdsForPreset(initialSettings.expansionPreset),
+    expansionIds: initialSettings.activeExpansions,
     lottery: initialSettings.lottery,
     killsToWin: initialSettings.killsToWin,
   }),
@@ -328,10 +407,531 @@ const ui: UiState = {
   animSpeed: initialSettings.animSpeed,
   resultOverlayReady: false,
   resultOverlayDismissed: false,
-  expansionPreset: initialSettings.expansionPreset,
+  activeExpansions: [...initialSettings.activeExpansions],
+  draftFirstPref: initialSettings.draftFirstPref,
+  expansionMinWarn: false,
   lottery: initialSettings.lottery,
   killsToWin: initialSettings.killsToWin,
+  online: createEmptyOnlineState(),
 };
+
+let peerClient: PeerRoomClient | null = null;
+let minWarnTimer: number | null = null;
+let copyToastTimer: number | null = null;
+
+function isOnlineMode(): boolean {
+  return ui.online.active && ui.game.mode === 'online';
+}
+
+function localSide(): Side {
+  return ui.online.active ? ui.online.localSide : 'A';
+}
+
+function remoteSide(): Side {
+  return otherSide(localSide());
+}
+
+function visualSideClass(side: Side): 'side-A' | 'side-B' {
+  return side === localSide() ? 'side-A' : 'side-B';
+}
+
+function opponentShortLabel(): string {
+  if (ui.online.active) {
+    return ui.online.role === 'host' ? 'ゲスト' : 'ホスト';
+  }
+  const storyEp = getActiveStoryEpisode();
+  return storyEp ? storyEp.opponentShort : 'CPU';
+}
+
+function opponentFullLabel(): string {
+  if (ui.online.active) {
+    return ui.online.role === 'host' ? 'フレンド（ゲスト）' : 'フレンド（ホスト）';
+  }
+  const storyEp = getActiveStoryEpisode();
+  return storyEp ? storyEp.opponentName : 'CPU';
+}
+
+function draftFirstPrefLabel(pref: DraftFirstPref): string {
+  if (pref === 'host') return 'ホスト先手（バトル後攻）';
+  if (pref === 'guest') return 'ゲスト先手（バトル後攻）';
+  return 'ランダム（自動抽選）';
+}
+
+function getCurrentOnlineConfig(): OnlineMatchConfig {
+  return {
+    expansionIds: normalizeExpansionIds(ui.activeExpansions),
+    lottery: ui.lottery,
+    killsToWin: ui.killsToWin,
+    draftFirstPref: ui.draftFirstPref,
+  };
+}
+
+function toggleExpansionId(expId: string): void {
+  const slot = EXPANSION_SLOTS.find((s) => s.id === expId && s.implemented);
+  if (!slot) return;
+  const current = normalizeExpansionIds(ui.activeExpansions);
+  if (current.includes(expId)) {
+    if (current.length <= 1) {
+      // At least 1 expansion must remain ON
+      ui.expansionMinWarn = true;
+      if (minWarnTimer !== null) window.clearTimeout(minWarnTimer);
+      minWarnTimer = window.setTimeout(() => {
+        minWarnTimer = null;
+        ui.expansionMinWarn = false;
+        render();
+      }, 1800);
+      sfx.playWoodClack(320, 0.14);
+      render();
+      return;
+    }
+    ui.activeExpansions = normalizeExpansionIds(current.filter((id) => id !== expId));
+  } else {
+    ui.activeExpansions = normalizeExpansionIds([...current, expId]);
+  }
+  ui.expansionMinWarn = false;
+  persistSettings();
+  sfx.playWoodClack(560, 0.14);
+  if (ui.online.active && ui.online.role === 'host' && ui.online.connected && ui.screen === 'online-lobby') {
+    sendOnlineRoomConfig();
+  }
+  render();
+}
+
+function cleanupOnlineSession(sendLeave = true): void {
+  if (peerClient) {
+    if (sendLeave) peerClient.leaveAndDestroy();
+    else peerClient.destroy();
+    peerClient = null;
+  }
+  if (copyToastTimer !== null) {
+    window.clearTimeout(copyToastTimer);
+    copyToastTimer = null;
+  }
+  ui.online = createEmptyOnlineState();
+}
+
+function sendOnlineRoomConfig(): void {
+  if (!peerClient || ui.online.role !== 'host') return;
+  const config = getCurrentOnlineConfig();
+  ui.online.syncedConfig = config;
+  peerClient.send({ type: 'ROOM_CONFIG', config });
+}
+
+function beginOnlineMatchFromInit(msg: Extract<OnlineMessage, { type: 'MATCH_INIT' }>): void {
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  ui.activeStoryEpisodeId = null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
+
+  ui.online.matchId = msg.matchId;
+  ui.online.actionSeq = 0;
+  ui.online.syncedConfig = msg.config;
+  ui.online.peerDisconnected = false;
+  ui.online.opponentLeft = false;
+  ui.online.disconnectMessage = null;
+  ui.online.rematchRequestedByPeer = false;
+  ui.online.rematchWaiting = false;
+
+  ui.screen = 'game';
+  const derived = createInitialState({
+    mode: 'online',
+    expansionIds: msg.config.expansionIds,
+    lottery: msg.config.lottery,
+    killsToWin: msg.config.killsToWin,
+    seed: msg.seed,
+    battleFirst: msg.battleFirst,
+  });
+  const poolMatches =
+    derived.initialPool.length === msg.initialPool.length &&
+    derived.initialPool.every((id, i) => id === msg.initialPool[i]);
+  ui.game = poolMatches
+    ? derived
+    : createInitialState({
+        mode: 'online',
+        expansionIds: msg.config.expansionIds,
+        lottery: msg.config.lottery,
+        killsToWin: msg.config.killsToWin,
+        seed: msg.seed,
+        battleFirst: msg.battleFirst,
+        fixedPool: msg.initialPool,
+      });
+  ui.draftFocusId = ui.game.initialPool[0] ?? null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = null;
+  ui.selectedUnitUid = null;
+  ui.deployMode = false;
+  ui.inspectedUnitUid = null;
+  ui.inspectedCardId = null;
+  ui.inspectedReserveSide = null;
+  ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  sfx.playWoodClack(460, 0.2);
+  render();
+}
+
+function hostStartOnlineMatch(): void {
+  if (!peerClient || !ui.online.active || ui.online.role !== 'host' || !ui.online.connected) return;
+  const config = getCurrentOnlineConfig();
+  const seed = makeSeed();
+  const battleFirst: Side | undefined =
+    config.draftFirstPref === 'host'
+      ? 'B'
+      : config.draftFirstPref === 'guest'
+        ? 'A'
+        : undefined;
+  const initial = createInitialState({
+    mode: 'online',
+    expansionIds: config.expansionIds,
+    lottery: config.lottery,
+    killsToWin: config.killsToWin,
+    seed,
+    battleFirst,
+  });
+  const initMsg: Extract<OnlineMessage, { type: 'MATCH_INIT' }> = {
+    type: 'MATCH_INIT',
+    matchId: generateMatchId(),
+    config,
+    seed,
+    battleFirst: initial.battleFirst,
+    initialPool: [...initial.initialPool],
+  };
+  peerClient.send(initMsg);
+  beginOnlineMatchFromInit(initMsg);
+}
+
+function handleOnlineMessage(msg: OnlineMessage): void {
+  if (!ui.online.active) return;
+
+  if (msg.type === 'LEAVE') {
+    ui.online.connected = false;
+    ui.online.peerDisconnected = true;
+    ui.online.opponentLeft = true;
+    ui.online.disconnectMessage = '相手がルームから退出しました（対戦終了）。';
+    if (ui.screen === 'online-lobby') {
+      if (ui.online.role === 'host') {
+        ui.online.lobbyView = 'host-waiting';
+      } else {
+        ui.online.lobbyView = 'error';
+        ui.online.errorMessage = 'ホストがルームを閉じました。';
+      }
+    }
+    render();
+    return;
+  }
+
+  if (msg.type === 'HELLO') {
+    if (ui.online.role === 'host') {
+      ui.online.connected = true;
+      ui.online.peerDisconnected = false;
+      ui.online.opponentLeft = false;
+      ui.online.disconnectMessage = null;
+      // If a match is already in progress, sync full state so guest resumes seamlessly
+      if (
+        ui.screen === 'game' &&
+        ui.game.mode === 'online' &&
+        ui.online.matchId &&
+        (msg.reconnectMatchId === ui.online.matchId || ui.game.phase !== 'end')
+      ) {
+        peerClient?.send({
+          type: 'STATE_SYNC',
+          matchId: ui.online.matchId,
+          seq: ui.online.actionSeq,
+          state: ui.game,
+          config: ui.online.syncedConfig ?? getCurrentOnlineConfig(),
+        });
+      } else {
+        sendOnlineRoomConfig();
+      }
+      render();
+    }
+    return;
+  }
+
+  if (msg.type === 'ROOM_CONFIG') {
+    if (ui.online.role === 'guest') {
+      ui.online.syncedConfig = msg.config;
+      ui.online.connected = true;
+      ui.online.peerDisconnected = false;
+      ui.online.opponentLeft = false;
+      if (ui.screen === 'online-lobby') {
+        ui.online.lobbyView = 'guest-waiting';
+      }
+      render();
+    }
+    return;
+  }
+
+  if (msg.type === 'MATCH_INIT') {
+    if (ui.online.role === 'guest') {
+      beginOnlineMatchFromInit(msg);
+    }
+    return;
+  }
+
+  if (msg.type === 'STATE_SYNC') {
+    if (ui.online.role === 'guest') {
+      clearCpuTimer();
+      clearResultOverlayTimer();
+      clearTransientAnimations();
+      ui.online.matchId = msg.matchId;
+      ui.online.actionSeq = msg.seq;
+      ui.online.syncedConfig = msg.config;
+      ui.online.connected = true;
+      ui.online.peerDisconnected = false;
+      ui.online.opponentLeft = false;
+      ui.online.disconnectMessage = null;
+      ui.screen = 'game';
+      ui.game = {
+        ...msg.state,
+        lastEvents: [],
+      };
+      ui.selectedUnitUid = null;
+      ui.deployMode = false;
+      ui.nekoRushDest = null;
+      ui.destroyedGhosts = [];
+      ui.resultOverlayReady = ui.game.phase === 'end' && !!ui.game.winner;
+      ui.resultOverlayDismissed = false;
+      render();
+    }
+    return;
+  }
+
+  if (msg.type === 'ACTION') {
+    if (ui.screen !== 'game' || ui.game.mode !== 'online') return;
+    if (ui.online.matchId && msg.matchId !== ui.online.matchId) return;
+    if (msg.seq <= ui.online.actionSeq) return;
+    ui.online.actionSeq = msg.seq;
+    dispatch(msg.action, { fromRemote: true });
+    return;
+  }
+
+  if (msg.type === 'REMATCH_REQUEST') {
+    if (ui.online.role === 'host' && ui.game.phase === 'end') {
+      ui.online.rematchRequestedByPeer = true;
+      render();
+    }
+    return;
+  }
+}
+
+async function openOnlineHostLobby(): Promise<void> {
+  cleanupOnlineSession(false);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  const code = generateRoomCode(6);
+  ui.screen = 'online-lobby';
+  ui.modal = null;
+  ui.online = {
+    ...createEmptyOnlineState(),
+    active: true,
+    role: 'host',
+    localSide: 'A',
+    lobbyView: 'host-creating',
+    roomCode: code,
+    syncedConfig: getCurrentOnlineConfig(),
+  };
+  render();
+
+  const client = new PeerRoomClient('host', code, {
+    onRoomReady: (readyCode) => {
+      if (peerClient !== client) return;
+      ui.online.roomCode = readyCode;
+      ui.online.lobbyView = 'host-waiting';
+      render();
+    },
+    onPeerConnected: () => {
+      if (peerClient !== client) return;
+      ui.online.connected = true;
+      ui.online.peerDisconnected = false;
+      ui.online.opponentLeft = false;
+      ui.online.disconnectMessage = null;
+      sfx.playWoodClack(620, 0.16);
+      if (ui.screen === 'game' && ui.game.mode === 'online' && ui.online.matchId) {
+        client.send({
+          type: 'STATE_SYNC',
+          matchId: ui.online.matchId,
+          seq: ui.online.actionSeq,
+          state: ui.game,
+          config: ui.online.syncedConfig ?? getCurrentOnlineConfig(),
+        });
+      } else {
+        sendOnlineRoomConfig();
+      }
+      render();
+    },
+    onMessage: (msg) => {
+      if (peerClient !== client) return;
+      handleOnlineMessage(msg);
+    },
+    onPeerDisconnected: (reason) => {
+      if (peerClient !== client) return;
+      ui.online.connected = false;
+      ui.online.peerDisconnected = true;
+      if (!ui.online.opponentLeft) {
+        ui.online.disconnectMessage = reason;
+      }
+      render();
+    },
+    onError: (message) => {
+      if (peerClient !== client) return;
+      if (ui.screen === 'online-lobby' && ui.online.lobbyView === 'host-creating') {
+        ui.online.lobbyView = 'error';
+        ui.online.errorMessage = message;
+      } else if (ui.screen === 'game') {
+        ui.online.peerDisconnected = true;
+        ui.online.disconnectMessage = message;
+      } else {
+        ui.online.errorMessage = message;
+      }
+      render();
+    },
+  });
+
+  peerClient = client;
+  try {
+    await client.startHost();
+  } catch (err) {
+    if (peerClient !== client) return;
+    client.destroy();
+    peerClient = null;
+    ui.online.lobbyView = 'error';
+    ui.online.errorMessage =
+      err instanceof Error ? err.message : 'ルームの作成に失敗しました。';
+    render();
+  }
+}
+
+function openOnlineGuestLobby(): void {
+  cleanupOnlineSession(false);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  ui.screen = 'online-lobby';
+  ui.modal = null;
+  ui.online = {
+    ...createEmptyOnlineState(),
+    active: true,
+    role: 'guest',
+    localSide: 'B',
+    lobbyView: 'guest-join',
+    joinInput: '',
+  };
+  render();
+}
+
+async function connectGuestToRoom(rawCode: string, reconnectMatchId?: string | null): Promise<void> {
+  const code = normalizeRoomCode(rawCode);
+  ui.online.joinInput = code;
+  if (code.length < 4) {
+    ui.online.errorMessage = '6文字のルームコードを入力してください。';
+    render();
+    return;
+  }
+
+  if (peerClient) {
+    peerClient.destroy();
+    peerClient = null;
+  }
+
+  const isReconnect = Boolean(reconnectMatchId && ui.screen === 'game');
+  ui.online.active = true;
+  ui.online.role = 'guest';
+  ui.online.localSide = 'B';
+  ui.online.roomCode = code;
+  ui.online.errorMessage = null;
+  if (!isReconnect) {
+    ui.online.lobbyView = 'guest-connecting';
+  } else {
+    ui.online.disconnectMessage = 'ホストへ再接続しています…';
+  }
+  render();
+
+  const client = new PeerRoomClient('guest', code, {
+    onPeerConnected: () => {
+      if (peerClient !== client) return;
+      ui.online.connected = true;
+      ui.online.peerDisconnected = false;
+      ui.online.opponentLeft = false;
+      ui.online.disconnectMessage = null;
+      sfx.playWoodClack(620, 0.16);
+      client.send({
+        type: 'HELLO',
+        version: APP_VERSION,
+        reconnectMatchId: reconnectMatchId ?? ui.online.matchId,
+      });
+      if (!isReconnect) {
+        ui.online.lobbyView = 'guest-waiting';
+      }
+      render();
+    },
+    onMessage: (msg) => {
+      if (peerClient !== client) return;
+      handleOnlineMessage(msg);
+    },
+    onPeerDisconnected: (reason) => {
+      if (peerClient !== client) return;
+      ui.online.connected = false;
+      ui.online.peerDisconnected = true;
+      if (!ui.online.opponentLeft) {
+        ui.online.disconnectMessage = reason;
+      }
+      if (ui.screen === 'online-lobby') {
+        ui.online.lobbyView = 'error';
+        ui.online.errorMessage = ui.online.disconnectMessage || reason;
+      }
+      render();
+    },
+    onError: (message) => {
+      if (peerClient !== client) return;
+      if (ui.screen === 'game') {
+        ui.online.peerDisconnected = true;
+        ui.online.disconnectMessage = message;
+      } else {
+        ui.online.lobbyView = 'error';
+        ui.online.errorMessage = message;
+      }
+      render();
+    },
+  });
+
+  peerClient = client;
+  try {
+    await client.startGuest();
+  } catch (err) {
+    if (peerClient !== client) return;
+    client.destroy();
+    peerClient = null;
+    const msg = err instanceof Error ? err.message : 'ルームへの参加に失敗しました。';
+    if (isReconnect && ui.screen === 'game') {
+      ui.online.peerDisconnected = true;
+      ui.online.disconnectMessage = msg;
+    } else {
+      ui.online.lobbyView = 'error';
+      ui.online.errorMessage = msg;
+    }
+    render();
+  }
+}
+
+window.addEventListener('beforeunload', () => {
+  if (peerClient) {
+    peerClient.leaveAndDestroy();
+    peerClient = null;
+  }
+});
 
 // Active transient animation handles & timers (cleanly cancellable on skip or next action)
 let activeAnimations: Animation[] = [];
@@ -440,6 +1040,9 @@ function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
   clearCpuTimer();
   clearResultOverlayTimer();
   clearTransientAnimations();
+  if (screen !== 'online-lobby' && screen !== 'game') {
+    cleanupOnlineSession(true);
+  }
   ui.screen = screen;
   ui.modal = null;
   ui.animEvents = [];
@@ -689,15 +1292,21 @@ function skipStoryAdv(): void {
 }
 
 function startNewGame(opts?: {
+  expansionIds?: string[];
   expansionPreset?: ExpansionPreset;
   lottery?: LotteryMode;
   killsToWin?: 3 | 2;
   seed?: number;
 }): void {
+  cleanupOnlineSession(true);
   clearCpuTimer();
   clearResultOverlayTimer();
   clearTransientAnimations();
-  if (opts?.expansionPreset) ui.expansionPreset = opts.expansionPreset;
+  if (opts?.expansionIds) {
+    ui.activeExpansions = normalizeExpansionIds(opts.expansionIds);
+  } else if (opts?.expansionPreset) {
+    ui.activeExpansions = expansionIdsForPreset(opts.expansionPreset);
+  }
   if (opts?.lottery) ui.lottery = opts.lottery;
   if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
   persistSettings();
@@ -710,7 +1319,7 @@ function startNewGame(opts?: {
   ui.screen = 'game';
   ui.game = createInitialState({
     mode: 'cpu',
-    expansionIds: expansionIdsForPreset(ui.expansionPreset),
+    expansionIds: ui.activeExpansions,
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     seed: opts?.seed,
@@ -772,12 +1381,32 @@ function estimateActionAnimDuration(events: GameEvent[]): number {
   return ms(dur);
 }
 
-function dispatch(action: Parameters<typeof reduceGame>[1]): void {
+function dispatch(
+  action: GameAction,
+  opts?: { fromRemote?: boolean },
+): void {
   const prevState = ui.game;
   const prevPhase = prevState.phase;
   const prevUnits = prevState.units.map((u) => ({ ...u }));
-  const next = reduceGame(prevState, action);
-  if (next === prevState) return;
+
+  let next: GameState;
+  if (isOnlineMode()) {
+    const expectedActor = opts?.fromRemote ? remoteSide() : localSide();
+    next = reduceGameForSide(prevState, action, expectedActor);
+    if (next === prevState) return;
+    if (!opts?.fromRemote) {
+      ui.online.actionSeq++;
+      peerClient?.send({
+        type: 'ACTION',
+        matchId: ui.online.matchId ?? '',
+        seq: ui.online.actionSeq,
+        action,
+      });
+    }
+  } else {
+    next = reduceGame(prevState, action);
+    if (next === prevState) return;
+  }
 
   clearTransientAnimations();
   clearResultOverlayTimer();
@@ -811,18 +1440,20 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
   // Trigger audio cues from structured events
   playEventSounds(next.lastEvents);
 
+  const me = localSide();
+
   // When transitioning into placement phase, prepare player's staging slots
   if (prevPhase === 'draft' && next.phase === 'place') {
     ui.placeSlots = [null, null, null];
-    ui.placeSelectedCardId = next.picks.A[0] ?? null;
-    ui.inspectedCardId = next.picks.A[0] ?? null;
+    ui.placeSelectedCardId = next.picks[me][0] ?? null;
+    ui.inspectedCardId = next.picks[me][0] ?? null;
     ui.inspectedReserveSide = null;
   }
 
   // When entering battle, focus first alive player unit
   if (prevPhase === 'place' && next.phase === 'battle') {
     ui.placeSelectedCardId = null;
-    const firstOwn = aliveUnits(next, 'A')[0];
+    const firstOwn = aliveUnits(next, me)[0];
     ui.inspectedUnitUid = firstOwn?.uid ?? null;
     ui.inspectedCardId = firstOwn?.cardId ?? null;
     ui.inspectedReserveSide = null;
@@ -920,7 +1551,7 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
 
 function playMatchEndSound(winner: Side | 'draw'): void {
   if (winner === 'draw') sfx.playMatchEnd('draw');
-  else if (winner === 'A') sfx.playMatchEnd('win');
+  else if (winner === localSide()) sfx.playMatchEnd('win');
   else sfx.playMatchEnd('lose');
 }
 
@@ -1196,12 +1827,18 @@ function playCutinQueue(items: CutinItem[]): void {
 
     sfx.playActiveCutin(item.isThreat);
 
+    const cutinSideLabel =
+      item.side === localSide()
+        ? '自軍'
+        : isOnlineMode()
+          ? `敵軍 ${opponentShortLabel()}`
+          : '敵軍 CPU';
     host.innerHTML = `
-      <div class="active-cutin side-${item.side} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind}">
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind}">
         <div class="cutin-art"><img src="${card.artPath}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
           <div class="cutin-meta">
-            <span class="cutin-side-pill">${item.side === 'A' ? '自軍' : '敵軍 CPU'}</span>
+            <span class="cutin-side-pill">${escapeHtml(cutinSideLabel)}</span>
             <span>${item.kind === 'passive' ? 'パッシブ発動' : '効果発動'}</span>
           </div>
           <div class="cutin-card-name">${escapeHtml(item.cardName)}</div>
@@ -1322,7 +1959,8 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
       }
       const avgY =
         targetYs.length > 0 ? targetYs.reduce((sum, v) => sum + v, 0) / targetYs.length : 1;
-      cutinHost.classList.toggle('cutin-top', avgY >= 2.5);
+      const visualAvgY = localSide() === 'B' ? 4 - avgY : avgY;
+      cutinHost.classList.toggle('cutin-top', visualAvgY >= 2.5);
     }
     playCutinQueue(cutins);
   }
@@ -1474,7 +2112,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         );
       } else {
         const strokeColor =
-          ui.game.units.find((u) => u.uid === moveEv.uid)?.side === 'A' ? '#6cc8bd' : '#e2553f';
+          ui.game.units.find((u) => u.uid === moveEv.uid)?.side === localSide() ? '#6cc8bd' : '#e2553f';
         addSvgEl(svg, 'circle', {
           cx: from.cx,
           cy: from.cy,
@@ -1515,10 +2153,10 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         cx: dest.cx,
         cy: dest.cy,
         r: Math.min(dest.w, dest.h) * 0.42,
-        stroke: deployEv.side === 'A' ? '#6cc8bd' : '#e2553f',
+        stroke: deployEv.side === localSide() ? '#6cc8bd' : '#e2553f',
         class: 'fx-ring',
       });
-      spawnFxTag(fxLayer, dest.cx, dest.cy - 12, '出撃', deployEv.side === 'A' ? 'heal' : 'push');
+      spawnFxTag(fxLayer, dest.cx, dest.cy - 12, '出撃', deployEv.side === localSide() ? 'heal' : 'push');
     }
     if (el) {
       el.classList.add('anim-moving');
@@ -1892,6 +2530,7 @@ function getInspectedUnit(): UnitState | undefined {
 }
 
 function getWinReasonDescription(st: GameState): { short: string; detail: string } {
+  const me = localSide();
   const detail: WinDetail = st.winDetail || st.winReason || 'annihilation';
   if (st.winner === 'draw') {
     if (detail === 'erosion') {
@@ -1913,7 +2552,7 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
     return {
       short: '侵食ペナルティ決着',
       detail:
-        st.winner === 'A'
+        st.winner === me
           ? '決着理由：侵食ペナルティにより敵軍ユニットが全滅'
           : '決着理由：侵食ペナルティにより自軍ユニットが全滅',
     };
@@ -1921,7 +2560,7 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
   if (detail === 'trap') {
     return {
       short: '罠撃破による決着',
-      detail: '決着理由：罠（ゆ虐の檻）のダメージで最終ユニット撃破',
+      detail: '決着理由：罠のダメージで最終ユニット撃破',
     };
   }
   if (detail === 'kills') {
@@ -1934,7 +2573,7 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
   const lostWithReserve = loser !== null && st.reserve[loser] !== null;
   return {
     short:
-      st.winner === 'A'
+      st.winner === me
         ? lostWithReserve
           ? '相手盤面全滅（控え残し）'
           : '相手ユニット全滅'
@@ -1942,7 +2581,7 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
           ? '自軍盤面全滅（控え残し）'
           : '自軍ユニット全滅',
     detail:
-      st.winner === 'A'
+      st.winner === me
         ? lostWithReserve
           ? '決着理由：相手が控え未出撃のまま盤面の2体を全滅させた'
           : '決着理由：敵軍ユニットを全滅させた'
@@ -1955,42 +2594,42 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
 // ===== RENDER HELPERS =====
 
 function renderHeader(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
   const storyEp = getActiveStoryEpisode();
-  const oppLabel = storyEp ? storyEp.opponentShort : 'CPU';
-  const aAlive = aliveUnits(st, 'A').length;
-  const bAlive = aliveUnits(st, 'B').length;
-  const aTotal = st.phase === 'draft' ? st.picks.A.length : 3;
-  const bTotal = st.phase === 'draft' ? st.picks.B.length : 3;
+  const oppLabel = opponentShortLabel();
+  const myAlive = aliveUnits(st, me).length;
+  const oppAlive = aliveUnits(st, opp).length;
 
   let phaseText = '';
   let erosionCls = '';
   if (st.phase === 'draft') {
-    phaseText = st.pickTurn === 'A' ? 'ドラフト：あなた' : `ドラフト：${oppLabel}思考中`;
+    phaseText = st.pickTurn === me ? 'ドラフト：あなた' : `ドラフト：${oppLabel}思考中`;
   } else if (st.phase === 'place') {
     phaseText =
-      st.placeTurn === 'A'
-        ? `初期配置（${st.battleFirst === 'A' ? '後出し' : '先配置'}）`
+      st.placeTurn === me
+        ? `初期配置（${st.battleFirst === me ? '後出し' : '先配置'}）`
         : `初期配置：${oppLabel}`;
   } else if (st.phase === 'battle') {
-    const turnTag = st.turnSide === 'A' ? 'あなたの手番' : `${oppLabel}の手番`;
+    const turnTag = st.turnSide === me ? 'あなたの手番' : `${oppLabel}の手番`;
     phaseText = `第${st.round}巡・${turnTag}`;
     if (st.round >= 12) erosionCls = 'erosion-active';
   } else {
     phaseText =
       st.winner === 'draw'
         ? `決着：引き分け（${st.turnCount}手）`
-        : `決着：${st.winner === 'A' ? 'あなた勝利' : `${oppLabel}勝利`}（${st.turnCount}手）`;
+        : `決着：${st.winner === me ? 'あなた勝利' : `${oppLabel}勝利`}（${st.turnCount}手）`;
   }
 
   const renderSidePips = (side: Side) => {
-    const clsSide = side === 'B' ? 'enemy' : 'player';
+    const clsSide = side === opp ? 'enemy' : 'player';
     if (st.phase === 'draft') {
       const picked = st.picks[side].length;
       return [0, 1, 2]
         .map((i) => `<span class="pip ${clsSide} ${i < picked ? 'alive' : 'dead'}"></span>`)
         .join('');
     }
-    const alive = side === 'B' ? bAlive : aAlive;
+    const alive = side === opp ? oppAlive : myAlive;
     const hasReserve = st.reserve[side] !== null ? 1 : 0;
     return [0, 1, 2]
       .map((i) => {
@@ -2000,14 +2639,19 @@ function renderHeader(st: GameState): string {
       .join('');
   };
 
-  const enemyPips = renderSidePips('B');
-  const playerPips = renderSidePips('A');
+  const enemyPips = renderSidePips(opp);
+  const playerPips = renderSidePips(me);
+  const brandSub = isOnlineMode()
+    ? `オンライン・${ui.online.role === 'host' ? 'ホスト' : 'ゲスト'} [${ui.online.roomCode}]`
+    : storyEp
+      ? `${storyEp.numeral}・${storyEp.opponentShort}戦`
+      : `宿場番付合戦 ${APP_VERSION}`;
 
   return `
     <header class="top-header">
       <div class="brand-block">
         <span class="brand-title">ターンタ</span>
-        <span class="brand-sub">${storyEp ? `${escapeHtml(storyEp.numeral)}・${escapeHtml(storyEp.opponentShort)}戦` : `宿場番付合戦 ${APP_VERSION}`}</span>
+        <span class="brand-sub">${escapeHtml(brandSub)}</span>
       </div>
       <div class="header-status">
         <span class="phase-pill ${erosionCls}">${escapeHtml(phaseText)}</span>
@@ -2237,6 +2881,8 @@ function renderTutorialGuideBar(st: GameState): string {
 }
 
 function renderDraftRibbon(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
   const storyEp = getActiveStoryEpisode();
   const isFixedTut = Boolean(storyEp?.isFixedTutorial);
   const renderSlots = (side: Side) => {
@@ -2249,8 +2895,8 @@ function renderDraftRibbon(st: GameState): string {
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? 'focused' : '';
-        const enemyFixedCls = side === 'B' && storyEp && !isFixedTut ? 'is-enemy-fixed' : '';
-        const sideCls = side === 'B' ? 'is-enemy-slot' : 'is-player-slot';
+        const enemyFixedCls = side === opp && storyEp && !isFixedTut ? 'is-enemy-fixed' : '';
+        const sideCls = side === opp ? 'is-enemy-slot' : 'is-player-slot';
         return `
           <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? 'is-threat' : ''} ${focused}"
                data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}の効果を見る">
@@ -2262,34 +2908,38 @@ function renderDraftRibbon(st: GameState): string {
       .join('');
   };
 
+  const oppShort = opponentShortLabel();
   const enemyLabel = storyEp
     ? isFixedTut
-      ? `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks.B.length}/3</span>`
-      : `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} 固定 ${st.picks.B.length}/3</span>`
-    : `<span class="strip-hanko enemy">相手</span><span>CPU ${st.picks.B.length}/3</span>`;
-  const playerLabel = `<span class="strip-hanko player">自分</span><span>あなた ${st.picks.A.length}/3</span>`;
+      ? `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks[opp].length}/3</span>`
+      : `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} 固定 ${st.picks[opp].length}/3</span>`
+    : `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(oppShort)} ${st.picks[opp].length}/3</span>`;
+  const selfTag = 'あなた';
+  const playerLabel = `<span class="strip-hanko player">自分</span><span>${escapeHtml(selfTag)} ${st.picks[me].length}/3</span>`;
 
   return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${storyEp && !isFixedTut ? 'is-story-fixed' : ''} ${st.pickTurn === 'B' ? 'active-turn' : ''}">
+      <div class="pick-strip enemy ${storyEp && !isFixedTut ? 'is-story-fixed' : ''} ${st.pickTurn === opp ? 'active-turn' : ''}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${enemyLabel}</span>
-          <span>${st.battleFirst === 'B' ? '先攻' : '後攻'}</span>
+          <span>${st.battleFirst === opp ? '先攻' : '後攻'}</span>
         </div>
-        <div class="pick-slots">${renderSlots('B')}</div>
+        <div class="pick-slots">${renderSlots(opp)}</div>
       </div>
-      <div class="pick-strip player ${st.pickTurn === 'A' ? 'active-turn' : ''}">
+      <div class="pick-strip player ${st.pickTurn === me ? 'active-turn' : ''}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${playerLabel}</span>
-          <span>${st.battleFirst === 'A' ? '先攻' : '後攻'}</span>
+          <span>${st.battleFirst === me ? '先攻' : '後攻'}</span>
         </div>
-        <div class="pick-slots">${renderSlots('A')}</div>
+        <div class="pick-slots">${renderSlots(me)}</div>
       </div>
     </div>
   `;
 }
 
 function renderDraftPool(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
   const justPicked = ui.animEvents.find((e) => e.type === 'draft_pick');
   const storyEp = getActiveStoryEpisode();
   const isFixedTut = isEp1TutorialActive();
@@ -2317,17 +2967,17 @@ function renderDraftPool(st: GameState): string {
         : '';
 
       const ownerCls =
-        owner === 'A'
+        owner === me
           ? 'picked picked-player'
-          : owner === 'B'
+          : owner === opp
             ? 'picked picked-enemy'
             : isStoryEnemyFixed
               ? 'is-story-enemy-fixed'
               : '';
 
       const stampHtml = owner
-        ? `<div class="picked-stamp side-${owner} ${stampAnim}">
-             <span class="picked-stamp-mark">${owner === 'A' ? '自分' : '相手'}</span>
+        ? `<div class="picked-stamp ${visualSideClass(owner)} ${stampAnim}">
+             <span class="picked-stamp-mark">${owner === me ? '自分' : '相手'}</span>
            </div>`
         : isStoryEnemyFixed
           ? `<div class="picked-stamp side-B is-story-fixed-stamp">
@@ -2409,7 +3059,7 @@ function renderPieceHtml(
 
   return `
     <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
-      <div class="piece side-${side} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''}" data-shape="${shape}">
+      <div class="piece ${visualSideClass(side)} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''}" data-shape="${shape}">
         <div class="piece-top-row">
           <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
           <div class="piece-stat-col">
@@ -2714,10 +3364,11 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     activeGuideText: null,
   };
 
-  if (st.phase !== 'battle' || st.turnSide !== 'A' || !ui.selectedUnitUid) {
+  const me = localSide();
+  if (st.phase !== 'battle' || st.turnSide !== me || !ui.selectedUnitUid) {
     return empty;
   }
-  const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A');
+  const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === me);
   if (!u) {
     return empty;
   }
@@ -2941,23 +3592,30 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
   const u = hl.unit;
   if (!u) return '';
 
+  // Visual coordinates (rotated 180deg when guest plays as side 'B')
+  const flipped = localSide() === 'B';
+  const vx = flipped ? BOARD_W - 1 - u.x : u.x;
+  const vy = flipped ? BOARD_H - 1 - u.y : u.y;
+  const aboveDy = flipped ? 1 : -1;
+  const belowDy = flipped ? -1 : 1;
+
   // Choose smart anchor position (above / below / inset) so tappable target cells are never covered
-  const aboveKey = `${u.x},${u.y - 1}`;
-  const belowKey = `${u.x},${u.y + 1}`;
+  const aboveKey = `${u.x},${u.y + aboveDy}`;
+  const belowKey = `${u.x},${u.y + belowDy}`;
   const isTargetKey = (k: string) =>
     hl.activeCells.has(k) ||
     hl.healCells.has(k) ||
     hl.nekoMultiDestCells.has(k) ||
     hl.nekoDirectEnemyCells.has(k);
-  const aboveIsTarget = u.y > 0 && isTargetKey(aboveKey);
-  const belowIsTarget = u.y < BOARD_H - 1 && isTargetKey(belowKey);
-  const aboveIsMove = u.y > 0 && hl.moveCells.has(aboveKey);
-  const belowIsMove = u.y < BOARD_H - 1 && hl.moveCells.has(belowKey);
+  const aboveIsTarget = vy > 0 && isTargetKey(aboveKey);
+  const belowIsTarget = vy < BOARD_H - 1 && isTargetKey(belowKey);
+  const aboveIsMove = vy > 0 && hl.moveCells.has(aboveKey);
+  const belowIsMove = vy < BOARD_H - 1 && hl.moveCells.has(belowKey);
 
   let posClass = 'pos-above';
   let posStyle = '';
 
-  if (u.y === 0) {
+  if (vy === 0) {
     if (!belowIsTarget && !belowIsMove) {
       posClass = 'pos-below';
       posStyle = `top: calc(20% + 4px);`;
@@ -2965,7 +3623,7 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
       posClass = 'pos-inset-top';
       posStyle = `top: 3px;`;
     }
-  } else if (u.y === BOARD_H - 1) {
+  } else if (vy === BOARD_H - 1) {
     if (!aboveIsTarget && !aboveIsMove) {
       posClass = 'pos-above';
       posStyle = `bottom: calc(20% + 4px);`;
@@ -2975,20 +3633,20 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
     }
   } else if (aboveIsTarget && belowIsTarget) {
     posClass = 'pos-inset-bottom';
-    posStyle = `bottom: calc(${(4 - u.y) * 20}% + 2px);`;
+    posStyle = `bottom: calc(${(4 - vy) * 20}% + 2px);`;
   } else {
     const aboveScore = (aboveIsTarget ? -100 : 0) + (aboveIsMove ? -20 : 0) + 2;
     const belowScore = (belowIsTarget ? -100 : 0) + (belowIsMove ? -20 : 0);
     if (aboveScore >= belowScore) {
       posClass = 'pos-above';
-      posStyle = `bottom: calc(${(5 - u.y) * 20}% + 4px);`;
+      posStyle = `bottom: calc(${(5 - vy) * 20}% + 4px);`;
     } else {
       posClass = 'pos-below';
-      posStyle = `top: calc(${(u.y + 1) * 20}% + 4px);`;
+      posStyle = `top: calc(${(vy + 1) * 20}% + 4px);`;
     }
   }
 
-  const colClass = `dock-col-${u.x}`;
+  const colClass = `dock-col-${vx}`;
   const isMoveActive = ui.actionSubMode === 'move' && hl.canMove;
   const isActiveSelected = ui.actionSubMode === 'active' && hl.canActivate;
   const isSelfReady = Boolean(hl.selfActive);
@@ -3032,12 +3690,13 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
 }
 
 function renderReserveBar(st: GameState, side: Side): string {
+  const me = localSide();
+  const isOpponent = side !== me;
   const isPlacePhase = st.phase === 'place';
   const reserveId = st.reserve[side];
-  const storyEp = getActiveStoryEpisode();
-  const oppShort = storyEp ? storyEp.opponentShort : 'CPU';
+  const oppShort = opponentShortLabel();
 
-  if (side === 'B') {
+  if (isOpponent) {
     // Top bar (enemy corner)
     if (isPlacePhase && !reserveId) {
       return `
@@ -3046,12 +3705,12 @@ function renderReserveBar(st: GameState, side: Side): string {
         </div>
       `;
     }
-    const aliveCount = aliveUnits(st, 'B').length;
+    const aliveCount = aliveUnits(st, side).length;
     if (!reserveId) {
       return `
         <div class="reserve-bar side-B">
           <span class="reserve-bar-note">敵盤面 ${aliveCount}体</span>
-          <div class="reserve-slot side-B is-empty" data-reserve-side="B" data-reserve-state="deployed">
+          <div class="reserve-slot side-B is-empty" data-reserve-side="${side}" data-reserve-state="deployed">
             <span class="reserve-slot-tag">敵控え</span>
             <span class="reserve-empty-text">出撃済</span>
           </div>
@@ -3059,16 +3718,16 @@ function renderReserveBar(st: GameState, side: Side): string {
       `;
     }
     const c = getCard(reserveId);
-    const isInspected = ui.inspectedReserveSide === 'B' && ui.inspectedCardId === reserveId;
+    const isInspected = ui.inspectedReserveSide === side && ui.inspectedCardId === reserveId;
     return `
       <div class="reserve-bar side-B">
         <span class="reserve-bar-note">${isPlacePhase ? `${escapeHtml(oppShort)} 配置済` : `敵盤面 ${aliveCount}体`}</span>
         <button type="button"
                 class="reserve-slot side-B ${c.threat ? 'is-threat' : ''} ${isInspected ? 'is-inspected' : ''}"
                 data-action="inspect-reserve"
-                data-side="B"
+                data-side="${side}"
                 data-card-id="${c.id}"
-                data-reserve-side="B"
+                data-reserve-side="${side}"
                 data-reserve-state="ready"
                 title="タップで敵の控え能力を確認">
           <span class="reserve-slot-tag">敵控え</span>
@@ -3080,14 +3739,14 @@ function renderReserveBar(st: GameState, side: Side): string {
     `;
   }
 
-  // Bottom bar (player A corner) — hidden during placement since tray is below
+  // Bottom bar (local player corner) — hidden during placement since tray is below
   if (isPlacePhase) return '';
 
-  const aliveCount = aliveUnits(st, 'A').length;
+  const aliveCount = aliveUnits(st, me).length;
   if (!reserveId) {
     return `
       <div class="reserve-bar side-A">
-        <div class="reserve-slot side-A is-empty" data-reserve-side="A" data-reserve-state="deployed">
+        <div class="reserve-slot side-A is-empty" data-reserve-side="${me}" data-reserve-state="deployed">
           <span class="reserve-slot-tag">自控え</span>
           <span class="reserve-empty-text">出撃済</span>
         </div>
@@ -3097,12 +3756,12 @@ function renderReserveBar(st: GameState, side: Side): string {
   }
 
   const c = getCard(reserveId);
-  const isMyTurn = st.phase === 'battle' && st.turnSide === 'A';
-  const deployDests = isMyTurn ? getDeployDestinations(st, 'A') : [];
+  const isMyTurn = st.phase === 'battle' && st.turnSide === me;
+  const deployDests = isMyTurn ? getDeployDestinations(st, me) : [];
   const canDeployNow = isMyTurn && deployDests.length > 0;
   const isBlockedFull = isMyTurn && deployDests.length === 0;
   const isActiveDeploy = ui.deployMode && canDeployNow;
-  const isInspected = ui.inspectedReserveSide === 'A' && ui.inspectedCardId === reserveId;
+  const isInspected = ui.inspectedReserveSide === me && ui.inspectedCardId === reserveId;
 
   const isFixedTut = isEp1TutorialActive();
   const tutGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
@@ -3142,7 +3801,7 @@ function renderReserveBar(st: GameState, side: Side): string {
               class="reserve-slot side-A ${c.threat ? 'is-threat' : ''} ${canDeployNow ? 'can-deploy' : ''} ${isActiveDeploy ? 'is-deploy-mode' : ''} ${isBlockedFull ? 'is-blocked' : ''} ${isInspected ? 'is-inspected' : ''} ${isTutReserveTarget ? 'tut-target-reserve' : ''} ${isTutReserveMasked ? 'tut-masked' : ''}"
               data-action="tap-own-reserve"
               data-card-id="${c.id}"
-              data-reserve-side="A"
+              data-reserve-side="${me}"
               data-reserve-state="${canDeployNow ? 'ready' : isBlockedFull ? 'blocked' : 'waiting'}"
               title="タップで能力確認・自手番なら出撃先を表示">
         <span class="reserve-slot-tag">自控え</span>
@@ -3157,6 +3816,9 @@ function renderReserveBar(st: GameState, side: Side): string {
 }
 
 function renderBoard(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
+  const flipped = me === 'B';
   const hl = getSelectedUnitHighlights(st);
   const erosionExpanded = ui.animEvents.some((e) => e.type === 'erosion_expand');
   const isFixedTut = isEp1TutorialActive();
@@ -3165,22 +3827,25 @@ function renderBoard(st: GameState): string {
   const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
 
   const deployCells = new Set<string>();
-  if (ui.deployMode && st.phase === 'battle' && st.turnSide === 'A' && st.reserve.A) {
+  if (ui.deployMode && st.phase === 'battle' && st.turnSide === me && st.reserve[me]) {
     if (isFixedTut) {
       if (tutBattleGuide && tutBattleGuide.step.kind === 'DEPLOY') {
         deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
       }
     } else {
-      for (const d of getDeployDestinations(st, 'A')) {
+      for (const d of getDeployDestinations(st, me)) {
         deployCells.add(`${d.x},${d.y}`);
       }
     }
   }
   const placedCount = ui.placeSlots.filter((s) => s !== null).length;
 
+  const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
+  const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
+
   let cellsHtml = '';
-  for (let y = 0; y < 5; y++) {
-    for (let x = 0; x < 3; x++) {
+  for (const y of rowOrder) {
+    for (const x of colOrder) {
       const key = `${x},${y}`;
       const ero = st.phase === 'battle' || st.phase === 'end' ? erosionDamageAt(st.round, x, y) : 0;
       const preview = st.phase === 'battle' ? getErosionPreviewAt(st.round, x, y) : null;
@@ -3205,7 +3870,7 @@ function renderBoard(st: GameState): string {
       let innerContent = '';
       let targetTagHtml = '';
 
-      if (st.phase === 'place' && st.placeTurn === 'A' && y === backRow('A')) {
+      if (st.phase === 'place' && st.placeTurn === me && y === backRow(me)) {
         const isTutTargetPlaceSlot = Boolean(
           isFixedTut && tutPlaceSub && tutPlaceSub.slot === x,
         );
@@ -3224,7 +3889,7 @@ function renderBoard(st: GameState): string {
         const stagedCardId = ui.placeSlots[x];
         if (stagedCardId) {
           const c = getCard(stagedCardId);
-          innerContent = renderPieceHtml(stagedCardId, 'A', {
+          innerContent = renderPieceHtml(stagedCardId, me, {
             hp: c.hp,
             maxhp: c.hp,
             selected: !isFixedTut && ui.placeSelectedCardId === stagedCardId,
@@ -3232,7 +3897,8 @@ function renderBoard(st: GameState): string {
             animCls: 'anim-slam',
           });
         } else {
-          const colLabel = x === 0 ? '左' : x === 1 ? '中' : '右';
+          const visualCol = flipped ? BOARD_W - 1 - x : x;
+          const colLabel = visualCol === 0 ? '左' : visualCol === 1 ? '中' : '右';
           if (isTutTargetPlaceSlot && tutPlaceSub?.cardId) {
             const targetCardName = tutPlaceSub.cardId === 'wani' ? 'ワニ' : 'ターマー';
             innerContent = `<div class="place-slot-hint tut-place-hint">ここをタップ<br>${targetCardName}</div>`;
@@ -3405,7 +4071,7 @@ function renderBoard(st: GameState): string {
       }
 
       const trapBadge = trap
-        ? `<span class="trap-badge ${trap.side === 'A' ? 'own-trap' : ''}">罠</span>`
+        ? `<span class="trap-badge ${trap.side === me ? 'own-trap' : ''}">罠</span>`
         : '';
 
       cellsHtml += `
@@ -3421,12 +4087,12 @@ function renderBoard(st: GameState): string {
   }
 
   const showSkipChip =
-    (st.phase === 'battle' && st.turnSide === 'B') ||
+    (!isOnlineMode() && st.phase === 'battle' && st.turnSide === 'B') ||
     (st.phase === 'end' && !ui.resultOverlayReady);
 
   const pieceDockHtml = renderPieceActionDock(hl);
-  const topReserveHtml = renderReserveBar(st, 'B');
-  const bottomReserveHtml = renderReserveBar(st, 'A');
+  const topReserveHtml = renderReserveBar(st, opp);
+  const bottomReserveHtml = renderReserveBar(st, me);
 
   return `
     <div class="board-wrap">
@@ -3452,6 +4118,8 @@ function renderBoard(st: GameState): string {
 }
 
 function renderCardInspector(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
   let cardId: string | null = null;
   let unit: UnitState | undefined;
   let ownerSide: Side | null = null;
@@ -3461,18 +4129,18 @@ function renderCardInspector(st: GameState): string {
     if (cardId) ownerSide = sidePickedOwner(st, cardId);
   } else if (st.phase === 'place') {
     unit = getInspectedUnit();
-    cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks.A[0] ?? null;
+    cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks[me][0] ?? null;
     ownerSide =
       unit?.side ??
       ui.inspectedReserveSide ??
-      (cardId && st.picks.B.includes(cardId) ? 'B' : 'A');
+      (cardId && st.picks[opp].includes(cardId) ? opp : me);
   } else {
     unit = getInspectedUnit();
-    cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, 'A')[0]?.cardId ?? st.picks.A[0] ?? null;
+    cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, me)[0]?.cardId ?? st.picks[me][0] ?? null;
     ownerSide =
       unit?.side ??
       ui.inspectedReserveSide ??
-      (cardId && st.picks.B.includes(cardId) ? 'B' : 'A');
+      (cardId && st.picks[opp].includes(cardId) ? opp : me);
   }
 
   if (!cardId) return '';
@@ -3506,9 +4174,9 @@ function renderCardInspector(st: GameState): string {
     st.phase === 'draft' && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
 
   const sideTag =
-    ownerSide === 'A'
+    ownerSide === me
       ? '<span class="inspector-tag tag-A">自分</span>'
-      : ownerSide === 'B'
+      : ownerSide === opp
         ? '<span class="inspector-tag tag-B">相手</span>'
         : isStoryFixedEnemyFocus
           ? '<span class="inspector-tag tag-B">相手固定</span>'
@@ -3543,6 +4211,9 @@ function renderCardInspector(st: GameState): string {
 }
 
 function renderActionDeck(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
+  const oppShort = opponentShortLabel();
   const isFixedTut = isEp1TutorialActive();
   const tutReading = isTutorialReadingDialogue();
 
@@ -3577,17 +4248,17 @@ function renderActionDeck(st: GameState): string {
 
     const focusId = ui.draftFocusId;
     const isPickable =
-      st.pickTurn === 'A' && focusId !== null && st.pool.includes(focusId);
+      st.pickTurn === me && focusId !== null && st.pool.includes(focusId);
     const focusName = focusId ? getCard(focusId).name : '';
     const focusOwner = focusId ? sidePickedOwner(st, focusId) : null;
     const statusMsg =
-      st.pickTurn === 'B'
-        ? 'CPUが札を選んでいます…'
+      st.pickTurn === opp
+        ? `${oppShort}が札を選んでいます…`
         : isPickable
           ? `「${focusName}」を選択中`
-          : focusOwner === 'B'
+          : focusOwner === opp
             ? `相手取得済み（${focusName}）`
-            : focusOwner === 'A'
+            : focusOwner === me
               ? `自分取得済み（${focusName}）`
               : '未取得の札をタップして選択';
 
@@ -3606,13 +4277,13 @@ function renderActionDeck(st: GameState): string {
   }
 
   if (st.phase === 'place') {
-    if (st.placeTurn !== 'A') {
-      return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? 'タナカが配置中…' : 'CPUが配置中…'}</button></div>`;
+    if (st.placeTurn !== me) {
+      return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? 'タナカが配置中…' : `${escapeHtml(oppShort)}が配置中…`}</button></div>`;
     }
     const tutSub = isFixedTut ? getTutorialPlacementSubstep() : null;
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
     const readyToCommit = isFixedTut ? tutSub?.stage === 'commit' : placedCount === 2;
-    const trayHtml = st.picks.A.map((cid) => {
+    const trayHtml = st.picks[me].map((cid) => {
       const c = getCard(cid);
       const isPlaced = ui.placeSlots.includes(cid);
       const isPendingReserve = placedCount === 2 && !isPlaced;
@@ -3664,7 +4335,14 @@ function renderActionDeck(st: GameState): string {
   }
 
   if (st.phase === 'battle') {
-    if (st.turnSide !== 'A') {
+    if (st.turnSide !== me) {
+      if (isOnlineMode()) {
+        return `
+          <div class="action-deck">
+            <span class="deck-hint">${escapeHtml(oppShort)}の手番です（相手の操作を待っています…）</span>
+          </div>
+        `;
+      }
       return `
         <div class="action-deck">
           <button class="btn" data-action="skip-anim">${isFixedTut ? 'タナカの手番中…（タップで早送り）' : 'CPUの手番中…（タップでスキップ）'}</button>
@@ -3682,9 +4360,9 @@ function renderActionDeck(st: GameState): string {
       `;
     }
 
-    if (ui.deployMode && st.reserve.A) {
-      const resCard = getCard(st.reserve.A);
-      const deployDests = getDeployDestinations(st, 'A');
+    if (ui.deployMode && st.reserve[me]) {
+      const resCard = getCard(st.reserve[me]!);
+      const deployDests = getDeployDestinations(st, me);
       const hintHtml =
         deployDests.length > 0
           ? `<span class="deck-hint is-deploy">青緑マスをタップで「${escapeHtml(resCard.name)}」を出撃（1手番消費・出撃ターン行動不可）</span>`
@@ -3719,7 +4397,7 @@ function renderActionDeck(st: GameState): string {
     }
 
     if (!u) {
-      const hasRes = Boolean(st.reserve.A);
+      const hasRes = Boolean(st.reserve[me]);
       buttons.push(
         `<span class="deck-hint">${hasRes ? '盤面の駒をタップで移動・発動／下の控え枠で出撃' : '自軍の駒をタップで移動・発動（敵の駒で効果確認）'}</span>`,
       );
@@ -3743,8 +4421,8 @@ function renderActionDeck(st: GameState): string {
       );
     }
 
-    const canPass = st.passes.A < 2;
-    const allActs = getAllActions(st, 'A');
+    const canPass = st.passes[me] < 2;
+    const allActs = getAllActions(st, me);
     const isForcedPass = allActs.length === 1 && allActs[0].type === 'PASS' && allActs[0].forced;
 
     if (isForcedPass) {
@@ -3753,7 +4431,7 @@ function renderActionDeck(st: GameState): string {
       );
     } else {
       buttons.push(
-        `<button class="btn btn-compact" data-action="pass-turn" ${canPass ? '' : 'disabled'}>休止(残${2 - st.passes.A})</button>`,
+        `<button class="btn btn-compact" data-action="pass-turn" ${canPass ? '' : 'disabled'}>休止(残${2 - st.passes[me]})</button>`,
       );
     }
 
@@ -3766,11 +4444,32 @@ function renderActionDeck(st: GameState): string {
   const winText =
     st.winner === 'draw'
       ? '引き分け'
-      : st.winner === 'A'
+      : st.winner === me
         ? st.winReason === 'sasaki'
           ? '特殊勝利！'
           : 'あなたの勝利！'
-        : `${storyEp ? storyEp.opponentShort : 'CPU'}の勝利`;
+        : `${oppShort}の勝利`;
+
+  if (isOnlineMode()) {
+    const canRematch = ui.online.connected && !ui.online.opponentLeft;
+    const rematchBtn =
+      ui.online.role === 'host'
+        ? `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch ? '' : 'disabled'}>もう一戦</button>`
+        : `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? '' : 'disabled'}>${ui.online.rematchWaiting ? '要請済' : '再戦要請'}</button>`;
+    return `
+      <div class="result-banner">
+        <div style="min-width:0;">
+          <div class="result-title">${escapeHtml(winText)}</div>
+          <div style="font-size:10.5px;font-weight:700;">${escapeHtml(reason.short)}（第${st.round}巡・${st.turnCount}手）</div>
+        </div>
+        <div class="result-banner-actions">
+          <button class="btn btn-compact" data-action="show-result-overlay">結果</button>
+          <button class="btn btn-compact" data-action="online-leave">退出</button>
+          ${rematchBtn}
+        </div>
+      </div>
+    `;
+  }
 
   if (storyEp) {
     const won = st.winner === 'A';
@@ -3839,19 +4538,23 @@ function renderMatchResultOverlay(st: GameState): string {
     return '';
   }
 
+  const me = localSide();
+  const opp = remoteSide();
   const storyEp = getActiveStoryEpisode();
-  const outcome = st.winner === 'A' ? 'win' : st.winner === 'B' ? 'lose' : 'draw';
+  const outcome = st.winner === me ? 'win' : st.winner === opp ? 'lose' : 'draw';
   const reason = getWinReasonDescription(st);
-  const aAlive = aliveUnits(st, 'A').length;
-  const bAlive = aliveUnits(st, 'B').length;
+  const myAlive = aliveUnits(st, me).length;
+  const oppAlive = aliveUnits(st, opp).length;
 
-  const roofLabel = storyEp
-    ? `${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
-    : outcome === 'win'
-      ? '宿 場 番 付 ・ 勝 負 決 着'
-      : outcome === 'lose'
-        ? '宿 場 番 付 ・ 対 局 終 了'
-        : '宿 場 番 付 ・ 引 き 分 け';
+  const roofLabel = isOnlineMode()
+    ? `番付 [${ui.online.roomCode}] ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
+    : storyEp
+      ? `${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
+      : outcome === 'win'
+        ? '宿 場 番 付 ・ 勝 負 決 着'
+        : outcome === 'lose'
+          ? '宿 場 番 付 ・ 対 局 終 了'
+          : '宿 場 番 付 ・ 引 き 分 け';
 
   const hankoMain = outcome === 'win' ? '勝' : outcome === 'lose' ? '敗' : '引';
   const hankoSub = outcome === 'win' ? '白星' : outcome === 'lose' ? '黒星' : '引分';
@@ -3865,22 +4568,53 @@ function renderMatchResultOverlay(st: GameState): string {
         ? '敗北'
         : '引き分け';
 
-  const subtitle = storyEp
+  const subtitle = isOnlineMode()
     ? outcome === 'win'
-      ? `${storyEp.opponentName}に勝利！結末会話へ進めます。`
-      : 'この話の対戦からそのまま再挑戦できます。'
-    : outcome === 'win'
-      ? '見事な采配。行灯に灯がともりました。'
+      ? `${opponentShortLabel()}に勝利！同じルームで再戦できます。`
       : outcome === 'lose'
-        ? '行灯の火が落ちました。次の一戦へ。'
-        : '互いに譲らぬ決着となりました。';
+        ? `${opponentShortLabel()}の勝利。同じルームで再戦できます。`
+        : '互いに譲らぬ引き分けとなりました。'
+    : storyEp
+      ? outcome === 'win'
+        ? `${storyEp.opponentName}に勝利！結末会話へ進めます。`
+        : 'この話の対戦からそのまま再挑戦できます。'
+      : outcome === 'win'
+        ? '見事な采配。行灯に灯がともりました。'
+        : outcome === 'lose'
+          ? '行灯の火が落ちました。次の一戦へ。'
+          : '互いに譲らぬ決着となりました。';
 
   const leftAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'dim');
   const rightAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'out');
 
-  const ctaHtml = storyEp
-    ? outcome === 'win'
-      ? `
+  let ctaHtml = '';
+  if (isOnlineMode()) {
+    const canRematch = ui.online.connected && !ui.online.opponentLeft;
+    const peerNote = ui.online.opponentLeft
+      ? '<div class="online-rematch-note is-warn">相手がルームを退出しました</div>'
+      : ui.online.rematchRequestedByPeer
+        ? '<div class="online-rematch-note is-ready">相手が再戦を希望しています！</div>'
+        : ui.online.rematchWaiting
+          ? '<div class="online-rematch-note">ホストの再戦開始を待っています…</div>'
+          : '';
+    const mainBtn =
+      ui.online.role === 'host'
+        ? `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch ? '' : 'disabled'}>もう一戦（再戦を開始）</button>`
+        : `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? '' : 'disabled'}>${ui.online.rematchWaiting ? '再戦リクエスト送信済み…' : '再戦をリクエスト'}</button>`;
+    ctaHtml = `
+      <div class="result-cta-stack">
+        ${peerNote}
+        ${mainBtn}
+        <div class="result-cta-row">
+          <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+          <button class="btn btn-secondary-result" data-action="online-leave">ルームを退出</button>
+        </div>
+      </div>
+    `;
+  } else if (storyEp) {
+    ctaHtml =
+      outcome === 'win'
+        ? `
           <div class="result-cta-stack">
             <button class="btn btn-primary result-cta-main" data-action="story-to-epilogue">結末会話へ進む ▸</button>
             <div class="result-cta-row">
@@ -3889,7 +4623,7 @@ function renderMatchResultOverlay(st: GameState): string {
             </div>
           </div>
         `
-      : `
+        : `
           <div class="result-cta-stack">
             <button class="btn btn-primary result-cta-main" data-action="story-retry-battle">この話の対戦から再挑戦</button>
             <div class="result-cta-row">
@@ -3898,16 +4632,18 @@ function renderMatchResultOverlay(st: GameState): string {
               <button class="btn btn-secondary-result" data-action="open-story">話選択へ</button>
             </div>
           </div>
-        `
-    : `
-        <div class="result-cta-stack">
-          <button class="btn btn-primary result-cta-main" data-action="new-game">もう一戦（再戦）</button>
-          <div class="result-cta-row">
-            <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
-            <button class="btn btn-secondary-result" data-action="go-title">タイトルへ</button>
-          </div>
+        `;
+  } else {
+    ctaHtml = `
+      <div class="result-cta-stack">
+        <button class="btn btn-primary result-cta-main" data-action="new-game">もう一戦（再戦）</button>
+        <div class="result-cta-row">
+          <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+          <button class="btn btn-secondary-result" data-action="go-title">タイトルへ</button>
         </div>
-      `;
+      </div>
+    `;
+  }
 
   return `
     <div class="match-result-overlay outcome-${outcome}" data-result-overlay="1">
@@ -3942,7 +4678,7 @@ function renderMatchResultOverlay(st: GameState): string {
             </div>
             <div class="result-stat-chip">
               <span class="result-stat-label">残存（己 / 敵）</span>
-              <span class="result-stat-val">${aAlive} / ${bAlive}</span>
+              <span class="result-stat-val">${myAlive} / ${oppAlive}</span>
             </div>
           </div>
 
@@ -3953,7 +4689,41 @@ function renderMatchResultOverlay(st: GameState): string {
   `;
 }
 
+function renderOnlineDisconnectOverlay(st: GameState): string {
+  if (!isOnlineMode() || !ui.online.peerDisconnected || st.phase === 'end') return '';
+  const isLeft = ui.online.opponentLeft;
+  const isHost = ui.online.role === 'host';
+  const title = isLeft ? '相手が退出しました' : '相手との接続が切れました';
+  const body = isLeft
+    ? '相手がルームから退出したため、この対局は終了となります。'
+    : isHost
+      ? `ゲストが同じルームコード（${ui.online.roomCode}）で再接続すると、現在の盤面から途中復帰できます。そのまま終了することも可能です。`
+      : 'ホストのルームが開いていれば「再接続を試す」で現在の盤面へ途中復帰できます。';
+
+  return `
+    <div class="modal-backdrop online-disconnect-backdrop" data-online-disconnect="1">
+      <div class="modal-sheet online-disconnect-sheet" data-stop-prop="1">
+        <div class="modal-head">
+          <span class="modal-title">${escapeHtml(title)}</span>
+        </div>
+        <div class="modal-body">
+          <div class="detail-effect-box">${escapeHtml(ui.online.disconnectMessage || body)}</div>
+          ${!isLeft ? `<p class="online-disconnect-hint">${escapeHtml(body)}</p>` : ''}
+          ${
+            !isLeft && !isHost
+              ? '<button class="btn btn-primary" data-action="online-guest-reconnect">再接続を試す</button>'
+              : ''
+          }
+          <button class="btn ${isLeft || isHost ? 'btn-primary' : ''}" data-action="online-leave">対戦を終了して対戦選択へ</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderDesktopRoster(st: GameState): string {
+  const me = localSide();
+  const opp = remoteSide();
   const renderMini = (side: Side) => {
     const picks = st.picks[side];
     if (!picks.length) return `<div style="font-size:11px;color:var(--ink-muted);">未ピック</div>`;
@@ -3975,18 +4745,17 @@ function renderDesktopRoster(st: GameState): string {
       .join('');
   };
 
-  const storyEp = getActiveStoryEpisode();
-  const enemyHeading = storyEp ? `敵軍(${escapeHtml(storyEp.opponentShort)})` : '敵軍(CPU)';
+  const enemyHeading = `敵軍(${escapeHtml(opponentShortLabel())})`;
   return `
     <div class="desktop-roster">
       <div class="desktop-roster-grid">
         <div>
           <div style="font-size:10px;font-weight:700;color:var(--accent-vermilion);margin-bottom:3px;">${enemyHeading}</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini('B')}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(opp)}</div>
         </div>
         <div>
           <div style="font-size:10px;font-weight:700;color:var(--bg-night);margin-bottom:3px;">自軍(あなた)</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini('A')}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(me)}</div>
         </div>
       </div>
     </div>
@@ -4089,8 +4858,9 @@ function renderModal(st: GameState): string {
         .join('');
     };
 
-    const storyEp = getActiveStoryEpisode();
-    const enemyTitle = storyEp ? `敵軍（${escapeHtml(storyEp.opponentName)}）` : '敵軍（CPU）';
+    const me = localSide();
+    const opp = remoteSide();
+    const enemyTitle = `敵軍（${escapeHtml(opponentFullLabel())}）`;
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet" data-stop-prop="1">
@@ -4099,10 +4869,10 @@ function renderModal(st: GameState): string {
             <button class="icon-btn" data-action="close-modal">閉じる</button>
           </div>
           <div class="modal-body">
-            <div class="roster-section-title enemy">${enemyTitle} ${st.picks.B.length}/3</div>
-            <div class="roster-list">${renderList('B')}</div>
-            <div class="roster-section-title player">自軍（あなた） ${st.picks.A.length}/3</div>
-            <div class="roster-list">${renderList('A')}</div>
+            <div class="roster-section-title enemy">${enemyTitle} ${st.picks[opp].length}/3</div>
+            <div class="roster-list">${renderList(opp)}</div>
+            <div class="roster-section-title player">自軍（あなた） ${st.picks[me].length}/3</div>
+            <div class="roster-list">${renderList(me)}</div>
           </div>
         </div>
       </div>
@@ -4129,6 +4899,29 @@ function renderModal(st: GameState): string {
   }
 
   if (ui.modal === 'settings') {
+    if (isOnlineMode()) {
+      const cfg = ui.online.syncedConfig ?? getCurrentOnlineConfig();
+      return `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-sheet" data-stop-prop="1">
+            <div class="modal-head">
+              <span class="modal-title">オンライン対局メニュー</span>
+              <button class="icon-btn" data-action="close-modal">閉じる</button>
+            </div>
+            <div class="modal-body">
+              <div class="detail-effect-box">
+                <strong>ルームコード：${escapeHtml(ui.online.roomCode)}</strong>（${ui.online.role === 'host' ? 'ホスト' : 'ゲスト'}）<br>
+                使用弾：${escapeHtml(formatActiveExpansionsSummary(cfg.expansionIds))}<br>
+                抽選方式：${cfg.lottery === 'competitive' ? '競技抽選' : '完全ランダム'} ／ 勝利条件：${cfg.killsToWin === 3 ? '3体全滅' : '2体破壊戦'}
+              </div>
+              <button class="btn btn-primary" data-action="online-leave">ルームを退出して対戦選択へ</button>
+              <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const storyEp = getActiveStoryEpisode();
     if (storyEp) {
       return `
@@ -4155,6 +4948,24 @@ function renderModal(st: GameState): string {
       `;
     }
 
+    const modalExpChips = EXPANSION_SLOTS.filter((s) => s.implemented)
+      .map((slot) => {
+        const isOn = ui.activeExpansions.includes(slot.id);
+        return `
+          <button
+            type="button"
+            class="modal-exp-chip ${isOn ? 'is-on' : 'is-off'}"
+            data-action="toggle-expansion"
+            data-exp-id="${slot.id}"
+            aria-pressed="${isOn}"
+          >
+            <span>${escapeHtml(slot.badge)} ${escapeHtml(slot.shortName)}</span>
+            <span class="modal-exp-state">${isOn ? 'ON' : 'OFF'}</span>
+          </button>
+        `;
+      })
+      .join('');
+
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet" data-stop-prop="1">
@@ -4164,18 +4975,15 @@ function renderModal(st: GameState): string {
           </div>
           <div class="modal-body">
             <div class="settings-group">
-              <label for="opt-expansion">使用セット</label>
-              <select id="opt-expansion">
-                <option value="exp01" ${ui.expansionPreset === 'exp01' ? 'selected' : ''}>第1弾のみ（基本セット・18枚）</option>
-                <option value="exp02" ${ui.expansionPreset === 'exp02' ? 'selected' : ''}>カレー編のみ（宿のまかない場・18枚）</option>
-                <option value="mixed" ${ui.expansionPreset === 'mixed' ? 'selected' : ''}>混合（第1弾＋カレー編・全36枚）</option>
-              </select>
+              <label>使用弾（${escapeHtml(formatActiveExpansionsSummary(ui.activeExpansions))}）</label>
+              <div class="modal-exp-chip-row">${modalExpChips}</div>
+              ${ui.expansionMinWarn ? '<div class="exp-min-warn">※最低1弾はON必須です</div>' : ''}
             </div>
             <div class="settings-group">
               <label for="opt-lottery">抽選方式</label>
               <select id="opt-lottery">
                 <option value="competitive" ${ui.lottery === 'competitive' ? 'selected' : ''}>競技抽選（要注意最大2・対策保証）</option>
-                <option value="random" ${ui.lottery === 'random' ? 'selected' : ''}>完全ランダム抽選</option>
+                <option value="random" ${ui.lottery === 'random' ? 'selected' : ''}>完全ランダム抽選（全${getTotalCardsForExpansions(ui.activeExpansions)}枚）</option>
               </select>
             </div>
             <div class="settings-group">
@@ -4347,44 +5155,89 @@ function renderExpansionTabBar(): string {
   `;
 }
 
-function renderMatchExpansionTabBar(): string {
+function renderMatchExpansionGrid(): string {
+  const activeSet = new Set(ui.activeExpansions);
+  const poolTotal = getTotalCardsForExpansions(ui.activeExpansions);
+  const slotsHtml = EXPANSION_SLOTS.map((slot) => {
+    if (!slot.implemented) {
+      return `
+        <div class="exp-slot-tile is-future" data-exp-slot="${slot.id}" aria-disabled="true">
+          <div class="exp-slot-top">
+            <span class="exp-slot-badge">${escapeHtml(slot.badge)}</span>
+            <span class="exp-slot-status is-future">仕込み中</span>
+          </div>
+          <div class="exp-slot-name">未開放</div>
+        </div>
+      `;
+    }
+    const isOn = activeSet.has(slot.id);
+    const isLockedLast = isOn && activeSet.size === 1;
+    return `
+      <button
+        type="button"
+        class="exp-slot-tile ${isOn ? 'is-on' : 'is-off'} ${isLockedLast ? 'is-last-on' : ''}"
+        data-action="toggle-expansion"
+        data-exp-id="${slot.id}"
+        data-exp-slot="${slot.id}"
+        aria-pressed="${isOn}"
+        title="${escapeHtml(slot.title)}（${slot.cardCount}枚）"
+      >
+        <div class="exp-slot-top">
+          <span class="exp-slot-badge">${escapeHtml(slot.badge)}</span>
+          <span class="exp-slot-status ${isOn ? 'is-on' : 'is-off'}">${isOn ? 'ON' : 'OFF'}</span>
+        </div>
+        <div class="exp-slot-name">${escapeHtml(slot.shortName)}<span class="exp-slot-count">${slot.cardCount}</span></div>
+      </button>
+    `;
+  }).join('');
+
   return `
-    <div class="exp-tab-bar" role="tablist" aria-label="使用エキスパンション">
-      <button type="button" class="exp-tab ${ui.expansionPreset === 'exp01' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'exp01'}" data-action="set-expansion-preset" data-value="exp01">第1弾のみ</button>
-      <button type="button" class="exp-tab ${ui.expansionPreset === 'exp02' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'exp02'}" data-action="set-expansion-preset" data-value="exp02">カレー編のみ</button>
-      <button type="button" class="exp-tab ${ui.expansionPreset === 'mixed' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'mixed'}" data-action="set-expansion-preset" data-value="mixed">混合 (1+2)</button>
-    </div>
+    <section class="exp-board-card" aria-label="使用エキスパンション選択">
+      <div class="exp-board-head">
+        <span class="exp-board-title">収録弾（タップでON/OFF）</span>
+        <span class="exp-board-pool-pill" data-pool-total="${poolTotal}">${ui.activeExpansions.length}弾・全${poolTotal}枚</span>
+      </div>
+      <div class="exp-grid-9">${slotsHtml}</div>
+      ${
+        ui.expansionMinWarn
+          ? '<div class="exp-min-warn" role="status">最低1弾はON必須です（すべてOFFにはできません）</div>'
+          : ''
+      }
+    </section>
   `;
 }
 
 function renderDexExpansionTabBar(): string {
+  const registered = getAllExpansions();
+  const totalAll = registered.reduce((sum, e) => sum + e.cards.length, 0);
+  const expTabs = registered
+    .map((exp) => {
+      const slot = EXPANSION_SLOTS.find((s) => s.id === exp.id);
+      const label = slot ? `${slot.badge}：${slot.shortName}` : exp.name;
+      const active = ui.dexExpansion === exp.id;
+      return `<button type="button" class="exp-tab ${active ? 'active' : ''}" role="tab" aria-selected="${active}" data-action="set-dex-expansion" data-value="${exp.id}">${escapeHtml(label)} (${exp.cards.length})</button>`;
+    })
+    .join('');
+
   return `
     <div class="exp-tab-bar" role="tablist" aria-label="収録弾フィルタ">
-      <button type="button" class="exp-tab ${ui.dexExpansion === 'exp01' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'exp01'}" data-action="set-dex-expansion" data-value="exp01">第1弾：基本</button>
-      <button type="button" class="exp-tab ${ui.dexExpansion === 'exp02' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'exp02'}" data-action="set-dex-expansion" data-value="exp02">第2弾：カレー編</button>
-      <button type="button" class="exp-tab ${ui.dexExpansion === 'all' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'all'}" data-action="set-dex-expansion" data-value="all">全弾 (36枚)</button>
+      ${expTabs}
+      <button type="button" class="exp-tab ${ui.dexExpansion === 'all' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'all'}" data-action="set-dex-expansion" data-value="all">全弾 (${totalAll}枚)</button>
     </div>
   `;
 }
 
 function renderMatchSelectScreen(): string {
-  const poolTotal = expansionIdsForPreset(ui.expansionPreset).length * 18;
+  const poolTotal = getTotalCardsForExpansions(ui.activeExpansions);
+  const summaryLabel = formatActiveExpansionsSummary(ui.activeExpansions);
   return `
     <div class="sub-screen match-select-screen">
       <div class="sub-screen-inner">
         ${renderSubScreenHeader('対戦', 'CPU戦・フレンド戦')}
-        ${renderMatchExpansionTabBar()}
+        ${renderMatchExpansionGrid()}
 
-        <div class="match-mode-stack">
-          <section class="mode-card mode-card-cpu">
-            <div class="mode-card-head">
-              <div>
-                <h2 class="mode-card-title">CPU対戦</h2>
-                <p class="mode-card-desc">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}／3×3ドラフト→配置→3×5盤面</p>
-              </div>
-              <span class="mode-ready-tag">対局可</span>
-            </div>
-
+        <section class="mode-card mode-card-rules" aria-label="共通対局ルール">
+          <div class="mode-rules-grid">
             <div class="mode-option-group">
               <div class="mode-option-label">抽選方式</div>
               <div class="seg-group" role="radiogroup" aria-label="抽選方式">
@@ -4432,22 +5285,197 @@ function renderMatchSelectScreen(): string {
                 </button>
               </div>
             </div>
+          </div>
+        </section>
 
+        <div class="match-mode-stack">
+          <section class="mode-card mode-card-cpu">
+            <div class="mode-card-head">
+              <div>
+                <h2 class="mode-card-title">CPU対戦</h2>
+                <p class="mode-card-desc">${escapeHtml(summaryLabel)}／全${poolTotal}枚プール</p>
+              </div>
+              <span class="mode-ready-tag">対局可</span>
+            </div>
             <button type="button" class="btn btn-primary mode-start-btn" data-action="start-cpu-match">
-              対局を始める
+              CPU対戦を始める
             </button>
           </section>
 
-          <section class="mode-card mode-card-disabled" aria-disabled="true">
+          <section class="mode-card mode-card-online">
             <div class="mode-card-head">
               <div>
                 <h2 class="mode-card-title">フレンド対戦</h2>
-                <p class="mode-card-desc">合言葉で友達と1対1の番付対局</p>
+                <p class="mode-card-desc">ルームコードで1対1（PeerJS P2P・登録不要）</p>
               </div>
-              <span class="shikomi-stamp">仕込み中</span>
+              <span class="mode-ready-tag is-online">オンライン</span>
+            </div>
+            <div class="online-entry-row">
+              <button type="button" class="btn btn-primary online-entry-btn" data-action="open-online-host">
+                ルームを作る
+              </button>
+              <button type="button" class="btn online-entry-btn" data-action="open-online-guest">
+                コードで参加
+              </button>
             </div>
           </section>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderOnlineLobbyScreen(): string {
+  const on = ui.online;
+  const cfg = on.syncedConfig ?? getCurrentOnlineConfig();
+  const poolTotal = getTotalCardsForExpansions(cfg.expansionIds);
+  const expSummary = formatActiveExpansionsSummary(cfg.expansionIds);
+  const lotteryLabel = cfg.lottery === 'competitive' ? '競技抽選（対策保証）' : `完全ランダム（全${poolTotal}枚）`;
+  const killsLabel = cfg.killsToWin === 3 ? '3体全滅（標準）' : '2体破壊戦';
+  const orderLabel = draftFirstPrefLabel(cfg.draftFirstPref);
+
+  let bodyHtml = '';
+  if (on.lobbyView === 'host-creating') {
+    bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-status-banner is-loading">PeerJSシグナリングへ接続し、ルームを作成しています…</div>
+        <p class="online-lobby-note">初回はPeerJSライブラリの読み込みに数秒かかる場合があります。</p>
+        <button type="button" class="btn" data-action="online-leave">キャンセルして戻る</button>
+      </section>
+    `;
+  } else if (on.lobbyView === 'host-waiting') {
+    bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-room-code-box">
+          <div class="online-room-code-label">ルームコード（相手に伝えてください）</div>
+          <div class="online-room-code-row">
+            <span class="online-room-code-val" data-room-code="${escapeHtml(on.roomCode)}">${escapeHtml(on.roomCode)}</span>
+            <button type="button" class="btn btn-compact online-copy-btn" data-action="online-copy-code">
+              ${on.copiedToast ? 'コピー済 ✓' : 'コピー'}
+            </button>
+          </div>
+          <div class="online-status-pill ${on.connected ? 'is-connected' : 'is-waiting'}" data-online-status="${on.connected ? 'connected' : 'waiting'}">
+            ${on.connected ? 'ゲストが参加しました！対局を開始できます' : 'ゲストの参加を待っています…'}
+          </div>
+        </div>
+
+        <div class="online-config-summary">
+          <div class="online-config-row"><span class="online-cfg-key">使用弾</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">抽選方式</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">勝利条件</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
+        </div>
+
+        <div class="mode-option-group">
+          <div class="mode-option-label">ドラフト先手（ホスト決定・バトル後攻）</div>
+          <div class="seg-group seg-group-3" role="radiogroup" aria-label="ドラフト先手">
+            <button type="button" class="seg-btn ${ui.draftFirstPref === 'random' ? 'active' : ''}" data-action="set-draft-first-pref" data-value="random">
+              <span class="seg-main">ランダム</span>
+            </button>
+            <button type="button" class="seg-btn ${ui.draftFirstPref === 'host' ? 'active' : ''}" data-action="set-draft-first-pref" data-value="host">
+              <span class="seg-main">ホスト先手</span>
+            </button>
+            <button type="button" class="seg-btn ${ui.draftFirstPref === 'guest' ? 'active' : ''}" data-action="set-draft-first-pref" data-value="guest">
+              <span class="seg-main">ゲスト先手</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary mode-start-btn" data-action="online-host-start" ${on.connected ? '' : 'disabled'}>
+          ${on.connected ? '対局を開始する' : 'ゲスト参加待ち…'}
+        </button>
+        <button type="button" class="btn" data-action="online-leave">ルームを閉じて対戦選択へ</button>
+      </section>
+    `;
+  } else if (on.lobbyView === 'guest-join' || on.lobbyView === 'guest-connecting') {
+    const isConnecting = on.lobbyView === 'guest-connecting';
+    bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="mode-card-head">
+          <div>
+            <h2 class="mode-card-title">ルームに参加</h2>
+            <p class="mode-card-desc">ホストから受け取った6文字の英数字コードを入力</p>
+          </div>
+          <span class="mode-ready-tag is-online">ゲスト</span>
+        </div>
+
+        <div class="online-join-form">
+          <input
+            type="text"
+            id="online-code-input"
+            class="room-code-input"
+            maxlength="6"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="例: K7M4XP"
+            value="${escapeHtml(on.joinInput)}"
+            ${isConnecting ? 'disabled' : ''}
+          >
+          ${on.errorMessage ? `<div class="online-inline-error" role="alert">${escapeHtml(on.errorMessage)}</div>` : ''}
+          <button
+            type="button"
+            class="btn btn-primary mode-start-btn"
+            data-action="online-guest-connect"
+            ${isConnecting ? 'disabled' : ''}
+          >
+            ${isConnecting ? '接続しています…' : 'このコードで参加する'}
+          </button>
+        </div>
+
+        <p class="online-lobby-note">対戦設定（使用弾・抽選方式・勝利条件・先手）はホストの設定が自動同期されます。</p>
+        <button type="button" class="btn" data-action="online-leave">対戦選択へ戻る</button>
+      </section>
+    `;
+  } else if (on.lobbyView === 'guest-waiting') {
+    bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-status-pill is-connected" data-online-status="connected">
+          ルーム [${escapeHtml(on.roomCode)}] に接続しました！
+        </div>
+
+        <div class="online-config-summary" data-guest-synced-config="1">
+          <div class="online-config-head">ホストの対戦設定（同期済）</div>
+          <div class="online-config-row"><span class="online-cfg-key">使用弾</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">抽選方式</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">勝利条件</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">ドラフト先手</span><span class="online-cfg-val">${escapeHtml(orderLabel)}</span></div>
+        </div>
+
+        <div class="online-status-banner is-loading">ホストが「対局を開始する」を押すのを待っています…</div>
+        <button type="button" class="btn" data-action="online-leave">退出して対戦選択へ戻る</button>
+      </section>
+    `;
+  } else {
+    bodyHtml = `
+      <section class="mode-card online-lobby-card is-error-card" data-online-error="1">
+        <div class="mode-card-head">
+          <div>
+            <h2 class="mode-card-title">接続できませんでした</h2>
+            <p class="mode-card-desc">オフライン環境または通信障害の可能性があります</p>
+          </div>
+          <span class="shikomi-stamp">通信エラー</span>
+        </div>
+        <div class="online-error-box" role="alert">${escapeHtml(on.errorMessage || 'オンライン接続に失敗しました。')}</div>
+        <div class="online-entry-row">
+          <button type="button" class="btn online-entry-btn" data-action="online-retry">もう一度試す</button>
+          <button type="button" class="btn btn-primary online-entry-btn" data-action="online-back-cpu">CPU対戦へ戻る</button>
+        </div>
+      </section>
+    `;
+  }
+
+  return `
+    <div class="sub-screen online-lobby-screen">
+      <div class="sub-screen-inner">
+        <header class="sub-header">
+          <button type="button" class="sub-back-btn" data-action="online-leave">← 対戦選択</button>
+          <div class="sub-header-title-wrap">
+            <h1 class="sub-header-title">フレンド対戦</h1>
+            <span class="sub-header-sub">PeerJS P2P オンライン対局</span>
+          </div>
+          <span class="sub-header-spacer" aria-hidden="true"></span>
+        </header>
+        ${bodyHtml}
       </div>
     </div>
   `;
@@ -4494,10 +5522,13 @@ function renderDexCardItem(c: ReturnType<typeof getCard>): string {
 }
 
 function renderDexScreen(): string {
+  const registeredIds = getAllExpansions().map((e) => e.id);
   const dexIds =
     ui.dexExpansion === 'all'
-      ? ['exp01', 'exp02']
-      : [ui.dexExpansion];
+      ? registeredIds
+      : registeredIds.includes(ui.dexExpansion)
+        ? [ui.dexExpansion]
+        : ['exp01'];
   const allCards = getCardsForExpansions(dexIds);
   const threatCards = allCards.filter((c) => getCardCategory(c) === 'threat');
   const counterCards = allCards.filter((c) => getCardCategory(c) === 'counter');
@@ -4610,7 +5641,7 @@ function renderSettingsScreen(): string {
             <div class="setting-row-desc">対戦選択画面と連動して保存されます</div>
           </div>
           <div class="setting-summary-pills">
-            <span class="summary-pill">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}</span>
+            <span class="summary-pill">${escapeHtml(formatActiveExpansionsSummary(ui.activeExpansions))}</span>
             <span class="summary-pill">${ui.lottery === 'competitive' ? '競技抽選' : '完全ランダム'}</span>
             <span class="summary-pill">${ui.killsToWin === 3 ? '3体全滅' : '2体破壊戦'}</span>
           </div>
@@ -4948,6 +5979,11 @@ function render(): void {
     return;
   }
 
+  if (ui.screen === 'online-lobby') {
+    rootEl.innerHTML = `${renderOnlineLobbyScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
   if (ui.screen === 'dex') {
     rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
     return;
@@ -4997,6 +6033,7 @@ function render(): void {
       </aside>
     </main>
     ${renderMatchResultOverlay(st)}
+    ${renderOnlineDisconnectOverlay(st)}
     ${renderModal(st)}
   `;
 }
@@ -5043,9 +6080,10 @@ function placeCardInSlot(cardId: string, targetSlot: number): void {
   ui.inspectedCardId = cardId;
   ui.inspectedReserveSide = null;
   const placedNow = ui.placeSlots.filter((s) => s !== null).length;
+  const me = localSide();
   ui.placeSelectedCardId =
     placedNow < 2
-      ? (ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId)
+      ? (ui.game.picks[me].find((id) => !ui.placeSlots.includes(id)) ?? cardId)
       : cardId;
   sfx.playWoodClack(540, 0.16);
   render();
@@ -5068,7 +6106,7 @@ function clearDropHighlights(): void {
 }
 
 rootEl.addEventListener('pointerdown', (e) => {
-  if (ui.screen !== 'game' || ui.game.phase !== 'place' || ui.game.placeTurn !== 'A') return;
+  if (ui.screen !== 'game' || ui.game.phase !== 'place' || ui.game.placeTurn !== localSide()) return;
   const target = e.target as HTMLElement;
 
   if (isEp1TutorialActive()) {
@@ -5126,7 +6164,7 @@ window.addEventListener('pointermove', (e) => {
     const c = getCard(drag.cardId);
     const ghost = document.createElement('div');
     ghost.className = 'drag-ghost';
-    ghost.innerHTML = renderPieceHtml(drag.cardId, 'A', { hp: c.hp, maxhp: c.hp });
+    ghost.innerHTML = renderPieceHtml(drag.cardId, localSide(), { hp: c.hp, maxhp: c.hp });
     document.body.appendChild(ghost);
     drag.ghostEl = ghost;
   }
@@ -5291,11 +6329,103 @@ rootEl.addEventListener('click', (e) => {
       navigateTo('settings');
       return;
     }
-    if (act === 'set-expansion-preset') {
+    if (act === 'toggle-expansion') {
+      const expId = actionEl.dataset.expId;
+      if (expId) toggleExpansionId(expId);
+      return;
+    }
+    if (act === 'set-draft-first-pref') {
       const v = actionEl.dataset.value;
-      if (v === 'exp01' || v === 'exp02' || v === 'mixed') {
-        ui.expansionPreset = v;
+      if (v === 'random' || v === 'host' || v === 'guest') {
+        ui.draftFirstPref = v;
         persistSettings();
+        sfx.playWoodClack(560, 0.14);
+        if (ui.online.active && ui.online.role === 'host') {
+          ui.online.syncedConfig = getCurrentOnlineConfig();
+          if (ui.online.connected) sendOnlineRoomConfig();
+        }
+        render();
+      }
+      return;
+    }
+    if (act === 'open-online-host') {
+      sfx.playWoodClack(520, 0.18);
+      void openOnlineHostLobby();
+      return;
+    }
+    if (act === 'open-online-guest') {
+      sfx.playWoodClack(520, 0.18);
+      openOnlineGuestLobby();
+      return;
+    }
+    if (act === 'online-copy-code') {
+      const code = ui.online.roomCode;
+      if (code) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(() => {
+            // Fallback silently if clipboard permission denied
+          });
+        }
+        ui.online.copiedToast = true;
+        sfx.playWoodClack(620, 0.12);
+        if (copyToastTimer !== null) window.clearTimeout(copyToastTimer);
+        copyToastTimer = window.setTimeout(() => {
+          copyToastTimer = null;
+          ui.online.copiedToast = false;
+          render();
+        }, 1600);
+        render();
+      }
+      return;
+    }
+    if (act === 'online-host-start') {
+      sfx.playWoodClack(460, 0.2);
+      hostStartOnlineMatch();
+      return;
+    }
+    if (act === 'online-guest-connect') {
+      const inputEl = document.getElementById('online-code-input') as HTMLInputElement | null;
+      const raw = inputEl ? inputEl.value : ui.online.joinInput;
+      sfx.playWoodClack(520, 0.18);
+      void connectGuestToRoom(raw);
+      return;
+    }
+    if (act === 'online-guest-reconnect') {
+      sfx.playWoodClack(520, 0.18);
+      void connectGuestToRoom(ui.online.roomCode, ui.online.matchId);
+      return;
+    }
+    if (act === 'online-leave') {
+      sfx.playWoodClack(460, 0.16);
+      cleanupOnlineSession(true);
+      navigateTo('match-select');
+      return;
+    }
+    if (act === 'online-retry') {
+      sfx.playWoodClack(520, 0.16);
+      if (ui.online.role === 'host') {
+        void openOnlineHostLobby();
+      } else {
+        openOnlineGuestLobby();
+      }
+      return;
+    }
+    if (act === 'online-back-cpu') {
+      sfx.playWoodClack(480, 0.16);
+      cleanupOnlineSession(true);
+      navigateTo('match-select');
+      return;
+    }
+    if (act === 'online-rematch') {
+      if (!isOnlineMode() || !ui.online.connected || ui.online.opponentLeft) return;
+      if (ui.online.role === 'host') {
+        hostStartOnlineMatch();
+      } else {
+        ui.online.rematchWaiting = true;
+        peerClient?.send({
+          type: 'REMATCH_REQUEST',
+          matchId: ui.online.matchId ?? '',
+        });
         sfx.playWoodClack(560, 0.14);
         render();
       }
@@ -5303,7 +6433,8 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'set-dex-expansion') {
       const v = actionEl.dataset.value;
-      if (v === 'exp01' || v === 'exp02' || v === 'all') {
+      const validIds = getAllExpansions().map((e) => e.id);
+      if (v && (v === 'all' || validIds.includes(v))) {
         ui.dexExpansion = v;
         sfx.playWoodClack(560, 0.12);
         render();
@@ -5445,11 +6576,10 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'apply-settings') {
-      const exp = (document.getElementById('opt-expansion') as HTMLSelectElement | null)?.value as ExpansionPreset;
       const lot = (document.getElementById('opt-lottery') as HTMLSelectElement | null)?.value as LotteryMode;
       const kills = Number((document.getElementById('opt-kills') as HTMLSelectElement | null)?.value) as 3 | 2;
       startNewGame({
-        expansionPreset: exp === 'exp02' || exp === 'mixed' ? exp : 'exp01',
+        expansionIds: ui.activeExpansions,
         lottery: lot || 'competitive',
         killsToWin: kills === 2 ? 2 : 3,
       });
@@ -5507,20 +6637,21 @@ rootEl.addEventListener('click', (e) => {
         }
         return;
       }
-      if (ui.game.phase === 'draft' && ui.game.pickTurn === 'A' && ui.draftFocusId) {
+      if (ui.game.phase === 'draft' && ui.game.pickTurn === localSide() && ui.draftFocusId) {
         const cid = ui.draftFocusId;
         dispatch({ type: 'DRAFT_PICK', cardId: cid });
       }
       return;
     }
     if (act === 'auto-fill-place') {
-      if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+      const me = localSide();
+      if (ui.game.phase === 'place' && ui.game.placeTurn === me) {
         const placedCount = ui.placeSlots.filter((s) => s !== null).length;
         if (placedCount >= 2) {
           // Reset and auto-place 2 starters freshly
           ui.placeSlots = [null, null, null];
         }
-        const remaining = ui.game.picks.A.filter((id) => !ui.placeSlots.includes(id));
+        const remaining = ui.game.picks[me].filter((id) => !ui.placeSlots.includes(id));
         let curCount = ui.placeSlots.filter((s) => s !== null).length;
         for (let i = 0; i < 3 && curCount < 2; i++) {
           if (!ui.placeSlots[i] && remaining.length) {
@@ -5546,11 +6677,12 @@ rootEl.addEventListener('click', (e) => {
         }
         return;
       }
+      const me = localSide();
       const placedCount = ui.placeSlots.filter((s) => s !== null).length;
-      if (ui.game.phase === 'place' && ui.game.placeTurn === 'A' && placedCount === 2) {
+      if (ui.game.phase === 'place' && ui.game.placeTurn === me && placedCount === 2) {
         dispatch({
           type: 'COMMIT_PLACEMENT',
-          side: 'A',
+          side: me,
           slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]],
         });
       }
@@ -5558,7 +6690,7 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'inspect-reserve') {
       const cid = actionEl.dataset.cardId || null;
-      const rSide = actionEl.dataset.side === 'B' ? 'B' : 'A';
+      const rSide: Side = actionEl.dataset.side === 'B' ? 'B' : 'A';
       if (cid) {
         const alreadyInspected = ui.inspectedReserveSide === rSide && ui.inspectedCardId === cid;
         ui.selectedUnitUid = null;
@@ -5587,6 +6719,7 @@ rootEl.addEventListener('click', (e) => {
         const guide = getTutorialPlayerBattleGuide(ui.game);
         if (!guide || guide.step.kind !== 'DEPLOY') return;
       }
+      const me = localSide();
       const cid = actionEl.dataset.cardId || null;
       if (cid) {
         clearTransientAnimations();
@@ -5594,8 +6727,8 @@ rootEl.addEventListener('click', (e) => {
         ui.destroyedGhosts = [];
         ui.inspectedUnitUid = null;
         ui.inspectedCardId = cid;
-        ui.inspectedReserveSide = 'A';
-        if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && ui.game.reserve.A === cid) {
+        ui.inspectedReserveSide = me;
+        if (ui.game.phase === 'battle' && ui.game.turnSide === me && ui.game.reserve[me] === cid) {
           ui.selectedUnitUid = null;
           ui.nekoRushDest = null;
           ui.deployMode = !ui.deployMode;
@@ -5709,7 +6842,8 @@ rootEl.addEventListener('click', (e) => {
   }
 
   // Placement tap-to-select & tap-to-place/swap
-  if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+  const me = localSide();
+  if (ui.game.phase === 'place' && ui.game.placeTurn === me) {
     if (isEp1TutorialActive()) {
       const sub = getTutorialPlacementSubstep();
       if (!sub || !sub.cardId || sub.slot === null) return;
@@ -5774,9 +6908,9 @@ rootEl.addEventListener('click', (e) => {
   }
 
   // Battle cell deploy / move / active execution
-  if (ui.game.phase === 'battle' && ui.game.turnSide === 'A') {
+  if (ui.game.phase === 'battle' && ui.game.turnSide === me) {
     const deployCell = target.closest('[data-cell-deploy]') as HTMLElement | null;
-    if (deployCell && ui.game.reserve.A) {
+    if (deployCell && ui.game.reserve[me]) {
       const [dx, dy] = deployCell.dataset.cellDeploy!.split(',').map(Number);
       if (isEp1TutorialActive()) {
         const guide = getTutorialPlayerBattleGuide(ui.game);
@@ -5789,7 +6923,7 @@ rootEl.addEventListener('click', (e) => {
           return;
         }
       }
-      const cid = ui.game.reserve.A;
+      const cid = ui.game.reserve[me]!;
       const card = getCard(cid);
       ui.deployMode = false;
       ui.selectedUnitUid = null;
@@ -5895,7 +7029,7 @@ rootEl.addEventListener('click', (e) => {
       ui.inspectedCardId = unit.cardId;
       ui.inspectedReserveSide = null;
       ui.deployMode = false;
-      if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && unit.side === 'A') {
+      if (ui.game.phase === 'battle' && ui.game.turnSide === me && unit.side === me) {
         if (ui.selectedUnitUid === unit.uid) {
           ui.selectedUnitUid = null;
           ui.nekoRushDest = null;
@@ -5909,6 +7043,33 @@ rootEl.addEventListener('click', (e) => {
       render();
       return;
     }
+  }
+});
+
+// Room code input normalization & Enter-key submit
+rootEl.addEventListener('input', (e) => {
+  const el = e.target as HTMLElement;
+  if (el && el.id === 'online-code-input') {
+    const input = el as HTMLInputElement;
+    const normalized = normalizeRoomCode(input.value);
+    if (input.value !== normalized) {
+      input.value = normalized;
+    }
+    ui.online.joinInput = normalized;
+    if (ui.online.errorMessage) {
+      ui.online.errorMessage = null;
+      const errEl = rootEl.querySelector('.online-inline-error');
+      errEl?.remove();
+    }
+  }
+});
+
+rootEl.addEventListener('keydown', (e) => {
+  const el = e.target as HTMLElement;
+  if (el && el.id === 'online-code-input' && e.key === 'Enter') {
+    e.preventDefault();
+    const input = el as HTMLInputElement;
+    void connectGuestToRoom(input.value);
   }
 });
 
@@ -5934,12 +7095,27 @@ window.addEventListener('keydown', (e) => {
   getSettings: () => ({
     muted: sfx.muted,
     animSpeed: ui.animSpeed,
-    expansionPreset: ui.expansionPreset,
+    activeExpansions: [...ui.activeExpansions],
+    draftFirstPref: ui.draftFirstPref,
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     storyFirstClear: ui.storyFirstClear,
     storyClearedEpisodes: [...ui.storyClearedEpisodes],
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
+  }),
+  getOnlineState: () => ({
+    active: ui.online.active,
+    role: ui.online.role,
+    localSide: ui.online.localSide,
+    lobbyView: ui.online.lobbyView,
+    roomCode: ui.online.roomCode,
+    connected: ui.online.connected,
+    peerDisconnected: ui.online.peerDisconnected,
+    opponentLeft: ui.online.opponentLeft,
+    matchId: ui.online.matchId,
+    actionSeq: ui.online.actionSeq,
+    syncedConfig: ui.online.syncedConfig,
+    errorMessage: ui.online.errorMessage,
   }),
   getStoryState: () => ({
     activeEpisodeId: ui.activeStoryEpisodeId,
