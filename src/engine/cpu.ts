@@ -348,7 +348,7 @@ export function chooseCpuAction(
           s += 8;
           // Extra priority for setting up Turmeric Rice transformation or Second-Day Pot / Spicy Thali
           if (
-            (u.cardId === 'turmeric_rice' && !u.isCurry && foes.some((f) => manhattan({ x: act.x, y: act.y }, f) === 1)) ||
+            (u.cardId === 'turmeric_rice' && !u.isCurry) ||
             destAdjAllies.some((a) => a.cardId === 'second_day_pot' || (a.cardId === 'turmeric_rice' && !a.isCurry))
           ) {
             s += 7;
