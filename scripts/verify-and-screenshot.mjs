@@ -5,6 +5,7 @@ import { chromium, firefox } from 'playwright-core';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { CURRY_TRANSFORMED_ART, EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
 import { STORY_EPISODES } from '../src/data/story.ts';
+import { chooseCpuAction } from '../src/engine/index.ts';
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, 'screenshots');
@@ -2426,29 +2427,74 @@ try {
     }
   }, [...EXP02_CARDS.map((c) => c.artPath), CURRY_TRANSFORMED_ART]);
 
-  // 2) Match Select: 3-way expansion selector (exp01 / exp02 / mixed) + zero-scroll
+  // 2) Match Select: 9-slot wooden expansion toggle UI (min 1 ON, auto pool count, localStorage persistence) + zero-scroll
   await page.evaluate(() => window.__TURN_TA__.navigate('match-select'));
   await page.waitForTimeout(120);
-  await page.locator('[data-action="set-expansion-preset"][data-value="exp02"]').click();
-  await page.waitForTimeout(100);
-  const expPresetCheck = await page.evaluate(() => window.__TURN_TA__.getSettings().expansionPreset);
-  if (expPresetCheck !== 'exp02') {
-    throw new Error(`Expected expansionPreset=exp02, got ${expPresetCheck}`);
+  const expGridCheck = await page.evaluate(() => ({
+    totalSlots: document.querySelectorAll('.exp-slot-tile').length,
+    futureSlots: document.querySelectorAll('.exp-slot-tile.is-future').length,
+    active: window.__TURN_TA__.getSettings().activeExpansions,
+  }));
+  if (expGridCheck.totalSlots !== 9 || expGridCheck.futureSlots !== 7) {
+    throw new Error(`Expected 9 total slots (7 future 仕込み中), got ${JSON.stringify(expGridCheck)}`);
   }
-  await checkNoScroll(page, 'Mobile Curry Match Select (390x844)');
+
+  // Toggle exp02 ON -> both exp01 + exp02 active (36 cards!)
+  await page.locator('[data-action="toggle-expansion"][data-exp-id="exp02"]').click();
+  await page.waitForTimeout(100);
+  const mixedCheck = await page.evaluate(() => ({
+    active: window.__TURN_TA__.getSettings().activeExpansions,
+    poolPill: document.querySelector('.exp-board-pool-pill')?.textContent?.trim(),
+    rulesText: document.querySelector('.mode-card-rules')?.textContent?.trim(),
+  }));
+  if (
+    JSON.stringify(mixedCheck.active) !== JSON.stringify(['exp01', 'exp02']) ||
+    !mixedCheck.poolPill?.includes('36枚') ||
+    !mixedCheck.rulesText?.includes('全36枚')
+  ) {
+    throw new Error(`Mixed 2-expansion toggle check failed: ${JSON.stringify(mixedCheck)}`);
+  }
+  await checkNoScroll(page, 'Mobile 9-Slot Match Select Mixed (390x844)');
   await page.screenshot({ path: path.join(OUT_DIR, '76-mobile-curry-match-select.png') });
+  await page.screenshot({ path: path.join(OUT_DIR, '81-mobile-online-exp-select.png') });
+
+  // Toggle exp01 OFF -> only exp02 active (18 cards), then try turning exp02 OFF -> must stay ON!
+  await page.locator('[data-action="toggle-expansion"][data-exp-id="exp01"]').click();
+  await page.waitForTimeout(100);
+  const exp02OnlyCheck = await page.evaluate(() => ({
+    active: window.__TURN_TA__.getSettings().activeExpansions,
+    poolPill: document.querySelector('.exp-board-pool-pill')?.textContent?.trim(),
+  }));
+  if (
+    JSON.stringify(exp02OnlyCheck.active) !== JSON.stringify(['exp02']) ||
+    !exp02OnlyCheck.poolPill?.includes('18枚')
+  ) {
+    throw new Error(`Expected exp02-only 18枚, got ${JSON.stringify(exp02OnlyCheck)}`);
+  }
+
+  // Attempt to turn off the last remaining expansion -> must be blocked + show min-1 warning
+  await page.locator('[data-action="toggle-expansion"][data-exp-id="exp02"]').click();
+  await page.waitForTimeout(100);
+  const minOneGuard = await page.evaluate(() => ({
+    active: window.__TURN_TA__.getSettings().activeExpansions,
+    warnText: document.querySelector('.exp-min-warn')?.textContent?.trim() ?? null,
+  }));
+  if (JSON.stringify(minOneGuard.active) !== JSON.stringify(['exp02']) || !minOneGuard.warnText) {
+    throw new Error(`Min-1 expansion guard failed: ${JSON.stringify(minOneGuard)}`);
+  }
+
+  // Zero-scroll check on iPhone SE (375x667) with warning visible
   await page.setViewportSize({ width: 375, height: 667 });
   await page.waitForTimeout(80);
-  await checkNoScroll(page, 'Mobile Curry Match Select iPhone SE (375x667)');
+  await checkNoScroll(page, 'Mobile 9-Slot Match Select iPhone SE (375x667)');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(80);
 
-  // Switch to mixed & verify random label updates to 36
-  await page.locator('[data-action="set-expansion-preset"][data-value="mixed"]').click();
-  await page.waitForTimeout(80);
-  const mixedText = await page.locator('.mode-card-cpu').textContent();
-  if (!mixedText?.includes('全36枚')) {
-    throw new Error(`Expected mixed random label to mention 全36枚, got: ${mixedText}`);
+  // Reload to verify activeExpansions localStorage persistence!
+  await page.reload({ waitUntil: 'networkidle' });
+  const persistedExp = await page.evaluate(() => window.__TURN_TA__.getSettings().activeExpansions);
+  if (JSON.stringify(persistedExp) !== JSON.stringify(['exp02'])) {
+    throw new Error(`activeExpansions did not persist across reload: ${JSON.stringify(persistedExp)}`);
   }
 
   // 3) Card Dex: Curry tab (18 cards) + all images loaded + All tab (36 cards) + Glossary 『調合』
@@ -2544,14 +2590,262 @@ try {
   await checkNoScroll(page, 'Desktop Curry Battle Mixed Shapes (1280x800)');
   await page.screenshot({ path: path.join(OUT_DIR, '80-desktop-curry-battle-kikko.png') });
 
-  // Reset expansionPreset back to exp01 for cleanliness
+  // Reset activeExpansions back to ['exp01'] for cleanliness
   await page.evaluate(() => {
     window.__TURN_TA__.navigate('match-select');
   });
   await page.waitForTimeout(80);
-  await page.locator('[data-action="set-expansion-preset"][data-value="exp01"]').click();
+  await page.locator('[data-action="toggle-expansion"][data-exp-id="exp01"]').click();
+  await page.waitForTimeout(60);
+  await page.locator('[data-action="toggle-expansion"][data-exp-id="exp02"]').click();
   await page.setViewportSize({ width: 390, height: 844 });
-  console.log('[EXP02 Curry] Verified 3-way expansion selector, 18 Curry artworks + Curry transformed art, Dex tabs (18/18/36), Glossary 『調合』, kikko vs shogi silhouettes, and zero-scroll!');
+  console.log('[EXP02 Curry + 9-Slot UI] Verified 9-slot toggle expansion selector (min-1 guard + persistence), 18 Curry artworks + Curry transformed art, Dex tabs (18/18/36), Glossary 『調合』, kikko vs shogi silhouettes, and zero-scroll!');
+
+  // ===== ONLINE MULTIPLAYER (REAL PEERJS P2P 2-TAB FULL MATCH + DISCONNECT + OFFLINE FALLBACK) =====
+  console.log('[Online PeerJS] Starting real 2-tab P2P match verification...');
+  const hostCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+  });
+  const guestCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+  });
+  const hostPage = await hostCtx.newPage();
+  const guestPage = await guestCtx.newPage();
+  const attachErrorListeners = (p, label) => {
+    p.on('pageerror', (err) => consoleErrors.push(`${label} pageerror: ${err.message}`));
+    p.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        const locUrl = msg.location()?.url || '';
+        if (!HAS_STORY_BGM && locUrl.includes('bgm-story.mp3')) return;
+        consoleErrors.push(`${label} console.error: ${msg.text()} (${locUrl})`);
+      }
+    });
+  };
+  attachErrorListeners(hostPage, 'OnlineHost');
+  attachErrorListeners(guestPage, 'OnlineGuest');
+
+  try {
+    await hostPage.goto(url, { waitUntil: 'networkidle' });
+    await guestPage.goto(url, { waitUntil: 'networkidle' });
+
+    // Host navigates to match-select, toggles exp02 ON (mixed 36 cards), clicks ルームを作る
+    await hostPage.evaluate(() => window.__TURN_TA__.navigate('match-select'));
+    await hostPage.waitForTimeout(100);
+    await hostPage.locator('[data-action="toggle-expansion"][data-exp-id="exp02"]').click();
+    await hostPage.waitForTimeout(80);
+    await hostPage.locator('[data-action="open-online-host"]').click();
+
+    // Wait for PeerJS cloud signaling to issue the 6-char room code
+    await hostPage.waitForSelector('[data-room-code]', { timeout: 20000 });
+    const roomCode = await hostPage.locator('[data-room-code]').getAttribute('data-room-code');
+    if (!roomCode || roomCode.length !== 6) {
+      throw new Error(`Invalid host room code: ${roomCode}`);
+    }
+    console.log(`[Online PeerJS] Host room ready: ${roomCode}`);
+
+    // Select deterministic draft-first = host so we also verify setting live-sync to guest
+    await hostPage.locator('[data-action="set-draft-first-pref"][data-value="host"]').click();
+    await hostPage.waitForTimeout(80);
+    await checkNoScroll(hostPage, 'Online Host Lobby Waiting (390x844)');
+    await hostPage.screenshot({ path: path.join(OUT_DIR, '82-mobile-online-host-lobby.png') });
+    await hostPage.setViewportSize({ width: 375, height: 667 });
+    await hostPage.waitForTimeout(60);
+    await checkNoScroll(hostPage, 'Online Host Lobby Waiting iPhone SE (375x667)');
+    await hostPage.setViewportSize({ width: 390, height: 844 });
+
+    // Guest navigates to match-select -> コードで参加 -> enters roomCode -> connects via PeerJS P2P!
+    await guestPage.evaluate(() => window.__TURN_TA__.navigate('match-select'));
+    await guestPage.waitForTimeout(100);
+    await guestPage.locator('[data-action="open-online-guest"]').click();
+    await guestPage.waitForSelector('#online-code-input', { timeout: 5000 });
+    await checkNoScroll(guestPage, 'Online Guest Join Input (390x844)');
+    await guestPage.locator('#online-code-input').fill(roomCode);
+    await guestPage.locator('[data-action="online-guest-connect"]').click();
+
+    // Wait for both Host and Guest to show connected state + synced config
+    await hostPage.waitForSelector('[data-online-status="connected"]', { timeout: 20000 });
+    await guestPage.waitForSelector('[data-guest-synced-config="1"]', { timeout: 20000 });
+    const guestSyncedText = await guestPage.locator('[data-guest-synced-config="1"]').textContent();
+    if (
+      !guestSyncedText?.includes('36枚') ||
+      !guestSyncedText?.includes('ホスト先手') ||
+      !guestSyncedText?.includes('競技抽選')
+    ) {
+      throw new Error(`Guest synced config mismatch: ${guestSyncedText}`);
+    }
+    await checkNoScroll(guestPage, 'Online Guest Synced Waiting (390x844)');
+    await guestPage.screenshot({ path: path.join(OUT_DIR, '83-mobile-online-guest-lobby.png') });
+    console.log('[Online PeerJS] Host & Guest connected over PeerJS P2P and synced config!');
+
+    // Host clicks 対局を開始する -> both enter draft with identical pool
+    await hostPage.locator('[data-action="online-host-start"]').click();
+    await hostPage.waitForFunction(() => window.__TURN_TA__.getScreen() === 'game', { timeout: 10000 });
+    await guestPage.waitForFunction(() => window.__TURN_TA__.getScreen() === 'game', { timeout: 10000 });
+
+    const [hDraft0, gDraft0] = await Promise.all([
+      hostPage.evaluate(() => window.__TURN_TA__.getState()),
+      guestPage.evaluate(() => window.__TURN_TA__.getState()),
+    ]);
+    if (JSON.stringify(hDraft0.initialPool) !== JSON.stringify(gDraft0.initialPool)) {
+      throw new Error('Initial draft pool mismatch between Host and Guest!');
+    }
+    if (hDraft0.draftFirst !== 'A' || gDraft0.draftFirst !== 'A') {
+      throw new Error(`Expected draftFirst=A (host), got host=${hDraft0.draftFirst}, guest=${gDraft0.draftFirst}`);
+    }
+
+    // 1) Interactive Draft over PeerJS P2P (all 6 alternating picks via real clicks)
+    for (let pickIdx = 0; pickIdx < 6; pickIdx++) {
+      const hSt = await hostPage.evaluate(() => window.__TURN_TA__.getState());
+      const activePage = hSt.pickTurn === 'A' ? hostPage : guestPage;
+      const otherPage = hSt.pickTurn === 'A' ? guestPage : hostPage;
+      const nextCid = hSt.pool[0];
+      await activePage.locator(`.draft-card[data-card-id="${nextCid}"]`).click();
+      await activePage.locator('[data-action="confirm-draft-pick"]').click();
+      const targetPoolLen = hSt.pool.length - 1;
+      await otherPage.waitForFunction(
+        (len) => window.__TURN_TA__.getState().pool.length === len,
+        targetPoolLen,
+        { timeout: 10000 },
+      );
+    }
+    console.log('[Online PeerJS] Draft phase synced cleanly (6/6 picks)!');
+
+    // 2) Interactive Placement over PeerJS P2P (Host places first since draftFirst='A', then Guest places)
+    await hostPage.waitForFunction(() => window.__TURN_TA__.getState().phase === 'place', { timeout: 10000 });
+    await guestPage.waitForFunction(() => window.__TURN_TA__.getState().phase === 'place', { timeout: 10000 });
+    for (let pStep = 0; pStep < 2; pStep++) {
+      const curSt = await hostPage.evaluate(() => window.__TURN_TA__.getState());
+      const activePage = curSt.placeTurn === 'A' ? hostPage : guestPage;
+      const otherPage = curSt.placeTurn === 'A' ? guestPage : hostPage;
+      await activePage.locator('[data-action="auto-fill-place"]').click();
+      await activePage.waitForTimeout(80);
+      await activePage.locator('[data-action="commit-placement"]').click();
+      if (pStep === 0) {
+        await otherPage.waitForFunction(
+          (side) => window.__TURN_TA__.getState().placeTurn === side,
+          curSt.placeTurn === 'A' ? 'B' : 'A',
+          { timeout: 10000 },
+        );
+      } else {
+        await otherPage.waitForFunction(
+          () => window.__TURN_TA__.getState().phase === 'battle',
+          { timeout: 10000 },
+        );
+      }
+    }
+    console.log('[Online PeerJS] Placement phase synced cleanly -> Battle started!');
+
+    // Verify Guest board perspective is rotated 180deg (Guest's own units render at bottom as .side-A!)
+    await hostPage.waitForTimeout(150);
+    await guestPage.waitForTimeout(150);
+    const perspectiveCheck = await guestPage.evaluate(() => {
+      const cells = [...document.querySelectorAll('#board-frame .cell')];
+      const firstCell = cells[0];
+      const lastCell = cells[cells.length - 1];
+      const guestOwnPieces = document.querySelectorAll('.piece.side-A').length;
+      const guestEnemyPieces = document.querySelectorAll('.piece.side-B').length;
+      return {
+        firstX: firstCell?.getAttribute('data-x'),
+        firstY: firstCell?.getAttribute('data-y'),
+        lastX: lastCell?.getAttribute('data-x'),
+        lastY: lastCell?.getAttribute('data-y'),
+        guestOwnPieces,
+        guestEnemyPieces,
+      };
+    });
+    if (
+      perspectiveCheck.firstY !== '4' ||
+      perspectiveCheck.lastY !== '0' ||
+      perspectiveCheck.guestOwnPieces !== 2 ||
+      perspectiveCheck.guestEnemyPieces !== 2
+    ) {
+      throw new Error(`Guest 180-deg perspective check failed: ${JSON.stringify(perspectiveCheck)}`);
+    }
+    await checkNoScroll(hostPage, 'Online Host Battle (390x844)');
+    await checkNoScroll(guestPage, 'Online Guest Battle (390x844)');
+    await hostPage.screenshot({ path: path.join(OUT_DIR, '84-mobile-online-host-battle.png') });
+    await guestPage.screenshot({ path: path.join(OUT_DIR, '85-mobile-online-guest-battle.png') });
+
+    // 3) Full Battle playthrough over real PeerJS P2P until match end!
+    let guardTurns = 0;
+    while (guardTurns < 220) {
+      const hSt = await hostPage.evaluate(() => window.__TURN_TA__.getState());
+      if (hSt.phase === 'end') break;
+      const actor = hSt.turnSide;
+      const activePage = actor === 'A' ? hostPage : guestPage;
+      const otherPage = actor === 'A' ? guestPage : hostPage;
+      const act = chooseCpuAction(hSt, actor, 'normal');
+      const nextTurnCount = hSt.turnCount + 1;
+      await activePage.evaluate((a) => window.__TURN_TA__.dispatchForTest(a), act);
+      await otherPage.waitForFunction(
+        (tc) => window.__TURN_TA__.getState().turnCount >= tc || window.__TURN_TA__.getState().phase === 'end',
+        nextTurnCount,
+        { timeout: 10000 },
+      );
+      guardTurns++;
+    }
+
+    const [hEnd, gEnd] = await Promise.all([
+      hostPage.evaluate(() => window.__TURN_TA__.getState()),
+      guestPage.evaluate(() => window.__TURN_TA__.getState()),
+    ]);
+    if (
+      hEnd.phase !== 'end' ||
+      gEnd.phase !== 'end' ||
+      hEnd.winner !== gEnd.winner ||
+      hEnd.round !== gEnd.round ||
+      hEnd.turnCount !== gEnd.turnCount
+    ) {
+      throw new Error(
+        `Online end state mismatch: host=${JSON.stringify({ phase: hEnd.phase, winner: hEnd.winner, round: hEnd.round, turnCount: hEnd.turnCount })} vs guest=${JSON.stringify({ phase: gEnd.phase, winner: gEnd.winner, round: gEnd.round, turnCount: gEnd.turnCount })}`,
+      );
+    }
+    await hostPage.waitForSelector('[data-result-overlay="1"]', { timeout: 5000 });
+    await guestPage.waitForSelector('[data-result-overlay="1"]', { timeout: 5000 });
+    await checkNoScroll(hostPage, 'Online Host Match End (390x844)');
+    await checkNoScroll(guestPage, 'Online Guest Match End (390x844)');
+    await hostPage.screenshot({ path: path.join(OUT_DIR, '86-mobile-online-result.png') });
+    console.log(`[Online PeerJS] Full match completed over real P2P! Winner=${hEnd.winner}, R${hEnd.round}, ${hEnd.turnCount} turns, Host & Guest 100% synced!`);
+
+    // 4) Rematch + Disconnect notification check!
+    await hostPage.locator('.match-result-overlay [data-action="online-rematch"]').click();
+    await guestPage.waitForFunction(() => window.__TURN_TA__.getState().phase === 'draft', { timeout: 10000 });
+    // Guest leaves mid-match -> Host must show disconnect overlay!
+    await guestPage.locator('[data-action="open-settings"]').click();
+    await guestPage.locator('.modal-sheet [data-action="online-leave"]').click();
+    await hostPage.waitForSelector('[data-online-disconnect="1"]', { timeout: 10000 });
+    await hostPage.screenshot({ path: path.join(OUT_DIR, '87-mobile-online-disconnect.png') });
+    console.log('[Online PeerJS] Rematch & disconnect notification verified!');
+  } finally {
+    await hostCtx.close();
+    await guestCtx.close();
+  }
+
+  // 5) Offline / CDN failure fallback check -> error message + return to CPU match cleanly with 0 pageerrors!
+  const offlineCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const offlinePage = await offlineCtx.newPage();
+  const offlinePageErrors = [];
+  offlinePage.on('pageerror', (err) => offlinePageErrors.push(err.message));
+  try {
+    await offlinePage.route(/unpkg\.com|cdn\.jsdelivr\.net/i, (route) => route.abort('failed'));
+    await offlinePage.goto(url, { waitUntil: 'networkidle' });
+    await offlinePage.evaluate(() => window.__TURN_TA__.navigate('match-select'));
+    await offlinePage.waitForTimeout(80);
+    await offlinePage.locator('[data-action="open-online-host"]').click();
+    await offlinePage.waitForSelector('[data-online-error="1"]', { timeout: 12000 });
+    await checkNoScroll(offlinePage, 'Online CDN Failure Fallback (390x844)');
+    await offlinePage.locator('[data-action="online-back-cpu"]').click();
+    await offlinePage.waitForTimeout(100);
+    const backScreen = await offlinePage.evaluate(() => window.__TURN_TA__.getScreen());
+    if (backScreen !== 'match-select' || offlinePageErrors.length > 0) {
+      throw new Error(`CDN failure fallback check failed: screen=${backScreen}, errors=${offlinePageErrors.join('; ')}`);
+    }
+    console.log('[Online PeerJS] CDN/offline failure error screen & return to CPU match verified!');
+  } finally {
+    await offlineCtx.close();
+  }
 
   // ===== FIREFOX (PC 1280x800 + Mobile 390x844) FULL STORY TEXT & EVENT ART VERIFICATION =====
   const ffBrowser = await firefox.launch({ headless: true });
