@@ -539,7 +539,7 @@
         }
         break;
       case "wani":
-        for (const f of foes.filter((foe) => foe.x === u.x)) {
+        for (const f of foes.filter((foe) => foe.x === u.x || manhattan(u, foe) === 1)) {
           const isAdj = manhattan(u, f) === 1;
           acts.push({
             type: "ACTIVE",
@@ -2533,7 +2533,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.6";
+  var APP_VERSION = "v1.7";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -2546,24 +2546,25 @@
       title: "\u96A3\u306E\u7A74\u3068\u3001\u5510\u63DA\u3052\u3068\u3001\u732B\u30D1\u30F3\u30C1",
       opponentName: "\u5E38\u9023\u5BA2\u30FB\u30BF\u30CA\u30AB",
       opponentShort: "\u30BF\u30CA\u30AB",
-      themeSummary: "\u57FA\u672C\u64CD\u4F5C\u30FB\u7A81\u9032\u30FB\u62BC\u3057\u51FA\u3057\u30FB\u4FB5\u98DF",
+      themeSummary: "\u5B8C\u5168\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u30FB\u57FA\u672C\u64CD\u4F5C\u30FB\u4F4D\u7F6E\u5E72\u6E09\u30FB\u63A7\u3048\u51FA\u6483",
       scene: "entrance",
       sceneLabel: "\u30BF\u30FC\u5BBF\u30FB\u7384\u95A2\u5ECA\u4E0B",
-      cpuPicks: ["karaage", "neko", "celebu"],
+      isFixedTutorial: true,
+      cpuPicks: ["ham", "sokudo", "nafuda"],
       cpuDifficulty: "story1",
       playerDraftPool: [
-        "karaage",
-        "neko",
+        "ham",
+        "wani",
+        "sokudo",
+        "kisei",
         "celebu",
-        "ishi",
-        "uyu",
-        "doctor",
         "dangan",
         "nafuda",
-        "taakaku"
+        "karaage",
+        "neko"
       ],
-      recommendedCards: ["karaage", "doctor", "taakaku"],
-      draftHint: "\u672D\u30923\u679A\u9078\u629E\uFF08\u63A8\u5968\uFF1A\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u30FB\u30C9\u30AF\u30BF\u30FC\u30E0\u30FB\u30BF\u30FC\u89D2\u306A\u3069\uFF09",
+      recommendedCards: ["wani", "celebu", "dangan"],
+      draftHint: "\u5973\u5C06\u306E\u6848\u5185\u306B\u5F93\u3063\u30663\u679A\u3092\u9078\u629E\uFF08\u5B8C\u5168\u56FA\u5B9A\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\uFF09",
       battleFirst: "A",
       intro: [
         {
@@ -2681,14 +2682,14 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u2026\u2026\u3067\u306F\u3001\u3069\u3046\u305E\u3002\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
+          text: "\u300C\u521D\u3081\u3066\u3067\u3054\u3056\u3044\u307E\u3057\u3087\u3046\u304B\u3089\u3001\u3053\u306E\u4E00\u5C40\u306F\u308F\u305F\u304F\u3057\u304C\u6A2A\u3067\u3054\u6848\u5185\u3044\u305F\u3057\u307E\u3059\u3002\u2026\u2026\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
         }
       ],
       epilogue: [
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u2026\u2026\u30DE\u30B8\u304B\u3088\u3002\u62BC\u3057\u51FA\u3055\u308C\u3066\u4FB5\u98DF\u3067\u843D\u3061\u305F\u300D"
+          text: "\u300C\u2026\u2026\u30DE\u30B8\u304B\u3088\u3002\u751F\u30CF\u30FC\u30E0\u304C\u30EF\u30CB\u306B\u5F15\u304D\u305A\u308A\u51FA\u3055\u308C\u3066\u3001\u305D\u306E\u307E\u307E\u62BC\u3057\u5207\u3089\u308C\u305F\u300D"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
@@ -2767,7 +2768,7 @@
         {
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
-          text: "\u300C\u8FD1\u63A5\u306A\u3093\u3066\u53E4\u3044\u3093\u3060\u3088\u3002\u3053\u308C\u3092\u898B\u308D\u3002\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u3060\u300D"
+          text: "\u300C\u30BF\u30CA\u30AB\u306E\u96D1\u306A\u4F7F\u3044\u65B9\u3068\u306F\u9055\u3046\u3093\u3060\u3088\u3002\u3053\u308C\u3092\u898B\u308D\u3002\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u306E\u672C\u6C17\u306E\u69CB\u7BC9\u3060\u300D"
         },
         {
           speaker: null,
@@ -2778,13 +2779,13 @@
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
-          text: "\u300C\u8D64\u3044\u672D\u3067\u3059\u306D\u300D",
+          text: "\u300C\u3055\u3063\u304D\u3082\u898B\u305F\u8D64\u3044\u672D\u3067\u3059\u306D\u300D",
           showcaseCards: ["ham"]
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u6731\u8272\u306E\u672D\u306F\u300E\u8981\u6CE8\u610F\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u653E\u7F6E\u3057\u307E\u3059\u3068\u3001\u3060\u3044\u305F\u3044\u8CA0\u3051\u307E\u3059\u300D",
+          text: "\u300C\u306F\u3044\u3002\u6731\u8272\u306E\u672D\u306F\u300E\u8981\u6CE8\u610F\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u653E\u7F6E\u3057\u307E\u3059\u3068\u3001\u3060\u3044\u305F\u3044\u8CA0\u3051\u307E\u3059\u300D",
           showcaseCards: ["ham"]
         },
         {
@@ -3203,6 +3204,517 @@
     return clearedEpisodes.includes(episodeId - 1);
   }
 
+  // src/data/tutorialEp1.ts
+  var EP1_TUTORIAL_POOL = [
+    "ham",
+    "wani",
+    "sokudo",
+    "kisei",
+    "celebu",
+    "dangan",
+    "nafuda",
+    "karaage",
+    "neko"
+  ];
+  var EP1_TUTORIAL_DRAFT_STEPS = [
+    {
+      step: 1,
+      side: "B",
+      cardId: "ham",
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u307E\u305A\u306F\u6700\u5F37\u306E\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u3092\u8CB0\u3046\u305C\u3002\u9060\u304F\u304B\u30893\u30C0\u30E1\u3067\u7D42\u308F\u308A\u3060\u300D",
+          focusCardId: "ham"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u304A\u76F8\u624B\u304C\u6731\u8272\u306E\u300E\u8981\u6CE8\u610F\u300F\u672D\u3092\u304A\u9078\u3073\u306B\u306A\u308A\u307E\u3057\u305F\u3002\u304A\u76F8\u624B\u306E\u30D4\u30C3\u30AF\u306F\u3059\u3079\u3066\u898B\u3048\u3066\u304A\u308A\u307E\u3059\u300D",
+          focusCardId: "ham"
+        }
+      ]
+    },
+    {
+      step: 2,
+      side: "A",
+      cardId: "wani",
+      actionHint: "\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u9078\u629E",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u9060\u304F\u304B\u30893\u30C0\u30E1\u30FC\u30B8\u3092\u653E\u3061\u307E\u3059\u304C\u3001\u8FD1\u304F\u304C\u6B7B\u89D2\u3067\u3059\u3002\u5F15\u304D\u5BC4\u305B\u3089\u308C\u308B\u5BFE\u7B56\u672D\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u304A\u53D6\u308A\u304F\u3060\u3055\u3044\u300D",
+          reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u30EF\u30CB\u3067\u3059\u306D\u300D" },
+          focusCardId: "wani"
+        }
+      ]
+    },
+    {
+      step: 3,
+      side: "B",
+      cardId: "sokudo",
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3058\u3083\u3042\u30EF\u30FC\u30D7\u3067\u304D\u308B\u300E\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u300F\u3060\u300D",
+          focusCardId: "sokudo"
+        }
+      ]
+    },
+    {
+      step: 4,
+      side: "A",
+      cardId: "celebu",
+      actionHint: "\u300E\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u9078\u629E",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u8FD1\u5BC4\u3063\u3066\u304F\u308B\u76F8\u624B\u3092\u62BC\u3057\u8FD4\u305B\u308B\u3088\u3046\u3001\u6B21\u306F\u300E\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u9078\u3073\u307E\u3057\u3087\u3046\u300D",
+          reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u2026\u2026\u9577\u3044\u540D\u524D\u3067\u3059\u306D\u300D" },
+          focusCardId: "celebu"
+        }
+      ]
+    },
+    {
+      step: 5,
+      side: "B",
+      cardId: "nafuda",
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u6700\u5F8C\u306F\u300E\u4F50\u3005\u6728\u306E\u540D\u672D\u300F\u3067\u3044\u3044\u3084\u300D",
+          focusCardId: "nafuda"
+        }
+      ]
+    },
+    {
+      step: 6,
+      side: "A",
+      cardId: "dangan",
+      actionHint: "\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u9078\u629E",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u4ED5\u4E0A\u3052\u306B\u30012\u30DE\u30B9\u8DF3\u8E8D\u304B\u30893\u30C0\u30E1\u30FC\u30B8\u3092\u51FA\u305B\u308B\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u63A7\u3048\u7528\u306B\u78BA\u4FDD\u3044\u305F\u3057\u307E\u3057\u3087\u3046\u300D",
+          focusCardId: "dangan"
+        }
+      ]
+    }
+  ];
+  var EP1_TUTORIAL_CPU_PLACEMENT = [
+    "ham",
+    "sokudo",
+    null
+  ];
+  var EP1_TUTORIAL_PLACE_LINES = [
+    {
+      speaker: "\u5973\u5C06",
+      kind: "okami",
+      text: "\u300C\u914D\u7F6E\u3067\u304D\u308B\u306E\u306F\u3001\u624B\u524D\u306E\u81EA\u9663\u6700\u5F8C\u52173\u30DE\u30B9\u306E\u307F\u3067\u3054\u3056\u3044\u307E\u3059\u30023\u679A\u306E\u3046\u30612\u4F53\u3092\u76E4\u9762\u306B\u51FA\u3057\u30011\u4F53\u306F\u63A7\u3048\u306B\u7F6E\u304D\u307E\u3059\u300D"
+    },
+    {
+      speaker: "\u5973\u5C06",
+      kind: "okami",
+      text: "\u300C\u30D0\u30C8\u30EB\u5148\u653B\u306E\u304A\u5BA2\u69D8\u306F\u3001\u304A\u76F8\u624B\u306E\u914D\u7F6E\u3092\u898B\u3066\u304B\u3089\u5F8C\u51FA\u3057\u3067\u304D\u307E\u3059\u3002\u751F\u30CF\u30FC\u30E0\u69D8\u3068\u540C\u3058\u5DE6\u5217\u306B\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3001\u4E2D\u592E\u306B\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u304A\u7F6E\u304D\u304F\u3060\u3055\u3044\u300D",
+      reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u308F\u304B\u308A\u307E\u3057\u305F\u300D" }
+    }
+  ];
+  var EP1_TUTORIAL_BATTLE_STEPS = [
+    // 手番1 (1表・自): ワニ 移動 A5(0,4) -> A4(0,3)
+    {
+      turn: 1,
+      side: "A",
+      kind: "MOVE",
+      cardId: "wani",
+      targetX: 0,
+      targetY: 3,
+      actionHint: "\u30EF\u30CB\u3092\u30BF\u30C3\u30D7 \u2192 1\u30DE\u30B9\u524D\u3078\u79FB\u52D5",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u624B\u756A\u3067\u306F1\u4F53\u3092\u9078\u3073\u3001\u79FB\u52D5\u304B\u6280\u306E\u3069\u3061\u3089\u304B1\u3064\u3060\u3051\u884C\u3044\u307E\u3059\u3002\u307E\u305A\u30EF\u30CB\u3092\u30BF\u30C3\u30D7\u3057\u3066\u7DD1\u306E\u79FB\u52D5\u7BC4\u56F2\u3092\u78BA\u8A8D\u3057\u30011\u30DE\u30B9\u524D\u3078\u304A\u9032\u307F\u304F\u3060\u3055\u3044\u300D"
+        }
+      ]
+    },
+    // 手番2 (1裏・敵): 生ハーム チャージ A1(0,0)
+    {
+      turn: 2,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "ham",
+      targetX: 0,
+      targetY: 0,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3088\u3057\u3001\u5C04\u7A0B3\u306B\u5165\u3063\u305F\u306A\uFF01 \u751F\u30CF\u30FC\u30E0\u3001\u30C1\u30E3\u30FC\u30B8\u5B8C\u4E86\uFF01\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u304C\u30C1\u30E3\u30FC\u30B8\u306A\u3055\u3044\u307E\u3057\u305F\u3002\u6B21\u306E\u624B\u756A\u30013\u301C4\u30DE\u30B9\u5148\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u304C\u98DB\u3093\u3067\u307E\u3044\u308A\u307E\u3059\u300D"
+        }
+      ]
+    },
+    // 手番3 (2表・自): ワニ 移動 A4(0,3) -> A3(0,2)
+    {
+      turn: 3,
+      side: "A",
+      kind: "MOVE",
+      cardId: "wani",
+      targetX: 0,
+      targetY: 2,
+      actionHint: "\u30EF\u30CB\u3092\u4E2D\u592E\u5217\uFF08\u524D1\u30DE\u30B9\uFF09\u3078\u79FB\u52D5",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u3044\u307E\u8DDD\u96E23\u306A\u306E\u3067\u5C04\u7A0B\u5185\u3067\u3059\u304C\u30011\u30DE\u30B9\u524D\u3078\u51FA\u3066\u8DDD\u96E22\u306B\u5165\u308C\u3070\u300E\u6B7B\u89D2\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u6050\u308C\u305A\u524D\u3078\u304A\u8A70\u3081\u304F\u3060\u3055\u3044\u300D"
+        }
+      ]
+    },
+    // 手番4 (2裏・敵): 秒速5タームメートル ワープ B1(1,0) -> B4(1,3)
+    {
+      turn: 4,
+      side: "B",
+      kind: "MOVE",
+      cardId: "sokudo",
+      targetX: 1,
+      targetY: 3,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u30C1\u30C3\u3001\u8DDD\u96E22\u306B\u5165\u3089\u308C\u3066\u6483\u3066\u306D\u3048\uFF01 \u306A\u3089\u79D2\u901F\u3067\u305D\u3063\u3061\u306E\u76EE\u306E\u524D\u306B\u30EF\u30FC\u30D7\u3057\u3066\u3084\u308B\uFF01\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u6B7B\u89D2\u306B\u5165\u3063\u305F\u305F\u3081\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u6483\u3066\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u304A\u76F8\u624B\u306F\u79FB\u52D5\u306B\u624B\u756A\u3092\u4F7F\u3044\u307E\u3057\u305F\u306E\u3067\u3001\u3053\u306E\u624B\u756A\u306F\u653B\u6483\u3057\u3066\u304D\u307E\u305B\u3093\u300D"
+        }
+      ]
+    },
+    // 手番5 (3表・自): ワニ 引き寄せ＋1ダメ -> 生ハーム A1(0,0)
+    {
+      turn: 5,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "wani",
+      targetX: 0,
+      targetY: 0,
+      actionHint: "\u30EF\u30CB\u306E\u6280\u3067\u751F\u30CF\u30FC\u30E0\u3092\u5F15\u304D\u5BC4\u305B",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u30EF\u30CB\u306E\u6280\u3067\u3001\u540C\u3058\u7E26\u5217\u306E\u751F\u30CF\u30FC\u30E0\u69D8\u3092\u5F15\u304D\u305A\u308A\u51FA\u3057\u307E\u3057\u3087\u3046\u3002\u4F4D\u7F6E\u304C\u52D5\u3051\u3070\u30C1\u30E3\u30FC\u30B8\u3082\u89E3\u3051\u3001\u3055\u3089\u306B\u76EE\u306E\u524D\u306E\u6B7B\u89D2\u306B\u9589\u3058\u8FBC\u3081\u3089\u308C\u307E\u3059\u300D",
+          reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u30EF\u30CB\u304C\u30CF\u30E0\u3092\u5F15\u3063\u5F35\u308B\u3093\u3067\u3059\u306D\u300D" }
+        }
+      ]
+    },
+    // 手番6 (3裏・敵): 秒速5タームメートル 隣接1ダメ -> ターマー B5(1,4)
+    {
+      turn: 6,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "sokudo",
+      targetX: 1,
+      targetY: 4,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u751F\u30CF\u30FC\u30E0\u3092\u5F15\u3063\u5F35\u308B\u306A\uFF01 \u304A\u8FD4\u3057\u306B\u30BF\u30FC\u30DE\u30FC\u3092\u524A\u3063\u3066\u3084\u308B\u305C\u300D"
+        }
+      ]
+    },
+    // 手番7 (4表・自): ターマー 前1マス1ダメ＋押し出し -> 秒速 B4(1,3)
+    {
+      turn: 7,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "celebu",
+      targetX: 1,
+      targetY: 3,
+      actionHint: "\u30BF\u30FC\u30DE\u30FC\u306E\u6280\u3067\u79D2\u901F\u3092\u62BC\u3057\u51FA\u3057",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u6B21\u306F\u4F4D\u7F6E\u5E72\u6E09\u306E\u300E\u62BC\u3057\u51FA\u3057\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u30BF\u30FC\u30DE\u30FC\u306E\u6280\u3067\u3001\u76EE\u306E\u524D\u306E\u79D2\u901F\u69D8\u30921\u30DE\u30B9\u5965\u3078\u62BC\u3057\u51FA\u3057\u307E\u3057\u3087\u3046\u300D"
+        }
+      ]
+    },
+    // 手番8 (4裏・敵): 秒速5タームメートル 隣接1ダメ -> ワニ A3(0,2)
+    {
+      turn: 8,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "sokudo",
+      targetX: 0,
+      targetY: 2,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3046\u308F\u3001\u30EF\u30CB\u306E\u6A2A\u306B\u98DB\u3070\u3055\u308C\u305F\uFF01 \u2026\u2026\u307E\u3042\u3044\u3044\u3001\u3068\u308A\u3042\u3048\u305A\u30EF\u30CB\u3092\u6BB4\u3063\u3068\u304F\u305C\u300D"
+        }
+      ]
+    },
+    // 手番9 (5表・自): ワニ 隣接2ダメ -> 秒速 B3(1,2)
+    {
+      turn: 9,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "wani",
+      targetX: 1,
+      targetY: 2,
+      actionHint: "\u30EF\u30CB\u306E\u96A3\u63A52\u30C0\u30E1\u3067\u79D2\u901F\u3092\u6483\u7834",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u62BC\u3057\u51FA\u3057\u305F\u3053\u3068\u3067\u3001\u30EF\u30CB\u306E\u96A3\u306B\u5C4A\u304D\u307E\u3057\u305F\u3002\u30EF\u30CB\u306F\u96A3\u63A5\u3059\u308B\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u51FA\u305B\u307E\u3059\u306E\u3067\u3001\u305D\u306E\u307E\u307E\u4ED5\u7559\u3081\u307E\u3057\u3087\u3046\u300D"
+        }
+      ]
+    },
+    // 手番10 (5裏・敵): 佐々木の名札 出撃 -> C1(2,0)
+    {
+      turn: 10,
+      side: "B",
+      kind: "DEPLOY",
+      cardId: "nafuda",
+      targetX: 2,
+      targetY: 0,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3084\u3079\u3001\u6B8B\u308A1\u4F53\u3060\uFF01 \u63A7\u3048\u306E\u300E\u4F50\u3005\u6728\u306E\u540D\u672D\u300F\u3092\u51FA\u3059\u305C\uFF01\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u63A7\u3048\u3092\u6B8B\u3057\u305F\u307E\u307E\u76E4\u9762\u304C\u5168\u6EC5\u3057\u307E\u3059\u3068\u3001\u305D\u306E\u5834\u3067\u6557\u5317\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u304A\u76F8\u624B\u3082\u614C\u3066\u3066\u63A7\u3048\u3092\u304A\u51FA\u3057\u306B\u306A\u308A\u307E\u3057\u305F\u300D"
+        }
+      ]
+    },
+    // 手番11 (6表・自): レオンの弾丸 出撃 -> C5(2,4)
+    {
+      turn: 11,
+      side: "A",
+      kind: "DEPLOY",
+      cardId: "dangan",
+      targetX: 2,
+      targetY: 4,
+      actionHint: "\u81EA\u63A7\u3048\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u2192 \u53F3\u7AEF\u3078\u51FA\u6483",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u3053\u3061\u3089\u3082\u63A7\u3048\u306E\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u53F3\u7AEF\u3078\u51FA\u6483\u3055\u305B\u307E\u3057\u3087\u3046\u3002\u51FA\u6483\u306F1\u624B\u756A\u3092\u4F7F\u3044\u3001\u305D\u306E\u30BF\u30FC\u30F3\u306F\u884C\u52D5\u3067\u304D\u307E\u305B\u3093\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u306A\u304A\u300112\u30E9\u30A6\u30F3\u30C9\u76EE\u304B\u3089\u306F\u6700\u5F8C\u5217\u306B\u300E\u4FB5\u98DF\u300F\u30C0\u30E1\u30FC\u30B8\u304C\u59CB\u307E\u308A\u307E\u3059\u3002\u753B\u9762\u4E0A\u306E\u30B2\u30FC\u30B8\u3068\u4E88\u544A\u3082\u3001\u3068\u304D\u304A\u308A\u304A\u78BA\u304B\u3081\u304F\u3060\u3055\u3044\u300D",
+          highlightErosion: true
+        }
+      ]
+    },
+    // 手番12 (6裏・敵): 佐々木の名札 移動 C1(2,0) -> C2(2,1)
+    {
+      turn: 12,
+      side: "B",
+      kind: "MOVE",
+      cardId: "nafuda",
+      targetX: 2,
+      targetY: 1,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u540D\u672D\u3092\u524D\u3078\u51FA\u3059\u305E\u3002\u2026\u2026\u304A\u3044\u3001\u304A\u524D\u307E\u30601\u56DE\u3082\u30D1\u30B9\u3057\u3066\u306D\u3048\u306A\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u4F59\u8AC7\u3067\u3059\u304C\u3001\u3069\u3046\u3057\u3066\u3082\u52D5\u3051\u306A\u3044\u3068\u304D\u306F\u300E\u4EFB\u610F\u30D1\u30B9\u300F\u3082\u3054\u3056\u3044\u307E\u3059\u3002\u305F\u3060\u30571\u8A66\u5408\u306B2\u56DE\u307E\u3067\u3067\u3059\u306E\u3067\u3054\u6CE8\u610F\u304F\u3060\u3055\u3044\u300D"
+        }
+      ]
+    },
+    // 手番13 (7表・自): レオンの弾丸 2マス跳躍 C5(2,4) -> C3(2,2)
+    {
+      turn: 13,
+      side: "A",
+      kind: "MOVE",
+      cardId: "dangan",
+      targetX: 2,
+      targetY: 2,
+      actionHint: "\u30EC\u30AA\u30F3\u30922\u30DE\u30B9\u524D\u3078\u8DF3\u8E8D\u79FB\u52D5",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u30EC\u30AA\u30F3\u69D8\u306F\u524D\u5F8C\u5DE6\u53F3\u30782\u30DE\u30B9\u8DF3\u8E8D\u3067\u304D\u307E\u3059\u3002\u540D\u672D\u306E\u76EE\u306E\u524D\u307E\u3067\u4E00\u6C17\u306B\u8DF3\u3073\u307E\u3057\u3087\u3046\u300D"
+        }
+      ]
+    },
+    // 手番14 (7裏・敵): 生ハーム チャージ A2(0,1)
+    {
+      turn: 14,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "ham",
+      targetX: 0,
+      targetY: 1,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3078\u3063\u3001\u30BF\u30FC\u30DE\u30FC\u306F\u8DDD\u96E24\u3067\u5C04\u7A0B\u5185\u3060\u305C\uFF01 \u751F\u30CF\u30FC\u30E0\u3001\u3082\u3046\u4E00\u56DE\u30C1\u30E3\u30FC\u30B8\uFF01\u300D"
+        }
+      ]
+    },
+    // 手番15 (8表・自): レオンの弾丸 前1マス3ダメ -> 名札 C2(2,1)
+    {
+      turn: 15,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "dangan",
+      targetX: 2,
+      targetY: 1,
+      actionHint: "\u30EC\u30AA\u30F3\u306E\u6280\u3067\u540D\u672D\u3092\u4E00\u6483\u3067\u6483\u7834",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u30EC\u30AA\u30F3\u69D8\u306F\u524D1\u30DE\u30B9\u9650\u5B9A\u3067\u3059\u304C\u30013\u30C0\u30E1\u30FC\u30B8\u306E\u5927\u6280\u3092\u6301\u3061\u307E\u3059\u3002\u76EE\u306E\u524D\u306E\u540D\u672D\u3092\u4E00\u6483\u3067\u843D\u3068\u3057\u307E\u3057\u3087\u3046\u300D",
+          reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u540D\u672D\u3092\u5F3E\u4E38\u3067\u6483\u3064\u3093\u3067\u3059\u306D\u300D" }
+        }
+      ]
+    },
+    // 手番16 (8裏・敵): 生ハーム 3〜4マス先3ダメ -> ターマー B5(1,4)
+    {
+      turn: 16,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "ham",
+      targetX: 1,
+      targetY: 4,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u98DF\u3089\u3048\uFF01 \u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u306E3\u30C0\u30E1\u30FC\u30B8\u3060\uFF01\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u5C04\u7A0B\u304C\u5408\u3044\u307E\u3059\u3068\u3001\u3053\u306E\u3088\u3046\u306B\u624B\u75DB\u3044\u4E00\u6483\u3092\u53D7\u3051\u307E\u3059\u3002\u30BF\u30FC\u30DE\u30FC\u69D8\u306FHP5\u3067\u3059\u306E\u3067\u3001\u304E\u308A\u304E\u308A\u8010\u3048\u307E\u3057\u305F\u306D\u300D"
+        }
+      ]
+    },
+    // 手番17 (9表・自): ワニ 隣接2ダメ -> 生ハーム A2(0,1)
+    {
+      turn: 17,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "wani",
+      targetX: 0,
+      targetY: 1,
+      actionHint: "\u30EF\u30CB\u306E\u96A3\u63A52\u30C0\u30E1\u3067\u751F\u30CF\u30FC\u30E0\u3092\u653B\u6483",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u6B8B\u308B\u306F\u751F\u30CF\u30FC\u30E0\u69D8\u306E\u307F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u30EF\u30CB\u306E\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8\u3067\u8FFD\u3044\u8A70\u3081\u307E\u3057\u3087\u3046\u300D"
+        }
+      ]
+    },
+    // 手番18 (9裏・敵): 生ハーム チャージ A2(0,1)
+    {
+      turn: 18,
+      side: "B",
+      kind: "ACTIVE",
+      cardId: "ham",
+      targetX: 0,
+      targetY: 1,
+      lines: [
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u304F\u305D\u3063\u3001\u3082\u3046\u4E00\u767A\u30C1\u30E3\u30FC\u30B8\u3059\u308C\u3070\u2026\u2026\uFF01\u300D"
+        }
+      ]
+    },
+    // 手番19 (10表・自): ワニ 隣接2ダメ -> 生ハーム A2(0,1) → 勝利
+    {
+      turn: 19,
+      side: "A",
+      kind: "ACTIVE",
+      cardId: "wani",
+      targetX: 0,
+      targetY: 1,
+      actionHint: "\u30EF\u30CB\u306E\u6700\u5F8C\u306E\u4E00\u6483\u3067\u751F\u30CF\u30FC\u30E0\u3092\u6483\u7834",
+      lines: [
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u9593\u306B\u5408\u3044\u307E\u305B\u3093\u3067\u3057\u305F\u306D\u3002\u6700\u5F8C\u306E\u4E00\u6483\u3092\u304A\u5165\u308C\u304F\u3060\u3055\u3044\u300D"
+        }
+      ],
+      postLine: {
+        speaker: "\u4E3B\u4EBA\u516C",
+        kind: "protagonist",
+        text: "\u300C\u52DD\u3061\u307E\u3057\u305F\u300D"
+      }
+    }
+  ];
+  function getTutorialDraftStep(state) {
+    if (state.phase !== "draft") return null;
+    const pickIndex = state.picks.A.length + state.picks.B.length;
+    return EP1_TUTORIAL_DRAFT_STEPS[pickIndex] ?? null;
+  }
+  function getTutorialBattleStep(state) {
+    if (state.phase !== "battle") return null;
+    return EP1_TUTORIAL_BATTLE_STEPS[state.turnCount] ?? null;
+  }
+  function resolveTutorialBattleAction(state, step) {
+    const all = getAllActions(state, step.side);
+    if (step.kind === "DEPLOY") {
+      return all.find(
+        (a) => a.type === "DEPLOY" && a.cardId === step.cardId && a.x === step.targetX && a.y === step.targetY
+      ) ?? null;
+    }
+    const actor = state.units.find(
+      (u) => u.hp > 0 && u.side === step.side && u.cardId === step.cardId
+    );
+    if (!actor) return null;
+    if (step.kind === "MOVE") {
+      return all.find(
+        (a) => a.type === "MOVE" && a.uid === actor.uid && a.x === step.targetX && a.y === step.targetY
+      ) ?? null;
+    }
+    const targetUnit = unitAt(state, step.targetX, step.targetY);
+    return all.find((a) => {
+      if (a.type !== "ACTIVE" || a.uid !== actor.uid) return false;
+      if (a.x !== step.targetX || a.y !== step.targetY) return false;
+      if (step.cardId === "ham" && !actor.charged) {
+        return !a.targetUid;
+      }
+      return targetUnit ? a.targetUid === targetUnit.uid : true;
+    }) ?? null;
+  }
+
   // src/storage/settings.ts
   var STORAGE_KEY = "turn_ta_settings_v1";
   var DEFAULT_SETTINGS = {
@@ -3338,6 +3850,9 @@
     activeStoryEpisodeId: null,
     storyAdvPhase: "intro",
     storyAdvIndex: 0,
+    tutorialLines: [],
+    tutorialLineIndex: 0,
+    tutorialActionHint: null,
     game: createInitialState({
       mode: "cpu",
       lottery: initialSettings.lottery,
@@ -3459,6 +3974,9 @@
     ui.destroyedGhosts = [];
     if (screen === "title" || screen === "match-select" || screen === "story-select") {
       ui.activeStoryEpisodeId = null;
+      ui.tutorialLines = [];
+      ui.tutorialLineIndex = 0;
+      ui.tutorialActionHint = null;
     }
     if (screen === "title" && opts?.reshuffleTitle !== false) {
       ui.titleShowcase = pickTitleShowcaseCards();
@@ -3482,6 +4000,93 @@
     ui.destroyedGhosts = [];
     render();
   }
+  function isEp1TutorialActive() {
+    return ui.screen === "game" && getActiveStoryEpisode()?.isFixedTutorial === true;
+  }
+  function isTutorialReadingDialogue() {
+    return isEp1TutorialActive() && ui.tutorialLines.length > 0 && ui.tutorialLineIndex < ui.tutorialLines.length - 1;
+  }
+  function getCurrentTutorialLine() {
+    if (!isEp1TutorialActive() || ui.tutorialLines.length === 0) return null;
+    return ui.tutorialLines[Math.min(ui.tutorialLineIndex, ui.tutorialLines.length - 1)] ?? null;
+  }
+  function setTutorialQueue(lines, actionHint) {
+    ui.tutorialLines = [...lines];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = actionHint;
+    const firstLine = ui.tutorialLines[0];
+    if (firstLine?.focusCardId && ui.game.phase === "draft") {
+      ui.draftFocusId = firstLine.focusCardId;
+    }
+  }
+  function advanceTutorialDialogue() {
+    if (!isTutorialReadingDialogue()) return false;
+    ui.tutorialLineIndex++;
+    const line = getCurrentTutorialLine();
+    if (line?.focusCardId && ui.game.phase === "draft") {
+      ui.draftFocusId = line.focusCardId;
+    }
+    if (!isTutorialReadingDialogue() && ui.game.phase === "place" && ui.game.placeTurn === "A") {
+      const sub = getTutorialPlacementSubstep();
+      if (sub?.cardId) {
+        ui.placeSelectedCardId = sub.cardId;
+        ui.inspectedCardId = sub.cardId;
+      }
+    }
+    ui.animEvents = [];
+    sfx.playWoodClack(540, 0.1);
+    render();
+    return true;
+  }
+  function skipEp1Tutorial() {
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    markEpisodeCleared(1);
+    sfx.playWoodClack(460, 0.16);
+    startStoryEpisode(1, "epilogue", 0);
+  }
+  function getTutorialPlacementSubstep() {
+    if (!isEp1TutorialActive() || ui.game.phase !== "place" || ui.game.placeTurn !== "A" || isTutorialReadingDialogue()) {
+      return null;
+    }
+    if (ui.placeSlots[0] !== "wani") {
+      return {
+        stage: "place-wani",
+        cardId: "wani",
+        slot: 0,
+        hint: "\u5DE6\u7AEF(A5)\u306B\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u914D\u7F6E"
+      };
+    }
+    if (ui.placeSlots[1] !== "celebu") {
+      return {
+        stage: "place-celebu",
+        cardId: "celebu",
+        slot: 1,
+        hint: "\u4E2D\u592E(B5)\u306B\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u914D\u7F6E"
+      };
+    }
+    return {
+      stage: "commit",
+      cardId: null,
+      slot: null,
+      hint: "\u300C\u914D\u7F6E\u5B8C\u4E86\u300D\u3092\u62BC\u3057\u3066\u30D0\u30C8\u30EB\u958B\u59CB"
+    };
+  }
+  function getTutorialPlayerBattleGuide(st) {
+    if (!isEp1TutorialActive() || st.phase !== "battle" || st.turnSide !== "A" || isTutorialReadingDialogue()) {
+      return null;
+    }
+    const step = getTutorialBattleStep(st);
+    if (!step || step.side !== "A") return null;
+    const action = resolveTutorialBattleAction(st, step);
+    if (!action) return null;
+    const actorUid = action.type === "MOVE" || action.type === "ACTIVE" ? action.uid : null;
+    return { step, action, actorUid };
+  }
   function startStoryBattle(epId) {
     const ep = getStoryEpisode(epId);
     if (!ep) return;
@@ -3490,15 +4095,29 @@
     clearTransientAnimations();
     ui.activeStoryEpisodeId = ep.id;
     ui.screen = "game";
-    ui.game = createInitialState({
-      mode: "cpu",
-      lottery: "competitive",
-      killsToWin: 3,
-      fixedPool: [...ep.playerDraftPool],
-      fixedCpuPicks: [...ep.cpuPicks],
-      battleFirst: ep.battleFirst
-    });
-    ui.draftFocusId = ep.recommendedCards[0] ?? ui.game.initialPool[0] ?? null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    if (ep.isFixedTutorial) {
+      ui.game = createInitialState({
+        mode: "cpu",
+        lottery: "competitive",
+        killsToWin: 3,
+        fixedPool: [...EP1_TUTORIAL_POOL],
+        battleFirst: "A"
+      });
+      ui.draftFocusId = EP1_TUTORIAL_POOL[0] ?? null;
+    } else {
+      ui.game = createInitialState({
+        mode: "cpu",
+        lottery: "competitive",
+        killsToWin: 3,
+        fixedPool: [...ep.playerDraftPool],
+        fixedCpuPicks: [...ep.cpuPicks],
+        battleFirst: ep.battleFirst
+      });
+      ui.draftFocusId = ep.recommendedCards[0] ?? ui.game.initialPool[0] ?? null;
+    }
     ui.placeSlots = [null, null, null];
     ui.placeSelectedCardId = null;
     ui.selectedUnitUid = null;
@@ -3559,6 +4178,9 @@
     if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
     persistSettings();
     ui.activeStoryEpisodeId = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
     ui.screen = "game";
     ui.game = createInitialState({
       mode: "cpu",
@@ -3652,6 +4274,59 @@
       ui.inspectedCardId = firstOwn?.cardId ?? null;
       ui.inspectedReserveSide = null;
     }
+    if (isEp1TutorialActive()) {
+      if (next.phase === "draft") {
+        if (next.pickTurn === "A") {
+          const prevPickIdx = prevState.picks.A.length + prevState.picks.B.length;
+          const enemyStep = EP1_TUTORIAL_DRAFT_STEPS[prevPickIdx];
+          const playerStep = getTutorialDraftStep(next);
+          setTutorialQueue(
+            [...enemyStep?.lines ?? [], ...playerStep?.lines ?? []],
+            playerStep?.actionHint ?? null
+          );
+        } else {
+          ui.tutorialLines = [];
+          ui.tutorialLineIndex = 0;
+          ui.tutorialActionHint = null;
+        }
+      } else if (next.phase === "place") {
+        if (next.placeTurn === "A") {
+          ui.placeSlots = [null, null, null];
+          ui.placeSelectedCardId = "wani";
+          ui.inspectedCardId = "wani";
+          ui.inspectedReserveSide = null;
+          setTutorialQueue(
+            [...EP1_TUTORIAL_PLACE_LINES],
+            "\u5DE6\u7AEF(A5)\u306B\u30EF\u30CB\u3001\u4E2D\u592E(B5)\u306B\u30BF\u30FC\u30DE\u30FC\u3092\u914D\u7F6E"
+          );
+        } else {
+          ui.tutorialLines = [];
+          ui.tutorialLineIndex = 0;
+          ui.tutorialActionHint = null;
+        }
+      } else if (next.phase === "battle") {
+        if (prevPhase === "place" && next.turnSide === "A") {
+          const step1 = getTutorialBattleStep(next);
+          setTutorialQueue([...step1?.lines ?? []], step1?.actionHint ?? null);
+        } else if (next.turnSide === "A") {
+          const enemyStep = EP1_TUTORIAL_BATTLE_STEPS[prevState.turnCount];
+          const playerStep = getTutorialBattleStep(next);
+          setTutorialQueue(
+            [...enemyStep?.lines ?? [], ...playerStep?.lines ?? []],
+            playerStep?.actionHint ?? null
+          );
+        } else {
+          ui.tutorialLines = [];
+          ui.tutorialLineIndex = 0;
+          ui.tutorialActionHint = null;
+        }
+      } else if (next.phase === "end") {
+        const lastStep = EP1_TUTORIAL_BATTLE_STEPS[prevState.turnCount];
+        if (lastStep?.postLine) {
+          setTutorialQueue([lastStep.postLine], null);
+        }
+      }
+    }
     const animDuration = estimateActionAnimDuration(next.lastEvents);
     if (next.phase === "end" && next.winner) {
       if (next.winner === "A" && ui.activeStoryEpisodeId !== null) {
@@ -3720,6 +4395,33 @@
   function runPendingCpuStepNow() {
     const st = ui.game;
     if (st.winner || st.mode !== "cpu") return;
+    if (isEp1TutorialActive()) {
+      if (st.phase === "draft" && st.pickTurn === "B") {
+        const step = getTutorialDraftStep(st);
+        if (step && step.side === "B") {
+          ui.draftFocusId = step.cardId;
+          dispatch({ type: "DRAFT_PICK", cardId: step.cardId });
+        }
+        return;
+      }
+      if (st.phase === "place" && st.placeTurn === "B") {
+        dispatch({
+          type: "COMMIT_PLACEMENT",
+          side: "B",
+          slots: [...EP1_TUTORIAL_CPU_PLACEMENT]
+        });
+        return;
+      }
+      if (st.phase === "battle" && st.turnSide === "B") {
+        const step = getTutorialBattleStep(st);
+        const act = step ? resolveTutorialBattleAction(st, step) : null;
+        if (act) {
+          dispatch(act);
+        }
+        return;
+      }
+      return;
+    }
     const cpuDiff = getActiveCpuDifficulty();
     if (st.phase === "draft" && st.pickTurn === "B") {
       const pick = chooseCpuDraftPick(ui.game);
@@ -4591,11 +5293,13 @@
       return `<span class="erosion-step erosion-gauge-marker ${cls} ${edgeCls}" data-milestone="${m.r}" style="${posStyle}">${m.label}</span>`;
     }).join("");
     const isImminent = cd.urgent && cd.nextRound !== null;
+    const tutHighlightEro = Boolean(getCurrentTutorialLine()?.highlightErosion);
     const hudCls = [
       "erosion-hud",
       cd.currentLevel === 1 ? "lv-1" : cd.currentLevel === 2 ? "lv-2" : "",
       isImminent ? "is-imminent" : "",
-      cd.urgent && cd.currentLevel === 0 ? "urgent" : ""
+      cd.urgent && cd.currentLevel === 0 ? "urgent" : "",
+      tutHighlightEro ? "is-tut-highlight" : ""
     ].filter(Boolean).join(" ");
     const fillCls = cd.currentLevel === 2 ? "is-lv2" : cd.currentLevel === 1 ? "is-lv1" : isImminent ? "is-imminent" : "is-calm";
     const nextScopeMap = {
@@ -4631,8 +5335,72 @@
     </div>
   `;
   }
+  function renderTutorialGuideBar(st) {
+    if (!isEp1TutorialActive()) return "";
+    const line = getCurrentTutorialLine();
+    const isReading = isTutorialReadingDialogue();
+    const totalLines = ui.tutorialLines.length;
+    let stepLabel = "\u5EA7\u5B66";
+    if (st.phase === "draft") {
+      const pickNum = Math.min(6, st.picks.A.length + st.picks.B.length + 1);
+      stepLabel = `\u30C9\u30E9\u30D5\u30C8 ${pickNum}/6`;
+    } else if (st.phase === "place") {
+      stepLabel = "\u521D\u671F\u914D\u7F6E";
+    } else if (st.phase === "battle") {
+      stepLabel = `\u624B\u756A ${Math.min(19, st.turnCount + 1)}/19`;
+    } else {
+      stepLabel = "\u52DD\u5229\uFF01";
+    }
+    let goalHint = null;
+    if (!isReading) {
+      if (st.phase === "place") {
+        goalHint = getTutorialPlacementSubstep()?.hint ?? ui.tutorialActionHint;
+      } else if (st.phase === "battle" && st.turnSide === "A") {
+        const guide = getTutorialPlayerBattleGuide(st);
+        if (guide) {
+          if (guide.step.kind === "DEPLOY") {
+            goalHint = ui.deployMode ? "\u9752\u7DD1\u306B\u5149\u308B\u53F3\u7AEF(C5)\u3092\u30BF\u30C3\u30D7\u3067\u51FA\u6483" : guide.step.actionHint ?? "\u81EA\u63A7\u3048\u3092\u30BF\u30C3\u30D7";
+          } else if (ui.selectedUnitUid === guide.actorUid) {
+            goalHint = guide.step.kind === "MOVE" ? "\u5149\u308B\u79FB\u52D5\u5148\u30DE\u30B9\u3092\u30BF\u30C3\u30D7" : "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\uFF08\u307E\u305F\u306F\u767A\u52D5\uFF09";
+          } else {
+            goalHint = guide.step.actionHint ?? ui.tutorialActionHint;
+          }
+        }
+      } else {
+        goalHint = ui.tutorialActionHint;
+      }
+    }
+    const speaker = line ? line.speaker : "\u6848\u5185";
+    const kindCls = line ? `kind-${line.kind}` : "kind-okami";
+    const bodyText = line ? line.text : st.phase === "draft" ? "\u30BF\u30CA\u30AB\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026" : st.phase === "place" ? "\u30BF\u30CA\u30AB\u304C\u521D\u671F\u914D\u7F6E\u3092\u884C\u3063\u3066\u3044\u307E\u3059\u2026" : "\u30BF\u30CA\u30AB\u306E\u624B\u756A\u3067\u3059\u2026";
+    const statusCueHtml = isReading ? `<span class="tut-next-pill" data-action="tut-next-line">\u6B21\u3078 ${ui.tutorialLineIndex + 1}/${totalLines} \u25BE</span>` : goalHint ? `<span class="tut-goal-pill">\u25B6 ${escapeHtml(goalHint)}</span>` : "";
+    const replyHtml = line?.reply ? `<div class="tut-guide-reply">
+         <span class="tut-reply-speaker">${escapeHtml(line.reply.speaker)}</span>
+         <span class="tut-reply-text">${escapeHtml(line.reply.text)}</span>
+       </div>` : "";
+    return `
+    <div class="tut-guide-bar ${kindCls} ${isReading ? "is-reading" : "is-acting"}"
+         data-tut-guide="1"
+         data-tut-reading="${isReading ? "1" : "0"}"
+         ${isReading ? 'data-action="tut-next-line"' : ""}>
+      <div class="tut-guide-head">
+        <div class="tut-guide-head-left">
+          <span class="tut-speaker-pill ${kindCls}">${escapeHtml(speaker)}</span>
+          <span class="tut-step-pill">${escapeHtml(stepLabel)}</span>
+        </div>
+        <div class="tut-guide-head-right">
+          ${statusCueHtml}
+          <button type="button" class="tut-skip-btn" data-action="skip-tutorial" title="\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u3092\u30B9\u30AD\u30C3\u30D7\u3057\u3066\u7D50\u672B\u4F1A\u8A71\u3078">\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>
+        </div>
+      </div>
+      <div class="tut-guide-body">${escapeHtml(bodyText)}</div>
+      ${replyHtml}
+    </div>
+  `;
+  }
   function renderDraftRibbon(st) {
     const storyEp = getActiveStoryEpisode();
+    const isFixedTut = Boolean(storyEp?.isFixedTutorial);
     const renderSlots = (side) => {
       const picks = st.picks[side];
       return [0, 1, 2].map((i) => {
@@ -4642,7 +5410,7 @@
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? "focused" : "";
-        const enemyFixedCls = side === "B" && storyEp ? "is-enemy-fixed" : "";
+        const enemyFixedCls = side === "B" && storyEp && !isFixedTut ? "is-enemy-fixed" : "";
         const sideCls = side === "B" ? "is-enemy-slot" : "is-player-slot";
         return `
           <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? "is-threat" : ""} ${focused}"
@@ -4653,11 +5421,11 @@
         `;
       }).join("");
     };
-    const enemyLabel = storyEp ? `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} \u56FA\u5B9A ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>CPU ${st.picks.B.length}/3</span>`;
+    const enemyLabel = storyEp ? isFixedTut ? `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} \u56FA\u5B9A ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>CPU ${st.picks.B.length}/3</span>`;
     const playerLabel = `<span class="strip-hanko player">\u81EA\u5206</span><span>\u3042\u306A\u305F ${st.picks.A.length}/3</span>`;
     return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${storyEp ? "is-story-fixed" : ""} ${st.pickTurn === "B" ? "active-turn" : ""}">
+      <div class="pick-strip enemy ${storyEp && !isFixedTut ? "is-story-fixed" : ""} ${st.pickTurn === "B" ? "active-turn" : ""}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${enemyLabel}</span>
           <span>${st.battleFirst === "B" ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
@@ -4677,12 +5445,18 @@
   function renderDraftPool(st) {
     const justPicked = ui.animEvents.find((e) => e.type === "draft_pick");
     const storyEp = getActiveStoryEpisode();
+    const isFixedTut = isEp1TutorialActive();
+    const tutReading = isTutorialReadingDialogue();
+    const tutDraftStep = isFixedTut && st.pickTurn === "A" && !tutReading ? getTutorialDraftStep(st) : null;
+    const tutTargetCid = tutDraftStep?.side === "A" ? tutDraftStep.cardId : null;
     const cardsHtml = st.initialPool.map((cid) => {
       const c = getCard(cid);
       const owner = sidePickedOwner(st, cid);
-      const isStoryEnemyFixed = !owner && Boolean(storyEp) && st.picks.B.includes(cid);
+      const isStoryEnemyFixed = !owner && Boolean(storyEp) && !isFixedTut && st.picks.B.includes(cid);
       const isFocused = ui.draftFocusId === cid;
-      const isRecommended = !owner && !!storyEp?.recommendedCards.includes(cid);
+      const isTutTarget = Boolean(tutTargetCid && cid === tutTargetCid && !owner);
+      const isTutMasked = isFixedTut && !owner && (!tutTargetCid || cid !== tutTargetCid);
+      const isRecommended = !isFixedTut && !owner && !!storyEp?.recommendedCards.includes(cid);
       const isJustStamped = justPicked && justPicked.type === "draft_pick" && justPicked.cardId === cid;
       const stampAnim = isJustStamped ? c.threat ? "threat-stamped" : "just-stamped" : "";
       const ownerCls = owner === "A" ? "picked picked-player" : owner === "B" ? "picked picked-enemy" : isStoryEnemyFixed ? "is-story-enemy-fixed" : "";
@@ -4691,8 +5465,9 @@
            </div>` : isStoryEnemyFixed ? `<div class="picked-stamp side-B is-story-fixed-stamp">
                <span class="picked-stamp-mark">\u76F8\u624B</span>
              </div>` : "";
+      const tutCls = isTutTarget ? "tut-target-card" : isTutMasked ? "tut-masked" : "";
       return `
-        <div class="draft-card ${c.threat ? "is-threat" : ""} ${ownerCls} ${isFocused ? "focused" : ""} ${isRecommended ? "is-story-rec" : ""}"
+        <div class="draft-card ${c.threat ? "is-threat" : ""} ${ownerCls} ${isFocused ? "focused" : ""} ${isRecommended ? "is-story-rec" : ""} ${tutCls}"
              data-action="focus-draft-card" data-card-id="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
@@ -4703,7 +5478,7 @@
                 <span class="hp-badge"><span class="hp-heart">\u2665</span>${c.hp}</span>
                 ${renderMoveDotsSVG(c.move, "move-dots")}
               </div>
-              ${c.threat ? '<span class="threat-stamp-mini">\u8981\u6CE8\u610F</span>' : isRecommended ? '<span class="story-rec-tag">\u63A8\u5968</span>' : ""}
+              ${isTutTarget ? '<span class="tut-pick-badge">\u3053\u3053\u3092\u9078\u629E</span>' : c.threat ? '<span class="threat-stamp-mini">\u8981\u6CE8\u610F</span>' : isRecommended ? '<span class="story-rec-tag">\u63A8\u5968</span>' : ""}
             </div>
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
@@ -4712,7 +5487,7 @@
         </div>
       `;
     }).join("");
-    return `<div class="draft-pool">${cardsHtml}</div>`;
+    return `<div class="draft-pool ${isFixedTut && tutReading ? "tut-reading-lock" : ""}">${cardsHtml}</div>`;
   }
   function renderPieceHtml(cardId, side, opts) {
     const c = getCard(cardId);
@@ -4829,8 +5604,11 @@
         for (let y = 0; y < BOARD_H; y++) {
           if (y !== u.y) addCell(u.x, y);
         }
+        for (const dx of [-1, 1]) {
+          addCell(u.x + dx, u.y);
+        }
         if (actives.length === 0) {
-          return { rangeCells, disabledReason: "\u540C\u3058\u7E26\u5217\u306B\u6575\u306A\u3057" };
+          return { rangeCells, disabledReason: "\u540C\u5217\u307E\u305F\u306F\u96A3\u63A5\u30DE\u30B9\u306B\u6575\u306A\u3057" };
         }
         return { rangeCells, disabledReason: null };
       }
@@ -4944,6 +5722,59 @@
     }
     const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === "A");
     if (!u) {
+      return empty;
+    }
+    if (isEp1TutorialActive()) {
+      const guide = getTutorialPlayerBattleGuide(st);
+      if (!guide || !guide.actorUid || guide.actorUid !== u.uid) {
+        return empty;
+      }
+      const gAct = guide.action;
+      if (gAct.type === "MOVE") {
+        const key = `${gAct.x},${gAct.y}`;
+        moveCells.set(key, gAct);
+        return {
+          unit: u,
+          moveCells,
+          rangeCells: /* @__PURE__ */ new Set(),
+          activeCells,
+          healCells,
+          nekoMultiDestCells,
+          nekoDirectEnemyCells,
+          selfActive: null,
+          directActives: [],
+          hasMoveAndEmptyActive: false,
+          canMove: true,
+          moveDisabledReason: null,
+          canActivate: false,
+          activeDisabledReason: "\u3053\u306E\u624B\u756A\u306F\u79FB\u52D5\u3092\u884C\u3044\u307E\u3059",
+          activeButtonLabel: getActiveButtonLabel(u),
+          activeGuideText: guide.step.actionHint ?? "\u5149\u308B\u30DE\u30B9\u3078\u79FB\u52D5"
+        };
+      }
+      if (gAct.type === "ACTIVE") {
+        const key = `${guide.step.targetX},${guide.step.targetY}`;
+        activeCells.set(key, gAct);
+        directActives.push(gAct);
+        return {
+          unit: u,
+          moveCells,
+          rangeCells: /* @__PURE__ */ new Set([key]),
+          activeCells,
+          healCells,
+          nekoMultiDestCells,
+          nekoDirectEnemyCells,
+          selfActive: null,
+          directActives,
+          hasMoveAndEmptyActive: false,
+          canMove: false,
+          moveDisabledReason: "\u79FB\u52D5",
+          canActivate: true,
+          activeDisabledReason: null,
+          activeButtonLabel: getActiveButtonLabel(u),
+          activeGuideText: guide.step.actionHint ?? "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\u3067\u767A\u52D5"
+        };
+      }
       return empty;
     }
     const card = getCard(u.cardId);
@@ -5083,7 +5914,7 @@
     let posClass = "pos-above";
     let posStyle = "";
     if (u.y === 0) {
-      if (!belowIsTarget) {
+      if (!belowIsTarget && !belowIsMove) {
         posClass = "pos-below";
         posStyle = `top: calc(20% + 4px);`;
       } else {
@@ -5091,7 +5922,7 @@
         posStyle = `top: 3px;`;
       }
     } else if (u.y === BOARD_H - 1) {
-      if (!aboveIsTarget) {
+      if (!aboveIsTarget && !aboveIsMove) {
         posClass = "pos-above";
         posStyle = `bottom: calc(20% + 4px);`;
       } else {
@@ -5210,12 +6041,20 @@
     const isBlockedFull = isMyTurn && deployDests.length === 0;
     const isActiveDeploy = ui.deployMode && canDeployNow;
     const isInspected = ui.inspectedReserveSide === "A" && ui.inspectedCardId === reserveId;
+    const isFixedTut = isEp1TutorialActive();
+    const tutGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+    const isTutReserveTarget = Boolean(
+      isFixedTut && st.phase === "battle" && st.turnSide === "A" && !isTutorialReadingDialogue() && tutGuide?.step.kind === "DEPLOY" && !ui.deployMode
+    );
+    const isTutReserveMasked = Boolean(
+      isFixedTut && st.phase === "battle" && st.turnSide === "A" && (isTutorialReadingDialogue() || tutGuide && tutGuide.step.kind !== "DEPLOY")
+    );
     const statusPill = isActiveDeploy ? '<span class="reserve-state-pill is-deploying">\u51FA\u6483\u5148\u9078\u629E</span>' : canDeployNow ? '<span class="reserve-state-pill is-ready">\u51FA\u6483\u53EF</span>' : isBlockedFull ? '<span class="reserve-state-pill is-blocked">\u6700\u5F8C\u5217\u6E80\u54E1</span>' : '<span class="reserve-state-pill is-idle">\u63A7\u3048</span>';
     const noteText = aliveCount === 1 && st.phase === "battle" ? "\u26A0\u76E4\u97621\u4F53\u30FB\u5168\u6EC5\u3067\u6557\u5317\uFF01" : isActiveDeploy ? "\u9752\u7DD1\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3067\u51FA\u6483" : `\u81EA\u76E4\u9762 ${aliveCount}\u4F53`;
     return `
     <div class="reserve-bar side-A">
       <button type="button"
-              class="reserve-slot side-A ${c.threat ? "is-threat" : ""} ${canDeployNow ? "can-deploy" : ""} ${isActiveDeploy ? "is-deploy-mode" : ""} ${isBlockedFull ? "is-blocked" : ""} ${isInspected ? "is-inspected" : ""}"
+              class="reserve-slot side-A ${c.threat ? "is-threat" : ""} ${canDeployNow ? "can-deploy" : ""} ${isActiveDeploy ? "is-deploy-mode" : ""} ${isBlockedFull ? "is-blocked" : ""} ${isInspected ? "is-inspected" : ""} ${isTutReserveTarget ? "tut-target-reserve" : ""} ${isTutReserveMasked ? "tut-masked" : ""}"
               data-action="tap-own-reserve"
               data-card-id="${c.id}"
               data-reserve-side="A"
@@ -5234,10 +6073,20 @@
   function renderBoard(st) {
     const hl = getSelectedUnitHighlights(st);
     const erosionExpanded = ui.animEvents.some((e) => e.type === "erosion_expand");
+    const isFixedTut = isEp1TutorialActive();
+    const tutReading = isTutorialReadingDialogue();
+    const tutPlaceSub = isFixedTut ? getTutorialPlacementSubstep() : null;
+    const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
     const deployCells = /* @__PURE__ */ new Set();
     if (ui.deployMode && st.phase === "battle" && st.turnSide === "A" && st.reserve.A) {
-      for (const d of getDeployDestinations(st, "A")) {
-        deployCells.add(`${d.x},${d.y}`);
+      if (isFixedTut) {
+        if (tutBattleGuide && tutBattleGuide.step.kind === "DEPLOY") {
+          deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
+        }
+      } else {
+        for (const d of getDeployDestinations(st, "A")) {
+          deployCells.add(`${d.x},${d.y}`);
+        }
       }
     }
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
@@ -5266,7 +6115,20 @@
         let innerContent = "";
         let targetTagHtml = "";
         if (st.phase === "place" && st.placeTurn === "A" && y === backRow("A")) {
-          classes.push("hl-place-slot");
+          const isTutTargetPlaceSlot = Boolean(
+            isFixedTut && tutPlaceSub && tutPlaceSub.slot === x
+          );
+          const isTutMaskedPlaceSlot = Boolean(
+            isFixedTut && (!tutPlaceSub || tutPlaceSub.slot !== x)
+          );
+          if (!isTutMaskedPlaceSlot) {
+            classes.push("hl-place-slot");
+          }
+          if (isTutTargetPlaceSlot) {
+            classes.push("tut-target-cell");
+          } else if (isFixedTut && !ui.placeSlots[x]) {
+            classes.push("tut-masked-cell");
+          }
           cellAction = `data-place-cell="${x}"`;
           const stagedCardId = ui.placeSlots[x];
           if (stagedCardId) {
@@ -5274,13 +6136,18 @@
             innerContent = renderPieceHtml(stagedCardId, "A", {
               hp: c.hp,
               maxhp: c.hp,
-              selected: ui.placeSelectedCardId === stagedCardId,
-              draggableSlot: x,
+              selected: !isFixedTut && ui.placeSelectedCardId === stagedCardId,
+              draggableSlot: isFixedTut ? void 0 : x,
               animCls: "anim-slam"
             });
           } else {
             const colLabel = x === 0 ? "\u5DE6" : x === 1 ? "\u4E2D" : "\u53F3";
-            innerContent = placedCount >= 2 ? `<div class="place-slot-hint is-spare">${colLabel}\u30FB\u7A7A\u304D<br>\u79FB\u52D5\u5148</div>` : `<div class="place-slot-hint">2\u4F53\u914D\u7F6E<br>${colLabel}\u306B\u7F6E\u304F</div>`;
+            if (isTutTargetPlaceSlot && tutPlaceSub?.cardId) {
+              const targetCardName = tutPlaceSub.cardId === "wani" ? "\u30EF\u30CB" : "\u30BF\u30FC\u30DE\u30FC";
+              innerContent = `<div class="place-slot-hint tut-place-hint">\u3053\u3053\u3092\u30BF\u30C3\u30D7<br>${targetCardName}</div>`;
+            } else {
+              innerContent = placedCount >= 2 ? `<div class="place-slot-hint is-spare">${colLabel}\u30FB\u7A7A\u304D<br>${isFixedTut ? "\u63A7\u3048\u51FA\u6483\u7528" : "\u79FB\u52D5\u5148"}</div>` : `<div class="place-slot-hint">2\u4F53\u914D\u7F6E<br>${colLabel}\u306B\u7F6E\u304F</div>`;
+            }
           }
         } else {
           const isNekoOrigin = ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
@@ -5291,16 +6158,25 @@
           if (isNekoOrigin) {
             classes.push("hl-rush-origin");
           }
+          const isTutTargetBattleCell = Boolean(
+            isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid) && tutBattleGuide.step.targetX === x && tutBattleGuide.step.targetY === y
+          );
           if (deployCells.has(key)) {
             classes.push("hl-deploy");
+            if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-deploy="${key}"`;
             targetTagHtml = `<span class="cell-target-tag is-deploy">\u51FA\u6483</span>`;
           } else if (hl.moveCells.has(key)) {
             classes.push("hl-move");
+            if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-move="${key}"`;
+            if (isTutTargetBattleCell) {
+              targetTagHtml = `<span class="cell-target-tag is-deploy">\u3053\u3053\u3078\u79FB\u52D5</span>`;
+            }
           } else if (hl.activeCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
+            if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-active="${key}"`;
             const tagText = hl.unit?.cardId === "ori" ? "\u7F60\u8A2D\u7F6E" : hl.unit?.cardId === "neko" ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u767A\u52D5";
             targetTagHtml = `<span class="cell-target-tag is-active">${tagText}</span>`;
@@ -5320,8 +6196,27 @@
             cellAction = `data-cell-heal="${key}"`;
             const tagText = hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u56DE\u5FA9";
             targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
+          } else if (isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid)) {
+            const isActorCell = Boolean(u && u.uid === tutBattleGuide.actorUid);
+            if (!isActorCell) {
+              classes.push("tut-masked-cell");
+            }
           }
           if (u) {
+            let tutPieceCls = "";
+            if (isFixedTut && st.phase === "battle" && st.turnSide === "A" && !tutReading && tutBattleGuide) {
+              if (tutBattleGuide.step.kind === "DEPLOY") {
+                tutPieceCls = "tut-masked-piece";
+              } else if (!ui.selectedUnitUid) {
+                if (u.uid === tutBattleGuide.actorUid) {
+                  tutPieceCls = "tut-target-unit";
+                } else if (u.side === "A") {
+                  tutPieceCls = "tut-masked-piece";
+                }
+              } else if (u.uid !== tutBattleGuide.actorUid && !isTutTargetBattleCell) {
+                tutPieceCls = "tut-masked-piece";
+              }
+            }
             innerContent = renderPieceHtml(u.cardId, u.side, {
               hp: u.hp,
               maxhp: u.maxhp,
@@ -5330,7 +6225,8 @@
               charged: u.charged,
               sealed: u.sealed,
               moveLock: u.moveLock,
-              centerCount: u.centerCount
+              centerCount: u.centerCount,
+              animCls: tutPieceCls
             });
           } else if (ghost) {
             innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
@@ -5459,7 +6355,32 @@
   `;
   }
   function renderActionDeck(st) {
+    const isFixedTut = isEp1TutorialActive();
+    const tutReading = isTutorialReadingDialogue();
     if (st.phase === "draft") {
+      if (isFixedTut) {
+        if (tutReading) {
+          return `
+          <div class="action-deck">
+            <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+              \u6B21\u3078\uFF08${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}\uFF09 \u25BE
+            </button>
+          </div>
+        `;
+        }
+        const step = st.pickTurn === "A" ? getTutorialDraftStep(st) : null;
+        const targetCid = step?.side === "A" ? step.cardId : null;
+        const targetName = targetCid ? getCard(targetCid).name : "";
+        const canConfirm = Boolean(targetCid && st.pool.includes(targetCid));
+        return `
+        <div class="action-deck">
+          <button class="btn btn-primary ${canConfirm ? "tut-target-btn" : ""}" data-action="confirm-draft-pick" ${canConfirm ? "" : "disabled"}>
+            ${canConfirm ? `\u3053\u306E\u672D\u3092\u53D6\u308B\uFF08${escapeHtml(targetName)}\uFF09` : "\u30BF\u30CA\u30AB\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026"}
+          </button>
+          ${ui.draftFocusId ? `<button class="btn btn-compact" data-action="open-detail" data-card-id="${ui.draftFocusId}">\u8A73\u7D30</button>` : ""}
+        </div>
+      `;
+      }
       const focusId = ui.draftFocusId;
       const isPickable = st.pickTurn === "A" && focusId !== null && st.pool.includes(focusId);
       const focusName = focusId ? getCard(focusId).name : "";
@@ -5476,18 +6397,23 @@
     }
     if (st.phase === "place") {
       if (st.placeTurn !== "A") {
-        return `<div class="action-deck"><button class="btn" disabled>CPU\u304C\u914D\u7F6E\u4E2D\u2026</button></div>`;
+        return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? "\u30BF\u30CA\u30AB\u304C\u914D\u7F6E\u4E2D\u2026" : "CPU\u304C\u914D\u7F6E\u4E2D\u2026"}</button></div>`;
       }
+      const tutSub = isFixedTut ? getTutorialPlacementSubstep() : null;
       const placedCount = ui.placeSlots.filter((s) => s !== null).length;
-      const readyToCommit = placedCount === 2;
+      const readyToCommit = isFixedTut ? tutSub?.stage === "commit" : placedCount === 2;
       const trayHtml = st.picks.A.map((cid) => {
         const c = getCard(cid);
         const isPlaced = ui.placeSlots.includes(cid);
-        const isPendingReserve = readyToCommit && !isPlaced;
+        const isPendingReserve = placedCount === 2 && !isPlaced;
         const isSel = ui.placeSelectedCardId === cid;
-        const subText = isPlaced ? `\u2665${c.hp} \u914D\u7F6E\u6E08` : isPendingReserve ? `\u2665${c.hp} \u63A7\u3048` : `\u2665${c.hp} \u30C9\u30E9\u30C3\u30B0\u53EF`;
+        const isTutTarget = Boolean(isFixedTut && tutSub?.cardId === cid);
+        const isTutMasked = Boolean(
+          isFixedTut && !isPlaced && !isPendingReserve && tutSub?.cardId !== cid
+        );
+        const subText = isPlaced ? `\u2665${c.hp} \u914D\u7F6E\u6E08` : isPendingReserve ? `\u2665${c.hp} \u63A7\u3048` : isFixedTut ? `\u2665${c.hp} ${isTutTarget ? "\u914D\u7F6E\u4E2D" : "\u5F85\u6A5F"}` : `\u2665${c.hp} \u30C9\u30E9\u30C3\u30B0\u53EF`;
         return `
-        <div class="tray-card ${c.threat ? "is-threat" : ""} ${isPlaced ? "placed" : ""} ${isPendingReserve ? "is-reserve-pending" : ""} ${isSel ? "selected-place" : ""}"
+        <div class="tray-card ${c.threat ? "is-threat" : ""} ${isPlaced ? "placed" : ""} ${isPendingReserve ? "is-reserve-pending" : ""} ${isSel ? "selected-place" : ""} ${isTutTarget ? "tut-target-card" : ""} ${isTutMasked ? "tut-masked" : ""}"
              data-tray-card="${cid}">
           <img class="tray-card-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
           <div class="tray-card-info">
@@ -5498,12 +6424,22 @@
         </div>
       `;
       }).join("");
+      if (isFixedTut && tutReading) {
+        return `
+        <div class="place-tray tut-reading-lock">${trayHtml}</div>
+        <div class="action-deck">
+          <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+            \u6B21\u3078\uFF08${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}\uFF09 \u25BE
+          </button>
+        </div>
+      `;
+      }
       return `
       <div class="place-tray">${trayHtml}</div>
       <div class="action-deck">
-        <button class="btn btn-compact" data-action="auto-fill-place">\u304A\u307E\u304B\u305B</button>
-        <button class="btn btn-primary" data-action="commit-placement" ${readyToCommit ? "" : "disabled"}>
-          ${readyToCommit ? "\u914D\u7F6E\u5B8C\u4E86\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09" : "\u307E\u305A2\u4F53\u3092\u914D\u7F6E\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09"}
+        ${isFixedTut ? "" : '<button class="btn btn-compact" data-action="auto-fill-place">\u304A\u307E\u304B\u305B</button>'}
+        <button class="btn btn-primary ${isFixedTut && readyToCommit ? "tut-target-btn" : ""}" data-action="commit-placement" ${readyToCommit ? "" : "disabled"}>
+          ${readyToCommit ? "\u914D\u7F6E\u5B8C\u4E86\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09" : isFixedTut && tutSub ? tutSub.hint : "\u307E\u305A2\u4F53\u3092\u914D\u7F6E\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09"}
         </button>
       </div>
     `;
@@ -5512,7 +6448,16 @@
       if (st.turnSide !== "A") {
         return `
         <div class="action-deck">
-          <button class="btn" data-action="skip-anim">CPU\u306E\u624B\u756A\u4E2D\u2026\uFF08\u30BF\u30C3\u30D7\u3067\u30B9\u30AD\u30C3\u30D7\uFF09</button>
+          <button class="btn" data-action="skip-anim">${isFixedTut ? "\u30BF\u30CA\u30AB\u306E\u624B\u756A\u4E2D\u2026\uFF08\u30BF\u30C3\u30D7\u3067\u65E9\u9001\u308A\uFF09" : "CPU\u306E\u624B\u756A\u4E2D\u2026\uFF08\u30BF\u30C3\u30D7\u3067\u30B9\u30AD\u30C3\u30D7\uFF09"}</button>
+        </div>
+      `;
+      }
+      if (isFixedTut && tutReading) {
+        return `
+        <div class="action-deck">
+          <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+            \u6B21\u3078\uFF08${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}\uFF09 \u25BE
+          </button>
         </div>
       `;
       }
@@ -5530,6 +6475,13 @@
       const hl = getSelectedUnitHighlights(st);
       const u = hl.unit;
       const buttons = [];
+      if (isFixedTut) {
+        const guide = getTutorialPlayerBattleGuide(st);
+        const guideText = guide ? guide.step.kind === "DEPLOY" ? "\u4E0B\u306E\u5149\u308B\u81EA\u63A7\u3048\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u30BF\u30C3\u30D7\u3057\u3066\u53F3\u7AEF(C5)\u3078\u51FA\u6483" : !u ? `\u5149\u308B\u99D2\uFF08${getCard(guide.step.cardId).name}\uFF09\u3092\u30BF\u30C3\u30D7\u3057\u3066\u304F\u3060\u3055\u3044` : guide.step.kind === "MOVE" ? "\u9752\u7DD1\u306B\u5149\u308B\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3057\u3066\u79FB\u52D5" : "\u6731\u8272\u306B\u5149\u308B\u5BFE\u8C61\uFF08\u307E\u305F\u306F\u99D2\u4E0A\u306E\u767A\u52D5\u30DC\u30BF\u30F3\uFF09\u3092\u30BF\u30C3\u30D7" : "\u5973\u5C06\u306E\u6848\u5185\u306B\u5F93\u3063\u3066\u64CD\u4F5C\u3057\u3066\u304F\u3060\u3055\u3044";
+        buttons.push(`<span class="deck-hint is-active">${escapeHtml(guideText)}</span>`);
+        buttons.push(`<button class="btn btn-compact tut-masked" disabled>\u4F11\u6B62(\u6B8B${2 - st.passes.A})</button>`);
+        return `<div class="action-deck">${buttons.join("")}</div>`;
+      }
       if (!u) {
         const hasRes = Boolean(st.reserve.A);
         buttons.push(
@@ -5861,6 +6813,7 @@
                 ${escapeHtml(storyEp.draftHint)}
               </div>
               <button class="btn btn-primary" data-action="story-retry-battle">\u3053\u306E\u8A71\u306E\u5BFE\u6226\u3092\u6700\u521D\u304B\u3089\u3084\u308A\u76F4\u3059</button>
+              ${storyEp.isFixedTutorial ? '<button class="btn" data-action="skip-tutorial">\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u3092\u30B9\u30AD\u30C3\u30D7\u3057\u3066\u7D50\u672B\u3078</button>' : ""}
               <button class="btn" data-action="story-replay-intro">\u5192\u982D\u4F1A\u8A71\u304B\u3089\u3084\u308A\u76F4\u3059</button>
               <button class="btn" data-action="open-story">\u8A71\u9078\u629E\u3078\u623B\u308B</button>
               <button class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u753B\u9762\u3078\u623B\u308B</button>
@@ -6519,12 +7472,14 @@
     }
     const st = ui.game;
     const latestLog = st.log[st.log.length - 1] || "";
-    const stageHtml = st.phase === "draft" ? `${renderDraftRibbon(st)}${renderDraftPool(st)}` : `
+    const isFixedTut = isEp1TutorialActive();
+    const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : "";
+    const stageHtml = st.phase === "draft" ? `${renderDraftRibbon(st)}${tutBarHtml}${renderDraftPool(st)}` : `
         ${renderErosionHud(st)}
-        <div class="log-ticker" data-action="open-log">
-          <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
-          <span class="log-ticker-btn">\u8A18\u9332 \u25B8</span>
-        </div>
+        ${isFixedTut ? tutBarHtml : `<div class="log-ticker" data-action="open-log">
+                 <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
+                 <span class="log-ticker-btn">\u8A18\u9332 \u25B8</span>
+               </div>`}
         ${renderBoard(st)}
       `;
     rootEl.innerHTML = `
@@ -6590,6 +7545,23 @@
   rootEl.addEventListener("pointerdown", (e) => {
     if (ui.screen !== "game" || ui.game.phase !== "place" || ui.game.placeTurn !== "A") return;
     const target = e.target;
+    if (isEp1TutorialActive()) {
+      const sub = getTutorialPlacementSubstep();
+      if (!sub || !sub.cardId) return;
+      const trayItem2 = target.closest("[data-tray-card]");
+      if (trayItem2 && trayItem2.dataset.trayCard === sub.cardId) {
+        drag = {
+          cardId: sub.cardId,
+          fromSlot: null,
+          startX: e.clientX,
+          startY: e.clientY,
+          active: false,
+          ghostEl: null,
+          hoverSlot: null
+        };
+      }
+      return;
+    }
     const boardPiece = target.closest("[data-drag-slot]");
     if (boardPiece) {
       drag = {
@@ -6651,6 +7623,19 @@
     }
     if (session.active) {
       const slot = getDropSlotAtPoint(e.clientX, e.clientY);
+      if (isEp1TutorialActive()) {
+        const sub = getTutorialPlacementSubstep();
+        if (sub && sub.cardId === session.cardId && slot === sub.slot) {
+          placeCardInSlot(session.cardId, slot);
+          const nextSub = getTutorialPlacementSubstep();
+          if (nextSub?.cardId) {
+            ui.placeSelectedCardId = nextSub.cardId;
+            ui.inspectedCardId = nextSub.cardId;
+            render();
+          }
+        }
+        return;
+      }
       if (slot !== null) {
         placeCardInSlot(session.cardId, slot);
       } else if (session.fromSlot !== null) {
@@ -6833,6 +7818,14 @@
         skipCurrentPlayback();
         return;
       }
+      if (act === "tut-next-line") {
+        advanceTutorialDialogue();
+        return;
+      }
+      if (act === "skip-tutorial") {
+        skipEp1Tutorial();
+        return;
+      }
       if (act === "toggle-speed") {
         ui.animSpeed = ui.animSpeed === "normal" ? "fast" : "normal";
         persistSettings();
@@ -6899,6 +7892,25 @@
         return;
       }
       if (act === "focus-draft-card") {
+        if (isEp1TutorialActive()) {
+          if (isTutorialReadingDialogue()) {
+            advanceTutorialDialogue();
+            return;
+          }
+          const step = getTutorialDraftStep(ui.game);
+          const cid2 = actionEl.dataset.cardId;
+          if (ui.game.pickTurn === "A" && step && step.side === "A" && step.cardId === cid2) {
+            if (ui.draftFocusId === cid2) {
+              dispatch({ type: "DRAFT_PICK", cardId: cid2 });
+            } else {
+              ui.draftFocusId = cid2;
+              ui.animEvents = [];
+              sfx.playWoodClack(560, 0.12);
+              render();
+            }
+          }
+          return;
+        }
         const cid = actionEl.dataset.cardId;
         ui.draftFocusId = cid;
         ui.animEvents = [];
@@ -6916,6 +7928,17 @@
         return;
       }
       if (act === "confirm-draft-pick") {
+        if (isEp1TutorialActive()) {
+          if (isTutorialReadingDialogue()) {
+            advanceTutorialDialogue();
+            return;
+          }
+          const step = getTutorialDraftStep(ui.game);
+          if (ui.game.phase === "draft" && ui.game.pickTurn === "A" && step && step.side === "A") {
+            dispatch({ type: "DRAFT_PICK", cardId: step.cardId });
+          }
+          return;
+        }
         if (ui.game.phase === "draft" && ui.game.pickTurn === "A" && ui.draftFocusId) {
           const cid = ui.draftFocusId;
           dispatch({ type: "DRAFT_PICK", cardId: cid });
@@ -6943,6 +7966,17 @@
         return;
       }
       if (act === "commit-placement") {
+        if (isEp1TutorialActive()) {
+          const sub = getTutorialPlacementSubstep();
+          if (sub?.stage === "commit") {
+            dispatch({
+              type: "COMMIT_PLACEMENT",
+              side: "A",
+              slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]]
+            });
+          }
+          return;
+        }
         const placedCount = ui.placeSlots.filter((s) => s !== null).length;
         if (ui.game.phase === "place" && ui.game.placeTurn === "A" && placedCount === 2) {
           dispatch({
@@ -6976,6 +8010,14 @@
         return;
       }
       if (act === "tap-own-reserve") {
+        if (isEp1TutorialActive()) {
+          if (isTutorialReadingDialogue()) {
+            advanceTutorialDialogue();
+            return;
+          }
+          const guide = getTutorialPlayerBattleGuide(ui.game);
+          if (!guide || guide.step.kind !== "DEPLOY") return;
+        }
         const cid = actionEl.dataset.cardId || null;
         if (cid) {
           clearTransientAnimations();
@@ -7061,6 +8103,7 @@
         return;
       }
       if (act === "pass-turn") {
+        if (isEp1TutorialActive()) return;
         const forced = actionEl.dataset.forced === "1";
         ui.selectedUnitUid = null;
         ui.actionSubMode = "move";
@@ -7074,7 +8117,38 @@
       }
     }
     if (ui.screen !== "game") return;
+    if (isEp1TutorialActive() && isTutorialReadingDialogue()) {
+      if (target.closest(".board-stage") || target.closest(".draft-pool") || target.closest(".place-tray")) {
+        advanceTutorialDialogue();
+        return;
+      }
+    }
     if (ui.game.phase === "place" && ui.game.placeTurn === "A") {
+      if (isEp1TutorialActive()) {
+        const sub = getTutorialPlacementSubstep();
+        if (!sub || !sub.cardId || sub.slot === null) return;
+        const trayItem2 = target.closest("[data-tray-card]");
+        if (trayItem2 && trayItem2.dataset.trayCard === sub.cardId) {
+          ui.placeSelectedCardId = sub.cardId;
+          ui.inspectedCardId = sub.cardId;
+          ui.inspectedUnitUid = null;
+          ui.animEvents = [];
+          sfx.playWoodClack(540, 0.12);
+          render();
+          return;
+        }
+        const placeCell2 = target.closest("[data-place-cell]");
+        if (placeCell2 && Number(placeCell2.dataset.placeCell) === sub.slot) {
+          placeCardInSlot(sub.cardId, sub.slot);
+          const nextSub = getTutorialPlacementSubstep();
+          if (nextSub?.cardId) {
+            ui.placeSelectedCardId = nextSub.cardId;
+            ui.inspectedCardId = nextSub.cardId;
+            render();
+          }
+        }
+        return;
+      }
       const trayItem = target.closest("[data-tray-card]");
       if (trayItem) {
         const cid = trayItem.dataset.trayCard;
@@ -7113,6 +8187,12 @@
       const deployCell = target.closest("[data-cell-deploy]");
       if (deployCell && ui.game.reserve.A) {
         const [dx, dy] = deployCell.dataset.cellDeploy.split(",").map(Number);
+        if (isEp1TutorialActive()) {
+          const guide = getTutorialPlayerBattleGuide(ui.game);
+          if (!guide || guide.step.kind !== "DEPLOY" || guide.step.targetX !== dx || guide.step.targetY !== dy) {
+            return;
+          }
+        }
         const cid = ui.game.reserve.A;
         const card = getCard(cid);
         ui.deployMode = false;
@@ -7191,6 +8271,25 @@
       const uid = pieceEl.dataset.uid;
       const unit = ui.game.units.find((u) => u.uid === uid && u.hp > 0);
       if (unit) {
+        if (isEp1TutorialActive()) {
+          const guide = getTutorialPlayerBattleGuide(ui.game);
+          if (!guide || !guide.actorUid || unit.uid !== guide.actorUid) {
+            return;
+          }
+          clearTransientAnimations();
+          ui.animEvents = [];
+          ui.destroyedGhosts = [];
+          ui.inspectedUnitUid = unit.uid;
+          ui.inspectedCardId = unit.cardId;
+          ui.inspectedReserveSide = null;
+          ui.deployMode = false;
+          ui.selectedUnitUid = ui.selectedUnitUid === unit.uid ? null : unit.uid;
+          ui.nekoRushDest = null;
+          ui.actionSubMode = guide.step.kind === "ACTIVE" ? "active" : "move";
+          sfx.playWoodClack(560, 0.12);
+          render();
+          return;
+        }
         clearTransientAnimations();
         ui.animEvents = [];
         ui.destroyedGhosts = [];
@@ -7215,10 +8314,15 @@
     }
   });
   window.addEventListener("keydown", (e) => {
-    if (ui.screen !== "story-adv" || ui.modal !== null) return;
+    if (ui.modal !== null) return;
     if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      advanceStoryAdv();
+      if (ui.screen === "story-adv") {
+        e.preventDefault();
+        advanceStoryAdv();
+      } else if (isEp1TutorialActive() && isTutorialReadingDialogue()) {
+        e.preventDefault();
+        advanceTutorialDialogue();
+      }
     }
   });
   window.__TURN_TA__ = {
@@ -7241,6 +8345,14 @@
       clearedEpisodes: [...ui.storyClearedEpisodes],
       storyFirstClear: ui.storyFirstClear,
       battleSoftGuardSeen: ui.battleSoftGuardSeen
+    }),
+    getTutorialState: () => ({
+      active: isEp1TutorialActive(),
+      reading: isTutorialReadingDialogue(),
+      lineIndex: ui.tutorialLineIndex,
+      lineCount: ui.tutorialLines.length,
+      currentLine: getCurrentTutorialLine(),
+      actionHint: ui.tutorialActionHint
     }),
     openStoryEpisode: (epId, phase = "intro", index = 0) => {
       startStoryEpisode(epId, phase, index);
