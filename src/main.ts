@@ -2464,7 +2464,7 @@ function renderTitleScreen(): string {
       <div class="title-inner">
         <header class="title-hero">
           <div class="title-logo-lockup">
-            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.webp" alt="ターンタ"></h1>
+            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.png" alt="ターンタ"></h1>
             <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
           </div>
           <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
