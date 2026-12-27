@@ -1469,6 +1469,44 @@
   }
 
   // src/engine/cpu.ts
+  var STORY_DIFFICULTY_PROFILES = {
+    // Ep1: かなり弱く（悪手・ランダム手を多く混ぜ、推奨外含む複数編成で勝率6〜7割目安）
+    story1: {
+      randomActionChance: 0.44,
+      blunderChance: 0.46,
+      hesitateActiveChance: 0.5,
+      tacticalWeight: 0.2,
+      signatureWeight: 0.25,
+      noise: 18
+    },
+    // Ep2: 弱め（生ハームのチャージ圧は体験させつつ、勝率5〜6割目安）
+    story2: {
+      randomActionChance: 0.25,
+      blunderChance: 0.24,
+      hesitateActiveChance: 0.22,
+      tacticalWeight: 0.54,
+      signatureWeight: 0.74,
+      noise: 11.5
+    },
+    // Ep3: 中（佐々木の中央列圧力は残しつつ、勝率5割前後目安）
+    story3: {
+      randomActionChance: 0.19,
+      blunderChance: 0.17,
+      hesitateActiveChance: 0.15,
+      tacticalWeight: 0.66,
+      signatureWeight: 0.82,
+      noise: 9.5
+    },
+    // Ep4: やや強め（通常CPU以下、マープ軸に対して勝率4〜5割目安）
+    story4: {
+      randomActionChance: 0.17,
+      blunderChance: 0.15,
+      hesitateActiveChance: 0.12,
+      tacticalWeight: 0.72,
+      signatureWeight: 0.86,
+      noise: 8.5
+    }
+  };
   function makeCpuRng(state, salt) {
     let seed = state.rngState ^ state.turnCount * 2654435761 ^ salt | 0;
     return () => {
@@ -1493,11 +1531,11 @@
     scored.sort((a, b) => b.s - a.s);
     return scored[0].id;
   }
-  function chooseCpuPlacement(state, side) {
+  function chooseCpuPlacement(state, side, difficulty = "normal") {
     const rand = makeCpuRng(state, 8738 + (side === "A" ? 1 : 2));
     const picks = [...state.picks[side]];
     const enemy = aliveUnits(state, otherSide(side));
-    if (enemy.length === 3) {
+    if (enemy.length === 3 && difficulty !== "story1" && difficulty !== "story2") {
       const cols = [0, 1, 2];
       const used = /* @__PURE__ */ new Set();
       const slots2 = ["", "", ""];
@@ -1534,44 +1572,105 @@
     });
     return slots;
   }
-  function chooseCpuAction(state, side) {
+  function chooseCpuAction(state, side, difficulty = "normal") {
     const rand = makeCpuRng(state, 13107 + state.round * 97);
     const acts = getAllActions(state, side);
     const foes = aliveUnits(state, otherSide(side));
-    let best = acts[0];
-    let bestScore = -1e9;
-    for (const act of acts) {
-      let s = rand() * 3;
+    if (difficulty === "normal") {
+      let best = acts[0];
+      let bestScore = -1e9;
+      for (const act of acts) {
+        let s = rand() * 3;
+        if (act.type === "MOVE") {
+          const u = state.units.find((unit) => unit.uid === act.uid);
+          s -= Math.abs(act.y - CENTER_ROW) * 2;
+          if (erosionDamageAt(state.round, act.x, act.y) > 0) s -= 12;
+          if (u.cardId === "sasaki" && act.y === CENTER_ROW) s += 25;
+          if (u.cardId === "ham" && foes.some((f) => Math.abs(f.x - act.x) + Math.abs(f.y - act.y) >= 3)) {
+            s += 6;
+          }
+        } else if (act.type === "ACTIVE") {
+          const u = state.units.find((unit) => unit.uid === act.uid);
+          const t = act.targetUid ? state.units.find((unit) => unit.uid === act.targetUid) : void 0;
+          if (t && t.side !== side) {
+            s += 14;
+            if (t.hp <= 2) s += 30;
+            if (getCard(t.cardId).threat) s += 18;
+            if (t.cardId === "sasaki" && t.y === CENTER_ROW) s += 45;
+          } else {
+            s += 8;
+          }
+          if (u.cardId === "ham" && !u.charged) s += 10;
+          if (u.cardId === "doctor") s += 6;
+        } else {
+          s -= 5;
+        }
+        if (s > bestScore) {
+          bestScore = s;
+          best = act;
+        }
+      }
+      return best;
+    }
+    const profile = STORY_DIFFICULTY_PROFILES[difficulty];
+    const nonPass = acts.filter((a) => a.type !== "PASS");
+    if (nonPass.length === 0) return acts[0];
+    const scored = nonPass.map((act) => {
+      let tactical = 0;
       if (act.type === "MOVE") {
         const u = state.units.find((unit) => unit.uid === act.uid);
-        s -= Math.abs(act.y - CENTER_ROW) * 2;
-        if (erosionDamageAt(state.round, act.x, act.y) > 0) s -= 12;
-        if (u.cardId === "sasaki" && act.y === CENTER_ROW) s += 25;
+        tactical -= Math.abs(act.y - CENTER_ROW) * 2 * profile.tacticalWeight;
+        if (erosionDamageAt(state.round, act.x, act.y) > 0) {
+          tactical -= 12 * profile.tacticalWeight;
+        }
+        if (u.cardId === "sasaki" && act.y === CENTER_ROW) {
+          tactical += 25 * profile.signatureWeight;
+        }
         if (u.cardId === "ham" && foes.some((f) => Math.abs(f.x - act.x) + Math.abs(f.y - act.y) >= 3)) {
-          s += 6;
+          tactical += 6 * profile.signatureWeight;
         }
       } else if (act.type === "ACTIVE") {
         const u = state.units.find((unit) => unit.uid === act.uid);
         const t = act.targetUid ? state.units.find((unit) => unit.uid === act.targetUid) : void 0;
         if (t && t.side !== side) {
-          s += 14;
-          if (t.hp <= 2) s += 30;
-          if (getCard(t.cardId).threat) s += 18;
-          if (t.cardId === "sasaki" && t.y === CENTER_ROW) s += 45;
+          tactical += 14 * profile.tacticalWeight;
+          if (t.hp <= 2) tactical += 30 * profile.tacticalWeight;
+          if (getCard(t.cardId).threat) tactical += 18 * profile.tacticalWeight;
+          if (t.cardId === "sasaki" && t.y === CENTER_ROW) {
+            tactical += 45 * profile.tacticalWeight;
+          }
         } else {
-          s += 8;
+          tactical += 8 * profile.tacticalWeight;
         }
-        if (u.cardId === "ham" && !u.charged) s += 10;
-        if (u.cardId === "doctor") s += 6;
-      } else {
-        s -= 5;
+        if (u.cardId === "ham" && !u.charged) {
+          tactical += 10 * profile.signatureWeight;
+        }
+        if (u.cardId === "doctor") {
+          tactical += 6 * profile.tacticalWeight;
+        }
       }
-      if (s > bestScore) {
-        bestScore = s;
-        best = act;
-      }
+      return {
+        act,
+        tactical,
+        noisy: tactical + rand() * profile.noise
+      };
+    });
+    const roll = rand();
+    if (roll < profile.blunderChance && scored.length > 1) {
+      const byTacticalAsc = [...scored].sort((a, b) => a.tactical - b.tactical);
+      const weakPoolSize = Math.max(1, Math.ceil(byTacticalAsc.length * 0.5));
+      return byTacticalAsc[Math.floor(rand() * weakPoolSize)].act;
     }
-    return best;
+    if (roll < profile.blunderChance + profile.randomActionChance) {
+      return nonPass[Math.floor(rand() * nonPass.length)];
+    }
+    const moves = scored.filter((item) => item.act.type === "MOVE");
+    if (moves.length > 0 && rand() < profile.hesitateActiveChance) {
+      moves.sort((a, b) => b.noisy - a.noisy);
+      return moves[0].act;
+    }
+    scored.sort((a, b) => b.noisy - a.noisy);
+    return scored[0].act;
   }
 
   // src/ui/moveDots.ts
@@ -1897,7 +1996,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C6\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF086R\u6700\u5F8C\u52171\u21928R2\u5217\u76EE1\u219210R\u516815\u30DE\u30B91\u219212R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.1";
+  var APP_VERSION = "v1.2";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -1914,6 +2013,7 @@
       scene: "entrance",
       sceneLabel: "\u30BF\u30FC\u5BBF\u30FB\u7384\u95A2\u5ECA\u4E0B",
       cpuPicks: ["karaage", "neko", "celebu"],
+      cpuDifficulty: "story1",
       playerDraftPool: [
         "karaage",
         "neko",
@@ -1926,7 +2026,7 @@
         "taakaku"
       ],
       recommendedCards: ["karaage", "doctor", "taakaku"],
-      draftHint: "\u672D\u30923\u679A\u9078\u629E\uFF08\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u30FB\u732B\u30D1\u30F3\u30C1\u30FB\u30BF\u30FC\u30DE\u30FC\u7B49\u304C\u63C3\u3044\u307E\u3059\uFF09",
+      draftHint: "\u672D\u30923\u679A\u9078\u629E\uFF08\u63A8\u5968\uFF1A\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u30FB\u30C9\u30AF\u30BF\u30FC\u30E0\u30FB\u30BF\u30FC\u89D2\u306A\u3069\uFF09",
       battleFirst: "A",
       intro: [
         {
@@ -2086,6 +2186,7 @@
       scene: "bath",
       sceneLabel: "\u5927\u6D74\u5834\u524D\u306E\u5ECA\u4E0B",
       cpuPicks: ["ham", "ishi", "doctor"],
+      cpuDifficulty: "story2",
       playerDraftPool: [
         "wani",
         "sokudo",
@@ -2234,6 +2335,7 @@
       scene: "hall",
       sceneLabel: "\u5929\u4E95\u306E\u898B\u3048\u306A\u3044\u5927\u5E83\u9593",
       cpuPicks: ["sasaki", "kekkai", "nafuda"],
+      cpuDifficulty: "story3",
       playerDraftPool: [
         "kisei",
         "taakaku",
@@ -2371,6 +2473,7 @@
       scene: "annex",
       sceneLabel: "\u5BBF\u306E\u6700\u5965\u306E\u96E2\u308C",
       cpuPicks: ["maap", "neko", "uyu"],
+      cpuDifficulty: "story4",
       playerDraftPool: [
         "soutou",
         "wani",
@@ -3036,18 +3139,22 @@
       }
     }
   }
+  function getActiveCpuDifficulty() {
+    return getActiveStoryEpisode()?.cpuDifficulty ?? "normal";
+  }
   function runPendingCpuStepNow() {
     const st = ui.game;
     if (st.winner || st.mode !== "cpu") return;
+    const cpuDiff = getActiveCpuDifficulty();
     if (st.phase === "draft" && st.pickTurn === "B") {
       const pick = chooseCpuDraftPick(ui.game);
       ui.draftFocusId = pick;
       dispatch({ type: "DRAFT_PICK", cardId: pick });
     } else if (st.phase === "place" && st.placeTurn === "B") {
-      const slots = chooseCpuPlacement(ui.game, "B");
+      const slots = chooseCpuPlacement(ui.game, "B", cpuDiff);
       dispatch({ type: "COMMIT_PLACEMENT", side: "B", slots });
     } else if (st.phase === "battle" && st.turnSide === "B") {
-      const act = chooseCpuAction(ui.game, "B");
+      const act = chooseCpuAction(ui.game, "B", cpuDiff);
       dispatch(act);
     }
   }
@@ -3737,6 +3844,7 @@
   `;
   }
   function renderDraftRibbon(st) {
+    const storyEp = getActiveStoryEpisode();
     const renderSlots = (side) => {
       const picks = st.picks[side];
       return [0, 1, 2].map((i) => {
@@ -3746,30 +3854,32 @@
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? "focused" : "";
+        const enemyFixedCls = side === "B" && storyEp ? "is-enemy-fixed" : "";
+        const sideCls = side === "B" ? "is-enemy-slot" : "is-player-slot";
         return `
-          <div class="pick-slot filled ${c.threat ? "is-threat" : ""} ${focused}"
-               data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}\u306E\u8A73\u7D30\u3092\u898B\u308B">
+          <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? "is-threat" : ""} ${focused}"
+               data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}\u306E\u52B9\u679C\u3092\u898B\u308B">
             <img class="pick-slot-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
             <span class="pick-slot-name">${escapeHtml(c.name)}</span>
           </div>
         `;
       }).join("");
     };
-    const storyEp = getActiveStoryEpisode();
-    const enemyLabel = storyEp ? `\u6575\u8ECD(${escapeHtml(storyEp.opponentShort)}) \u56FA\u5B9A ${st.picks.B.length}/3` : `\u6575\u8ECD(CPU)\u30D4\u30C3\u30AF ${st.picks.B.length}/3`;
+    const enemyLabel = storyEp ? `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} \u56FA\u5B9A ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>CPU ${st.picks.B.length}/3</span>`;
+    const playerLabel = `<span class="strip-hanko player">\u81EA\u5206</span><span>\u3042\u306A\u305F ${st.picks.A.length}/3</span>`;
     return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${st.pickTurn === "B" ? "active-turn" : ""}">
+      <div class="pick-strip enemy ${storyEp ? "is-story-fixed" : ""} ${st.pickTurn === "B" ? "active-turn" : ""}">
         <div class="pick-strip-head">
-          <span>${enemyLabel}</span>
-          <span>${st.battleFirst === "B" ? "\u30D0\u30C8\u30EB\u5148\u653B" : "\u30D0\u30C8\u30EB\u5F8C\u653B"}</span>
+          <span class="pick-strip-title">${enemyLabel}</span>
+          <span>${st.battleFirst === "B" ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
         </div>
         <div class="pick-slots">${renderSlots("B")}</div>
       </div>
       <div class="pick-strip player ${st.pickTurn === "A" ? "active-turn" : ""}">
         <div class="pick-strip-head">
-          <span>\u81EA\u8ECD(\u3042\u306A\u305F)\u30D4\u30C3\u30AF ${st.picks.A.length}/3</span>
-          <span>${st.battleFirst === "A" ? "\u30D0\u30C8\u30EB\u5148\u653B" : "\u30D0\u30C8\u30EB\u5F8C\u653B"}</span>
+          <span class="pick-strip-title">${playerLabel}</span>
+          <span>${st.battleFirst === "A" ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
         </div>
         <div class="pick-slots">${renderSlots("A")}</div>
       </div>
@@ -3782,12 +3892,19 @@
     const cardsHtml = st.initialPool.map((cid) => {
       const c = getCard(cid);
       const owner = sidePickedOwner(st, cid);
+      const isStoryEnemyFixed = !owner && Boolean(storyEp) && st.picks.B.includes(cid);
       const isFocused = ui.draftFocusId === cid;
       const isRecommended = !owner && !!storyEp?.recommendedCards.includes(cid);
       const isJustStamped = justPicked && justPicked.type === "draft_pick" && justPicked.cardId === cid;
       const stampAnim = isJustStamped ? c.threat ? "threat-stamped" : "just-stamped" : "";
+      const ownerCls = owner === "A" ? "picked picked-player" : owner === "B" ? "picked picked-enemy" : isStoryEnemyFixed ? "is-story-enemy-fixed" : "";
+      const stampHtml = owner ? `<div class="picked-stamp side-${owner} ${stampAnim}">
+             <span class="picked-stamp-mark">${owner === "A" ? "\u81EA\u5206" : "\u76F8\u624B"}</span>
+           </div>` : isStoryEnemyFixed ? `<div class="picked-stamp side-B is-story-fixed-stamp">
+               <span class="picked-stamp-mark">\u76F8\u624B</span>
+             </div>` : "";
       return `
-        <div class="draft-card ${c.threat ? "is-threat" : ""} ${owner ? "picked" : ""} ${isFocused ? "focused" : ""} ${isRecommended ? "is-story-rec" : ""}"
+        <div class="draft-card ${c.threat ? "is-threat" : ""} ${ownerCls} ${isFocused ? "focused" : ""} ${isRecommended ? "is-story-rec" : ""}"
              data-action="focus-draft-card" data-card-id="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
@@ -3803,9 +3920,7 @@
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
           <div class="draft-card-text">${escapeHtml(c.text)}</div>
-          ${owner ? `<div class="picked-stamp side-${owner} ${stampAnim}">
-                   <span class="picked-stamp-mark">${owner === "A" ? "\u81EA\u8ECD" : "\u6575\u8ECD"}</span>
-                 </div>` : ""}
+          ${stampHtml}
         </div>
       `;
     }).join("");
@@ -4035,7 +4150,9 @@
     if (unit && unit.cardId === "sasaki" && unit.centerCount > 0) {
       statusNotes.push(`\u4E2D\u592E\u30AB\u30A6\u30F3\u30C8 ${unit.centerCount}/3`);
     }
-    const sideTag = ownerSide === "A" ? '<span class="inspector-tag tag-A">\u81EA\u8ECD</span>' : ownerSide === "B" ? '<span class="inspector-tag tag-B">\u6575\u8ECD</span>' : "";
+    const storyEp = getActiveStoryEpisode();
+    const isStoryFixedEnemyFocus = st.phase === "draft" && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
+    const sideTag = ownerSide === "A" ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : ownerSide === "B" ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : isStoryFixedEnemyFocus ? '<span class="inspector-tag tag-B">\u76F8\u624B\u56FA\u5B9A</span>' : "";
     return `
     <div class="banzuke-card ${c.threat ? "is-threat" : ""}">
       <div class="inspector-row">
@@ -4068,7 +4185,8 @@
       const focusId = ui.draftFocusId;
       const isPickable = st.pickTurn === "A" && focusId !== null && st.pool.includes(focusId);
       const focusName = focusId ? getCard(focusId).name : "";
-      const statusMsg = st.pickTurn === "B" ? "CPU\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026" : isPickable ? `\u300C${focusName}\u300D\u3092\u9078\u629E\u4E2D` : "\u672A\u53D6\u5F97\u306E\u672D\u3092\u30BF\u30C3\u30D7\u3057\u3066\u9078\u629E";
+      const focusOwner = focusId ? sidePickedOwner(st, focusId) : null;
+      const statusMsg = st.pickTurn === "B" ? "CPU\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026" : isPickable ? `\u300C${focusName}\u300D\u3092\u9078\u629E\u4E2D` : focusOwner === "B" ? `\u76F8\u624B\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : focusOwner === "A" ? `\u81EA\u5206\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : "\u672A\u53D6\u5F97\u306E\u672D\u3092\u30BF\u30C3\u30D7\u3057\u3066\u9078\u629E";
       return `
       <div class="action-deck">
         <button class="btn btn-primary" data-action="confirm-draft-pick" ${isPickable ? "" : "disabled"}>
@@ -4549,20 +4667,12 @@
     <div class="title-screen">
       <div class="title-inner">
         <header class="title-hero">
-          <div class="title-logo-lockup">
-            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF"></h1>
-            <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
-          </div>
+          <h1 class="title-logo-lockup" aria-label="\u30BF\u30FC\u30F3\u30BF\uFF08TURN-TA\uFF09">
+            <img class="title-logo-img" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF TURN-TA">
+          </h1>
           <p class="title-catchcopy">\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u306E\u5BBF\u30FB\u756A\u4ED8\u5408\u6226</p>
           <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
         </header>
-
-        <section class="title-showcase" aria-label="\u7B2C1\u5F3E\u306E\u99D2\u30B7\u30E7\u30FC\u30B1\u30FC\u30B9">
-          <div class="title-showcase-row">
-            ${ui.titleShowcase.map((cid, idx) => renderTitleShowcasePiece(cid, idx)).join("")}
-          </div>
-          <div class="title-showcase-hint">\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u88CF\u8FD4\u3057</div>
-        </section>
 
         <nav class="title-menu" aria-label="\u30E1\u30A4\u30F3\u30E1\u30CB\u30E5\u30FC">
           <button
