@@ -103,11 +103,11 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   {
     term: '侵食ペナルティ',
     tag: '盤面ルール',
-    desc: '長引く対局を収束させるため、第6巡終了時から盤面が段階的に焦げ、対象マス上の全駒に両軍同時ダメージが入る（6R最後列1→8R2列目1→10R全15マス1→12R全15マス2）。',
+    desc: '長引く対局を収束させるため、第12巡終了時から盤面が段階的に焦げ、対象マス上の全駒に両軍同時ダメージが入る（12R最後列1→14R2列目1→16R全15マス1→18R全15マス2）。',
   },
 ];
 
-export const APP_VERSION = 'v1.4';
+export const APP_VERSION = 'v1.5';
 export const CURRENT_EXPANSION_ID = 'exp01';
 export const CURRENT_EXPANSION_TITLE = '第1弾：基本セット';
 export const CURRENT_EXPANSION_BADGE = '現行：第1弾（全18枚）';
