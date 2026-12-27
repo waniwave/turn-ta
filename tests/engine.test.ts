@@ -18,6 +18,11 @@ import {
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
 import {
+  getStoryEpisodesByArc,
+  isEpisodeUnlocked,
+  STORY_EPISODES,
+} from '../src/data/story.ts';
+import {
   EXPANSION_SLOTS,
   formatActiveExpansionsSummary,
   getCard,
@@ -1105,4 +1110,37 @@ test('Online action-sync determinism: Host and Guest stay 100% identical from Dr
   assert.equal(host.phase, 'end');
   assert.ok(host.winner !== null);
   assert.deepEqual(guest, host);
+});
+
+test('Curry story (exp02) episodes 5-8 integrity, unlock sequence, and draft pools', () => {
+  assert.equal(STORY_EPISODES.length, 8);
+  const exp01Eps = getStoryEpisodesByArc('exp01');
+  const exp02Eps = getStoryEpisodesByArc('exp02');
+  assert.equal(exp01Eps.length, 4);
+  assert.equal(exp02Eps.length, 4);
+
+  // Unlock sequence continues seamlessly from Ep4 -> Curry Ep1 (id 5) -> ... -> Curry Ep4 (id 8)
+  assert.equal(isEpisodeUnlocked(5, [1, 2, 3]), false);
+  assert.equal(isEpisodeUnlocked(5, [1, 2, 3, 4]), true);
+  assert.equal(isEpisodeUnlocked(6, [1, 2, 3, 4]), false);
+  assert.equal(isEpisodeUnlocked(6, [1, 2, 3, 4, 5]), true);
+  assert.equal(isEpisodeUnlocked(8, [1, 2, 3, 4, 5, 6, 7]), true);
+
+  for (const ep of exp02Eps) {
+    assert.equal(ep.cpuPicks.length, 3);
+    assert.equal(ep.playerDraftPool.length, 9);
+    assert.equal(new Set(ep.playerDraftPool).size, 9);
+    // All CPU & pool cards must be valid exp02 cards
+    for (const cid of [...ep.cpuPicks, ...ep.playerDraftPool, ...ep.recommendedCards]) {
+      assert.equal(getCard(cid).expansionId, 'exp02');
+    }
+    // Opening of intro must display event art
+    assert.ok(ep.intro[0].eventArt?.src.startsWith('assets/story/curry-ep'));
+  }
+
+  // Curry Ep1 (id 5) has no threat cards in CPU picks or player draft pool
+  const curryEp1 = exp02Eps[0];
+  for (const cid of [...curryEp1.cpuPicks, ...curryEp1.playerDraftPool]) {
+    assert.ok(!getCard(cid).threat, `Curry Ep1 should not include threat card ${cid}`);
+  }
 });
