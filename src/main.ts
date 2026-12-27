@@ -24,6 +24,7 @@ import {
   frontDir,
   getAllActions,
   getErosionCountdown,
+  getErosionPreviewAt,
   getUnitActions,
   inBoard,
   isNewlyScorchedCell,
@@ -324,6 +325,10 @@ function clearTransientAnimations(): void {
     window.clearTimeout(t);
   }
   activeTimers = [];
+  const popLayer = document.getElementById('board-pop-layer');
+  if (popLayer) popLayer.innerHTML = '';
+  const cutinHost = document.getElementById('cutin-host');
+  if (cutinHost) cutinHost.classList.remove('cutin-top');
 }
 
 function scheduleAnimTimer(fn: () => void, delayMs: number): number {
@@ -356,11 +361,16 @@ function skipCurrentPlayback(): void {
     return;
   }
 
-  // Clear cutin / fx overlays visually
+  // Clear cutin / fx / combat-pop overlays visually
   const cutinHost = document.getElementById('cutin-host');
-  if (cutinHost) cutinHost.innerHTML = '';
+  if (cutinHost) {
+    cutinHost.innerHTML = '';
+    cutinHost.classList.remove('cutin-top');
+  }
   const fxLayer = document.getElementById('board-fx-layer');
   if (fxLayer) fxLayer.innerHTML = '';
+  const popLayer = document.getElementById('board-pop-layer');
+  if (popLayer) popLayer.innerHTML = '';
 }
 
 function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
@@ -508,15 +518,17 @@ function estimateActionAnimDuration(events: GameEvent[]): number {
   const hasPush = events.some((e) => e.type === 'push');
   const hasSwap = events.some((e) => e.type === 'swap');
   const hasDamage = events.some((e) => e.type === 'damage');
+  const hasHeal = events.some((e) => e.type === 'heal');
   const hasExpand = events.some((e) => e.type === 'erosion_expand');
   const hasPassive = events.some((e) => e.type === 'passive_trigger');
   const hasTrapTrig = events.some((e) => e.type === 'trap_trigger');
 
   if (hasMove) dur = Math.max(dur, 460);
-  if (hasActive) dur = Math.max(dur, 720);
-  if (hasPush) dur = Math.max(dur, 780);
-  if (hasSwap) dur = Math.max(dur, 760);
-  if (hasDamage && !hasActive) dur = Math.max(dur, 520);
+  if (hasActive) dur = Math.max(dur, 760);
+  if (hasPush) dur = Math.max(dur, 800);
+  if (hasSwap) dur = Math.max(dur, 780);
+  if (hasDamage && !hasActive) dur = Math.max(dur, 660);
+  if (hasHeal && !hasActive) dur = Math.max(dur, 660);
   if (hasPassive || hasTrapTrig) dur += 340;
   if (hasExpand) dur += 280;
   return ms(dur);
@@ -718,6 +730,64 @@ function getCellCenter(
   };
 }
 
+function getCellCenterInWrap(
+  wrapEl: HTMLElement,
+  boardEl: HTMLElement,
+  x: number,
+  y: number,
+): { cx: number; cy: number; w: number; h: number } | null {
+  const cell = boardEl.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`) as HTMLElement | null;
+  if (!cell) return null;
+  const wRect = wrapEl.getBoundingClientRect();
+  const cRect = cell.getBoundingClientRect();
+  return {
+    cx: cRect.left - wRect.left + cRect.width / 2,
+    cy: cRect.top - wRect.top + cRect.height / 2,
+    w: cRect.width,
+    h: cRect.height,
+  };
+}
+
+function spawnCombatPop(
+  popLayer: HTMLElement,
+  cx: number,
+  cy: number,
+  opts: {
+    kind: 'dmg' | 'heal';
+    amount: number;
+    tag?: string;
+    heavy?: boolean;
+    isErosion?: boolean;
+    isDestroyed?: boolean;
+    delayMs: number;
+    durMs: number;
+  },
+): void {
+  const el = document.createElement('div');
+  const cls = [
+    'combat-pop',
+    opts.kind === 'dmg' ? 'is-dmg' : 'is-heal',
+    opts.heavy ? 'is-heavy' : '',
+    opts.isErosion ? 'is-erosion' : '',
+    opts.isDestroyed ? 'is-destroyed' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  el.className = cls;
+  el.style.left = `${cx}px`;
+  el.style.top = `${cy}px`;
+  el.style.setProperty('--pop-delay', `${opts.delayMs}ms`);
+  el.style.setProperty('--pop-dur', `${opts.durMs}ms`);
+
+  const numText = opts.kind === 'dmg' ? `-${opts.amount}` : `+${opts.amount}`;
+  el.innerHTML = `
+    <span class="combat-pop-num">${numText}</span>
+    ${opts.tag ? `<span class="combat-pop-tag">${escapeHtml(opts.tag)}</span>` : ''}
+  `;
+  popLayer.appendChild(el);
+  scheduleAnimTimer(() => el.remove(), opts.delayMs + opts.durMs + 80);
+}
+
 function spawnFxTag(fxLayer: HTMLElement, x: number, y: number, text: string, kind: string): void {
   const tag = document.createElement('div');
   tag.className = `fx-tag kind-${kind}`;
@@ -847,6 +917,8 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
   if (!events.length) return;
   const boardEl = document.getElementById('board-frame');
   const fxLayer = document.getElementById('board-fx-layer');
+  const popLayer = document.getElementById('board-pop-layer');
+  const wrapEl = popLayer?.parentElement ?? boardEl?.parentElement ?? null;
 
   // 1. Cut-ins for active effects, passives, and triggered traps
   const cutins: CutinItem[] = [];
@@ -886,6 +958,25 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     }
   }
   if (cutins.length > 0) {
+    // Position cut-in on the opposite vertical half from damage/heal targets so it never overlaps the target piece or pop-up
+    const cutinHost = document.getElementById('cutin-host');
+    if (cutinHost) {
+      const targetYs: number[] = [];
+      for (const ev of events) {
+        if (ev.type === 'damage' || ev.type === 'heal') {
+          targetYs.push(ev.y);
+        }
+      }
+      if (targetYs.length === 0) {
+        const aEv = events.find((e) => e.type === 'active_use');
+        if (aEv && aEv.type === 'active_use' && aEv.toY !== undefined) {
+          targetYs.push(aEv.toY);
+        }
+      }
+      const avgY =
+        targetYs.length > 0 ? targetYs.reduce((sum, v) => sum + v, 0) / targetYs.length : 1;
+      cutinHost.classList.toggle('cutin-top', avgY >= 2.5);
+    }
     playCutinQueue(cutins);
   }
 
@@ -1280,6 +1371,125 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     }
   }
 
+  // 9. Large Pop-up Damage & Heal Numbers on dedicated top layer (never clipped or obscured by cut-ins)
+  if (popLayer && wrapEl && (dmgEvents.length > 0 || healEvents.length > 0)) {
+    popLayer.innerHTML = '';
+
+    interface AggDmg {
+      uid: string;
+      x: number;
+      y: number;
+      amount: number;
+      destroyed: boolean;
+      isErosion: boolean;
+      isTrap: boolean;
+    }
+    const aggDmg = new Map<string, AggDmg>();
+    for (const dev of dmgEvents) {
+      if (dev.type !== 'damage') continue;
+      const cur = aggDmg.get(dev.uid);
+      if (cur) {
+        cur.amount += dev.amount;
+        cur.destroyed = cur.destroyed || dev.destroyed;
+        cur.isErosion = cur.isErosion || dev.source === '侵食';
+        cur.isTrap = cur.isTrap || dev.source === 'ゆ虐の檻';
+      } else {
+        aggDmg.set(dev.uid, {
+          uid: dev.uid,
+          x: dev.x,
+          y: dev.y,
+          amount: dev.amount,
+          destroyed: dev.destroyed,
+          isErosion: dev.source === '侵食',
+          isTrap: dev.source === 'ゆ虐の檻',
+        });
+      }
+    }
+
+    interface AggHeal {
+      uid: string;
+      x: number;
+      y: number;
+      amount: number;
+    }
+    const aggHeal = new Map<string, AggHeal>();
+    for (const hev of healEvents) {
+      if (hev.type !== 'heal') continue;
+      const cur = aggHeal.get(hev.uid);
+      if (cur) {
+        cur.amount += hev.amount;
+      } else {
+        aggHeal.set(hev.uid, {
+          uid: hev.uid,
+          x: hev.x,
+          y: hev.y,
+          amount: hev.amount,
+        });
+      }
+    }
+
+    const baseDmgDelay = isRush
+      ? ms(240)
+      : hasActiveAttack
+        ? ms(110)
+        : swapEv
+          ? ms(160)
+          : events.some((e) => e.type === 'trap_trigger')
+            ? ms(110)
+            : ms(50);
+
+    const baseHealDelay = swapEv
+      ? ms(160)
+      : activeEv?.type === 'active_use' && activeEv.kind === 'heal'
+        ? ms(110)
+        : ms(60);
+
+    const popDur = ms(1180);
+
+    for (const d of aggDmg.values()) {
+      const pos = getCellCenterInWrap(wrapEl, boardEl, d.x, d.y);
+      if (!pos) continue;
+      const alsoHealed = aggHeal.has(d.uid);
+      const topRowNudge = d.y === 0 ? 10 : 0;
+      const yOffset = (alsoHealed ? 16 : -4) + topRowNudge;
+      const tag = d.destroyed
+        ? '撃破'
+        : d.isErosion
+          ? '侵食'
+          : d.isTrap
+            ? '罠'
+            : d.amount >= 3
+              ? '強撃'
+              : undefined;
+      spawnCombatPop(popLayer, pos.cx, pos.cy + yOffset, {
+        kind: 'dmg',
+        amount: d.amount,
+        tag,
+        heavy: d.amount >= 3 || d.destroyed,
+        isErosion: d.isErosion,
+        isDestroyed: d.destroyed,
+        delayMs: baseDmgDelay,
+        durMs: popDur,
+      });
+    }
+
+    for (const h of aggHeal.values()) {
+      const pos = getCellCenterInWrap(wrapEl, boardEl, h.x, h.y);
+      if (!pos) continue;
+      const alsoDamaged = aggDmg.has(h.uid);
+      const topRowNudge = h.y === 0 ? 10 : 0;
+      const yOffset = (alsoDamaged ? -18 : -4) + topRowNudge;
+      spawnCombatPop(popLayer, pos.cx, pos.cy + yOffset, {
+        kind: 'heal',
+        amount: h.amount,
+        tag: '回復',
+        heavy: h.amount >= 2,
+        delayMs: baseHealDelay,
+        durMs: popDur,
+      });
+    }
+  }
+
   // Clean up SVG trails after choreography ends
   scheduleAnimTimer(() => {
     if (svg.parentNode) svg.innerHTML = '';
@@ -1431,25 +1641,48 @@ function renderErosionHud(st: GameState): string {
   const stepsHtml = milestones
     .map((m) => {
       const reached = st.round >= m.r;
-      const nextSoon = !reached && cd.nextRound === m.r && cd.roundsRemaining === 1;
-      const cls = reached ? 'reached' : nextSoon ? 'next-soon' : '';
+      const isNext = !reached && cd.nextRound === m.r;
+      const nextSoon = isNext && cd.roundsRemaining === 1;
+      const cls = reached ? 'reached' : nextSoon ? 'next-soon' : isNext ? 'is-next' : '';
       return `<span class="erosion-step ${cls}">${m.label}</span>`;
     })
     .join('');
 
+  const isImminent = cd.urgent && cd.nextRound !== null;
   const hudCls = [
     'erosion-hud',
     cd.currentLevel === 1 ? 'lv-1' : cd.currentLevel === 2 ? 'lv-2' : '',
+    isImminent ? 'is-imminent' : '',
     cd.urgent && cd.currentLevel === 0 ? 'urgent' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
+  const nextScopeMap: Record<number, string> = {
+    6: '最後列に焦(-1)',
+    8: '2列目へ焦(-1)',
+    10: '全15マス焦(-1)',
+    12: '全15マス滅(-2)',
+  };
+
+  const cdPillHtml =
+    cd.nextRound !== null && cd.roundsRemaining !== null
+      ? `<span class="erosion-cd-pill ${isImminent ? 'is-imminent' : ''}">${
+          isImminent ? `次巡 ${cd.nextRound}R!` : `あと${cd.roundsRemaining}巡→${cd.nextRound}R`
+        }</span>`
+      : `<span class="erosion-cd-pill is-max">毎巡-2</span>`;
+
+  const descHtml =
+    cd.nextRound !== null
+      ? `<span class="erosion-preview-swatch ${isImminent ? 'is-imminent' : ''}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>`
+      : `<span>全15マス毎巡2ダメ</span>`;
+
   return `
     <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}">
       <div class="erosion-hud-left">
         <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
-        <span class="erosion-countdown-text">${escapeHtml(cd.shortText)}</span>
+        ${cdPillHtml}
+        <span class="erosion-countdown-text">${descHtml}</span>
       </div>
       <div class="erosion-steps">${stepsHtml}</div>
     </div>
@@ -2113,19 +2346,12 @@ function renderBoard(st: GameState): string {
   const hl = getSelectedUnitHighlights(st);
   const erosionExpanded = ui.animEvents.some((e) => e.type === 'erosion_expand');
 
-  const dmgMap = new Map<string, number>();
-  const healMap = new Map<string, number>();
-
-  for (const ev of ui.animEvents) {
-    if (ev.type === 'damage') dmgMap.set(ev.uid, (dmgMap.get(ev.uid) || 0) + ev.amount);
-    if (ev.type === 'heal') healMap.set(ev.uid, (healMap.get(ev.uid) || 0) + ev.amount);
-  }
-
   let cellsHtml = '';
   for (let y = 0; y < 5; y++) {
     for (let x = 0; x < 3; x++) {
       const key = `${x},${y}`;
       const ero = st.phase === 'battle' || st.phase === 'end' ? erosionDamageAt(st.round, x, y) : 0;
+      const preview = st.phase === 'battle' ? getErosionPreviewAt(st.round, x, y) : null;
       const newlyScorched = erosionExpanded && isNewlyScorchedCell(st.round, x, y);
       const isCenter = y === CENTER_ROW;
       const classes = ['cell', `col-${x}`, `row-${y}`];
@@ -2133,6 +2359,11 @@ function renderBoard(st: GameState): string {
       if (ero === 1) classes.push('erosion-1');
       if (ero === 2) classes.push('erosion-2');
       if (newlyScorched) classes.push('erosion-newly-scorched');
+      if (preview) {
+        classes.push('erosion-preview');
+        if (preview.imminent) classes.push('erosion-preview-imminent');
+        if (preview.isEscalation) classes.push('erosion-preview-lv2');
+      }
 
       const u = unitAt(st, x, y);
       const ghost = !u ? ui.destroyedGhosts.find((g) => g.x === x && g.y === y) : undefined;
@@ -2206,13 +2437,6 @@ function renderBoard(st: GameState): string {
         }
 
         if (u) {
-          let popHtml = '';
-          if (dmgMap.has(u.uid)) {
-            popHtml = `<div class="float-pop dmg">-${dmgMap.get(u.uid)}</div>`;
-          } else if (healMap.has(u.uid)) {
-            popHtml = `<div class="float-pop heal">+${healMap.get(u.uid)}</div>`;
-          }
-
           innerContent = renderPieceHtml(u.cardId, u.side, {
             hp: u.hp,
             maxhp: u.maxhp,
@@ -2222,7 +2446,6 @@ function renderBoard(st: GameState): string {
             sealed: u.sealed,
             moveLock: u.moveLock,
             centerCount: u.centerCount,
-            popHtml,
           });
         } else if (ghost) {
           innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
@@ -2230,7 +2453,6 @@ function renderBoard(st: GameState): string {
             maxhp: ghost.unit.maxhp,
             uid: ghost.unit.uid,
             isDefeatedGhost: true,
-            popHtml: `<div class="float-pop dmg">-${ghost.damage}</div>`,
           });
         }
       }
@@ -2250,6 +2472,36 @@ function renderBoard(st: GameState): string {
              </div>`
           : '';
 
+      let previewHtml = '';
+      if (preview) {
+        const pLayerCls = [
+          'erosion-preview-layer',
+          preview.imminent ? 'is-imminent' : '',
+          preview.isEscalation ? 'is-lv2' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const badgeText = preview.isEscalation
+          ? preview.imminent
+            ? '次滅-2'
+            : '12R滅-2'
+          : preview.imminent
+            ? `次${preview.nextRound}R焦`
+            : `${preview.nextRound}R焦`;
+        const centerHint =
+          ero === 0 && !u && !ghost
+            ? `<div class="erosion-preview-watermark ${preview.imminent ? 'is-imminent' : ''}">
+                 <span class="erosion-preview-round">${preview.nextRound}R予告</span>
+                 <span class="erosion-preview-dmg">焦 -${preview.nextDamage}</span>
+               </div>`
+            : '';
+        previewHtml = `
+          <div class="${pLayerCls}"></div>
+          ${centerHint}
+          <span class="erosion-preview-badge ${preview.imminent ? 'is-imminent' : ''} ${preview.isEscalation ? 'is-lv2' : ''}">${badgeText}</span>
+        `;
+      }
+
       const trapBadge = trap
         ? `<span class="trap-badge ${trap.side === 'A' ? 'own-trap' : ''}">罠</span>`
         : '';
@@ -2257,6 +2509,7 @@ function renderBoard(st: GameState): string {
       cellsHtml += `
         <div class="${classes.join(' ')}" data-x="${x}" data-y="${y}" ${cellAction}>
           ${watermark}
+          ${previewHtml}
           ${innerContent}
           ${trapBadge}
           ${targetTagHtml}
@@ -2280,6 +2533,7 @@ function renderBoard(st: GameState): string {
       </div>
       <div class="round-toast-host" id="round-toast-host"></div>
       <div class="cutin-host" id="cutin-host"></div>
+      <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
       ${
         showSkipChip
           ? `<button class="cpu-skip-chip" data-action="skip-anim">演出スキップ ▸▸</button>`
