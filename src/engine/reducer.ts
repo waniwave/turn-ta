@@ -362,7 +362,7 @@ function executeEndRound(st: GameState): void {
     st.lastEvents.push({
       type: 'erosion_tick',
       round: st.round,
-      level: st.round >= 12 ? 2 : 1,
+      level: st.round >= 18 ? 2 : 1,
       damagedUids,
     });
   }
@@ -847,12 +847,12 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
     const prevRound = st.round;
     st.round++;
     st.lastEvents.push({ type: 'round_start', round: st.round });
-    if (st.round === 6 || st.round === 8 || st.round === 10 || st.round === 12) {
+    if (st.round === 12 || st.round === 14 || st.round === 16 || st.round === 18) {
       if (prevRound < st.round) {
         st.lastEvents.push({
           type: 'erosion_expand',
           round: st.round,
-          level: st.round >= 12 ? 2 : 1,
+          level: st.round >= 18 ? 2 : 1,
         });
       }
     }
