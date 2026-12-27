@@ -1925,7 +1925,7 @@
         "nafuda",
         "taakaku"
       ],
-      recommendedCards: ["karaage", "neko", "celebu"],
+      recommendedCards: ["karaage", "doctor", "taakaku"],
       draftHint: "\u672D\u30923\u679A\u9078\u629E\uFF08\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u30FB\u732B\u30D1\u30F3\u30C1\u30FB\u30BF\u30FC\u30DE\u30FC\u7B49\u304C\u63C3\u3044\u307E\u3059\uFF09",
       battleFirst: "A",
       intro: [
@@ -4550,7 +4550,7 @@
       <div class="title-inner">
         <header class="title-hero">
           <div class="title-logo-lockup">
-            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.webp" alt="\u30BF\u30FC\u30F3\u30BF"></h1>
+            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF"></h1>
             <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
           </div>
           <p class="title-catchcopy">\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u306E\u5BBF\u30FB\u756A\u4ED8\u5408\u6226</p>
