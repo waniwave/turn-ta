@@ -4094,8 +4094,9 @@ html, body {
   text-align: right;
 }
 
-/* ===== 2. STORY ADVENTURE (DIALOGUE) SCREEN ===== */
-.story-adv-screen {
+/* ===== 2. STORY VISUAL NOVEL (DIALOGUE) SCREEN ===== */
+/* Note: Use story-vn-* / story-dlg-* prefixes to avoid ad-blocker cosmetic filter collisions. */
+.story-vn-screen {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
@@ -4106,7 +4107,7 @@ html, body {
   background: var(--bg-night);
 }
 
-.story-adv-inner {
+.story-vn-inner {
   width: 100%;
   max-width: 720px;
   height: 100%;
@@ -4116,7 +4117,7 @@ html, body {
   gap: 8px;
 }
 
-.adv-top-bar {
+.story-vn-topbar {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -4126,12 +4127,12 @@ html, body {
   border-bottom: 2px solid var(--ink-muted);
 }
 
-.adv-top-btn {
+.story-vn-back-btn {
   padding: 5px 9px;
   font-size: 11.5px;
 }
 
-.adv-header-meta {
+.story-vn-meta {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -4140,14 +4141,14 @@ html, body {
   gap: 1px;
 }
 
-.adv-header-ep {
+.story-vn-ep {
   font-size: 10.5px;
   font-weight: 700;
   color: var(--accent-amber);
   letter-spacing: 0.06em;
 }
 
-.adv-header-title {
+.story-vn-title {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: 13.5px;
@@ -4159,7 +4160,7 @@ html, body {
   white-space: nowrap;
 }
 
-.adv-skip-btn {
+.story-vn-skip-btn {
   appearance: none;
   background: rgba(242, 182, 72, 0.14);
   color: var(--accent-amber);
@@ -4173,14 +4174,14 @@ html, body {
   white-space: nowrap;
 }
 
-.adv-skip-btn:hover,
-.adv-skip-btn:focus-visible {
+.story-vn-skip-btn:hover,
+.story-vn-skip-btn:focus-visible {
   background: var(--accent-amber);
   color: var(--bg-night);
 }
 
-/* Atmospheric CSS Stage (Zero external bg images, C-plan 6 colors only) */
-.adv-stage {
+/* Atmospheric CSS Stage + Framed Event Illustration Support */
+.story-vn-stage {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -4197,7 +4198,7 @@ html, body {
 }
 
 /* Scene 1: Entrance Corridor & Warm Lantern */
-.adv-stage.scene-entrance {
+.story-vn-stage.scene-entrance {
   background:
     radial-gradient(circle at 50% 44%, rgba(242, 182, 72, 0.28) 0%, rgba(242, 182, 72, 0.08) 38%, rgba(23, 26, 46, 0) 68%),
     repeating-linear-gradient(
@@ -4212,7 +4213,7 @@ html, body {
 }
 
 /* Scene 2: Bathhouse Corridor & Rising Steam */
-.adv-stage.scene-bath {
+.story-vn-stage.scene-bath {
   background:
     radial-gradient(circle at 50% 78%, rgba(108, 200, 189, 0.2) 0%, rgba(239, 230, 208, 0.08) 42%, rgba(23, 26, 46, 0) 74%),
     radial-gradient(circle at 22% 28%, rgba(242, 182, 72, 0.18) 0%, transparent 45%),
@@ -4221,7 +4222,7 @@ html, body {
 }
 
 /* Scene 3: Towering Grand Hall */
-.adv-stage.scene-hall {
+.story-vn-stage.scene-hall {
   background:
     radial-gradient(circle at 50% 30%, rgba(74, 78, 105, 0.36) 0%, rgba(23, 26, 46, 0) 64%),
     linear-gradient(180deg, #171a2e 0%, #171a2e 58%, rgba(239, 230, 208, 0.13) 59%, rgba(74, 78, 105, 0.25) 100%),
@@ -4229,7 +4230,7 @@ html, body {
 }
 
 /* Scene 4: Deepest Annex Opening to Night Sky */
-.adv-stage.scene-annex {
+.story-vn-stage.scene-annex {
   background:
     radial-gradient(circle at 50% 62%, rgba(242, 182, 72, 0.22) 0%, rgba(242, 182, 72, 0.05) 36%, rgba(23, 26, 46, 0) 65%),
     radial-gradient(circle at 20% 22%, rgba(239, 230, 208, 0.45) 0 1.5px, transparent 2px),
@@ -4240,16 +4241,20 @@ html, body {
     var(--bg-night);
 }
 
-.adv-stage.mood-dark,
-.adv-stage.mood-finale {
+.story-vn-stage.mood-dark,
+.story-vn-stage.mood-finale {
   background:
     radial-gradient(circle at 50% 50%, rgba(242, 182, 72, 0.16) 0%, rgba(23, 26, 46, 0.96) 54%),
     var(--bg-night);
   border-color: rgba(74, 78, 105, 0.7);
 }
 
+.story-vn-stage.has-event-art {
+  border-color: rgba(242, 182, 72, 0.55);
+}
+
 /* Noren curtain decor (Ep 1 & Ep 2) */
-.adv-noren {
+.story-vn-noren {
   position: absolute;
   top: 0;
   left: 50%;
@@ -4260,7 +4265,7 @@ html, body {
   z-index: 2;
 }
 
-.adv-noren-panel {
+.story-vn-noren-panel {
   width: 44px;
   height: 54px;
   display: flex;
@@ -4276,12 +4281,12 @@ html, body {
   font-size: 18px;
 }
 
-.adv-noren.is-bath .adv-noren-panel:first-child {
+.story-vn-noren.is-bath .story-vn-noren-panel:first-child {
   background: var(--accent-vermilion);
   border-color: var(--surface-wood);
 }
 
-.adv-steam-layer {
+.story-vn-steam {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -4291,7 +4296,7 @@ html, body {
   animation: steamDrift 5s ease-in-out infinite alternate;
 }
 
-.adv-hall-pillars {
+.story-vn-pillars {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -4300,14 +4305,14 @@ html, body {
     linear-gradient(270deg, rgba(23, 26, 46, 0.85) 0 18px, rgba(242, 182, 72, 0.25) 18px 20px, transparent 20px);
 }
 
-.adv-annex-sky {
+.story-vn-annex-sky {
   position: absolute;
   inset: 0 0 35% 0;
   pointer-events: none;
   border-bottom: 2px solid rgba(242, 182, 72, 0.35);
 }
 
-.adv-annex-fusuma {
+.story-vn-annex-fusuma {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -4315,14 +4320,14 @@ html, body {
   border-right: 12px solid rgba(239, 230, 208, 0.14);
 }
 
-.adv-scene-pill {
+.story-vn-scene-pill {
   position: absolute;
   top: 8px;
   left: 8px;
-  z-index: 3;
+  z-index: 5;
   padding: 2px 8px;
   border-radius: 3px;
-  background: rgba(23, 26, 46, 0.84);
+  background: rgba(23, 26, 46, 0.86);
   border: 1px solid var(--ink-muted);
   color: var(--wood-60);
   font-size: 10px;
@@ -4330,7 +4335,7 @@ html, body {
   letter-spacing: 0.04em;
 }
 
-.adv-stage-center {
+.story-vn-stage-center {
   position: relative;
   z-index: 4;
   display: flex;
@@ -4339,11 +4344,48 @@ html, body {
   justify-content: center;
   padding: 24px 14px 10px;
   width: 100%;
-  animation: advCenterFade 0.22s ease-out;
+  height: 100%;
+  min-height: 0;
+  animation: storyStageFade 0.22s ease-out;
+}
+
+.story-vn-stage.has-event-art .story-vn-stage-center {
+  padding: 32px 12px 12px;
+}
+
+.story-vn-stage.has-event-art.mood-dark .story-vn-stage-center {
+  padding: 14px 12px;
+}
+
+/* Event Illustration Woodblock Print Frame */
+.story-vn-event-frame {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.story-vn-event-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 560px;
+  max-height: 100%;
+  aspect-ratio: 384 / 280;
+  object-fit: contain;
+  padding: 5px;
+  background: var(--surface-wood);
+  border: 2.5px solid var(--bg-night);
+  outline: 2px solid var(--accent-amber);
+  border-radius: 5px;
+  box-shadow: 0 8px 22px rgba(23, 26, 46, 0.72);
 }
 
 /* Speaker Crest / Emblem on Stage (Non-spoiler for Okami) */
-.adv-emblem {
+.story-vn-emblem {
   min-width: 184px;
   max-width: 260px;
   padding: 14px 18px;
@@ -4357,26 +4399,26 @@ html, body {
   text-align: center;
 }
 
-.adv-emblem.kind-okami {
+.story-vn-emblem.kind-okami {
   border-color: var(--accent-amber);
   box-shadow: 0 0 18px rgba(242, 182, 72, 0.2);
 }
 
-.adv-emblem.kind-opponent {
+.story-vn-emblem.kind-opponent {
   border-color: var(--accent-vermilion);
 }
 
-.adv-emblem.is-glowing-guest {
+.story-vn-emblem.is-glowing-guest {
   border-color: var(--accent-amber);
   box-shadow: 0 0 22px rgba(242, 182, 72, 0.34), inset 0 0 12px rgba(239, 230, 208, 0.14);
 }
 
-.adv-emblem-icon .andon-svg {
+.story-vn-emblem-icon .andon-svg {
   width: 38px;
   height: 50px;
 }
 
-.adv-emblem-crest {
+.story-vn-emblem-crest {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: 11px;
@@ -4386,11 +4428,11 @@ html, body {
   color: var(--surface-wood);
 }
 
-.adv-emblem.kind-voice .adv-emblem-crest {
+.story-vn-emblem.kind-voice .story-vn-emblem-crest {
   background: var(--ink-muted);
 }
 
-.adv-emblem-name {
+.story-vn-emblem-name {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: 18px;
@@ -4398,33 +4440,33 @@ html, body {
   letter-spacing: 0.04em;
 }
 
-.adv-emblem-sub {
+.story-vn-emblem-sub {
   font-size: 11px;
   font-weight: 700;
   color: var(--accent-amber);
 }
 
 /* Shogi Piece Showcase on Stage during Dialogue */
-.adv-showcase-row {
+.story-vn-showcase {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
 }
 
-.adv-piece-card {
+.story-vn-piece-card {
   width: clamp(106px, 30vw, 136px);
   aspect-ratio: 1 / 1.15;
   filter: drop-shadow(0 5px 0 rgba(23, 26, 46, 0.92)) drop-shadow(0 0 12px rgba(242, 182, 72, 0.25));
   animation: pieceSlam 0.26s cubic-bezier(0.22, 1.25, 0.36, 1);
 }
 
-.adv-piece {
+.story-vn-piece {
   padding: 18% 8% 10% !important;
   gap: 4px !important;
 }
 
-.adv-piece-top {
+.story-vn-piece-top {
   width: 100%;
   display: flex;
   align-items: center;
@@ -4432,7 +4474,7 @@ html, body {
   gap: 5px;
 }
 
-.adv-piece-art {
+.story-vn-piece-art {
   width: clamp(46px, 13vw, 62px);
   height: clamp(46px, 13vw, 62px);
   background: var(--surface-wood);
@@ -4442,21 +4484,21 @@ html, body {
   flex-shrink: 0;
 }
 
-.adv-piece-art img {
+.story-vn-piece-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-.adv-piece-stat {
+.story-vn-piece-stat {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
 }
 
-.adv-piece-hp {
+.story-vn-piece-hp {
   font-weight: 700;
   font-size: 13px;
   line-height: 1;
@@ -4465,12 +4507,12 @@ html, body {
   gap: 1px;
 }
 
-.adv-piece-dots {
+.story-vn-piece-dots {
   width: 18px;
   height: 18px;
 }
 
-.adv-piece-name {
+.story-vn-piece-name {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: clamp(9.5px, 2.5vw, 11.5px);
@@ -4482,13 +4524,13 @@ html, body {
   white-space: nowrap;
 }
 
-.adv-dark-lantern .andon-svg {
+.story-vn-dark-lantern .andon-svg {
   width: 46px;
   height: 60px;
 }
 
 /* Episode 4 Finale Card */
-.adv-finale-card {
+.story-vn-finale-card {
   padding: 20px 22px;
   border-radius: 6px;
   background: rgba(23, 26, 46, 0.9);
@@ -4501,12 +4543,12 @@ html, body {
   box-shadow: 0 0 26px rgba(242, 182, 72, 0.25);
 }
 
-.adv-finale-andon .andon-svg {
+.story-vn-finale-andon .andon-svg {
   width: 44px;
   height: 58px;
 }
 
-.adv-finale-title {
+.story-vn-finale-title {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: clamp(14px, 4.2vw, 19px);
@@ -4514,14 +4556,14 @@ html, body {
   letter-spacing: 0.04em;
 }
 
-.adv-finale-sub {
+.story-vn-finale-sub {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--accent-amber);
 }
 
 /* Bottom Wooden Dialogue Box */
-.adv-dialogue-box {
+.story-dlg-box {
   flex: 0 0 auto;
   height: 176px;
   background: var(--surface-wood);
@@ -4538,26 +4580,26 @@ html, body {
   user-select: none;
 }
 
-.adv-dialogue-box.kind-narration,
-.adv-dialogue-box.kind-finale {
+.story-dlg-box.kind-narration,
+.story-dlg-box.kind-finale {
   background: rgba(23, 26, 46, 0.94);
   color: var(--surface-wood);
   border-color: var(--ink-muted);
   outline-color: var(--ink-muted);
 }
 
-.adv-dialogue-box.kind-finale {
+.story-dlg-box.kind-finale {
   outline-color: var(--accent-amber);
 }
 
-.adv-box-head {
+.story-dlg-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.adv-speaker-tag {
+.story-dlg-speaker {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: 13px;
@@ -4569,28 +4611,28 @@ html, body {
   border: 1.5px solid var(--bg-night);
 }
 
-.adv-speaker-tag.kind-protagonist {
+.story-dlg-speaker.kind-protagonist {
   border-left: 5px solid var(--accent-teal);
   color: var(--accent-teal);
 }
 
-.adv-speaker-tag.kind-okami {
+.story-dlg-speaker.kind-okami {
   border-left: 5px solid var(--accent-amber);
   color: var(--accent-amber);
 }
 
-.adv-speaker-tag.kind-opponent {
+.story-dlg-speaker.kind-opponent {
   border-left: 5px solid var(--accent-vermilion);
   color: var(--surface-wood);
   background: var(--accent-vermilion);
 }
 
-.adv-speaker-tag.kind-voice {
+.story-dlg-speaker.kind-voice {
   background: var(--ink-muted);
   color: var(--surface-wood);
 }
 
-.adv-speaker-tag.kind-narration {
+.story-dlg-speaker.kind-narration {
   background: transparent;
   color: var(--accent-amber);
   border: 1px solid var(--ink-muted);
@@ -4598,43 +4640,45 @@ html, body {
   padding: 2px 7px;
 }
 
-.adv-progress {
+.story-dlg-progress {
   font-size: 11px;
   font-weight: 700;
   color: var(--ink-muted);
 }
 
-.adv-dialogue-box.kind-narration .adv-progress,
-.adv-dialogue-box.kind-finale .adv-progress {
+.story-dlg-box.kind-narration .story-dlg-progress,
+.story-dlg-box.kind-finale .story-dlg-progress {
   color: var(--wood-60);
 }
 
-.adv-text {
+.story-dlg-body {
   flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   align-items: center;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.52;
   letter-spacing: 0.01em;
+  color: inherit;
   overflow: hidden;
 }
 
-.adv-text.is-narration {
+.story-dlg-body.is-narration {
   justify-content: center;
   text-align: center;
   font-size: 14px;
   color: var(--surface-wood);
 }
 
-.adv-box-foot {
+.story-dlg-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.adv-prev-btn {
+.story-dlg-prev-btn {
   appearance: none;
   background: transparent;
   color: var(--ink-muted);
@@ -4647,31 +4691,31 @@ html, body {
   cursor: pointer;
 }
 
-.adv-dialogue-box.kind-narration .adv-prev-btn,
-.adv-dialogue-box.kind-finale .adv-prev-btn {
+.story-dlg-box.kind-narration .story-dlg-prev-btn,
+.story-dlg-box.kind-finale .story-dlg-prev-btn {
   color: var(--wood-60);
   border-color: var(--ink-muted);
 }
 
-.adv-prev-btn:hover {
+.story-dlg-prev-btn:hover {
   border-color: var(--accent-amber);
   color: var(--accent-vermilion);
 }
 
-.adv-next-cue {
+.story-dlg-next-cue {
   font-family: 'Dela Gothic One', sans-serif;
   font-weight: 400;
   font-size: 12px;
   color: var(--accent-vermilion);
-  animation: advCuePulse 1.6s ease-in-out infinite;
+  animation: storyCuePulse 1.6s ease-in-out infinite;
 }
 
-.adv-dialogue-box.kind-narration .adv-next-cue,
-.adv-dialogue-box.kind-finale .adv-next-cue {
+.story-dlg-box.kind-narration .story-dlg-next-cue,
+.story-dlg-box.kind-finale .story-dlg-next-cue {
   color: var(--accent-amber);
 }
 
-.adv-next-cue.is-final {
+.story-dlg-next-cue.is-final {
   padding: 3px 9px;
   border-radius: 3px;
   background: var(--accent-vermilion);
@@ -4683,17 +4727,17 @@ html, body {
   100% { transform: translateY(-6px) scale(1.04); opacity: 1; }
 }
 
-@keyframes advCenterFade {
+@keyframes storyStageFade {
   0% { opacity: 0; transform: translateY(5px); }
   100% { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes advCuePulse {
+@keyframes storyCuePulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
 
-/* Compact short-height phones (iPhone SE 375x667) for v1.0 story screens */
+/* Compact short-height phones (iPhone SE 375x667) for v1.0/v1.1 story screens */
 @media (max-height: 700px) and (max-width: 859px) {
   .story-ep-list {
     gap: 7px;
@@ -4711,32 +4755,46 @@ html, body {
     font-size: 10px;
   }
 
-  .story-adv-screen {
+  .story-vn-screen {
     padding: 6px 8px 8px;
   }
 
-  .adv-noren-panel {
+  .story-vn-stage.has-event-art .story-vn-stage-center {
+    padding: 28px 8px 8px;
+  }
+
+  .story-vn-stage.has-event-art.mood-dark .story-vn-stage-center {
+    padding: 8px;
+  }
+
+  .story-vn-event-img {
+    padding: 3px;
+  }
+
+  .story-vn-noren-panel {
     width: 36px;
     height: 42px;
     font-size: 15px;
   }
 
-  .adv-piece-card {
+  .story-vn-piece-card {
     width: 96px;
   }
 
-  .adv-piece-art {
+  .story-vn-piece-art {
     width: 40px;
     height: 40px;
   }
 
-  .adv-dialogue-box {
+  .story-dlg-box {
     height: 150px;
     padding: 9px 11px 8px;
   }
 
-  .adv-text {
+  .story-dlg-body {
     font-size: 13.5px;
     line-height: 1.44;
   }
 }
+
+.title-logo-img{height:clamp(110px,26vw,150px);width:auto;display:block;margin:0 auto;}
