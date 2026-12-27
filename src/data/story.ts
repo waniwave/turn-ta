@@ -1,6 +1,44 @@
 import type { CpuDifficulty, Side } from '../types.ts';
 
-export type StorySceneId = 'entrance' | 'bath' | 'hall' | 'annex';
+export type StoryArcId = 'exp01' | 'exp02';
+
+export type StorySceneId =
+  | 'entrance'
+  | 'bath'
+  | 'hall'
+  | 'annex'
+  | 'curry_corridor'
+  | 'curry_dining'
+  | 'curry_counter'
+  | 'curry_kitchen';
+
+export interface StoryArcMeta {
+  id: StoryArcId;
+  badge: string;
+  shortTitle: string;
+  title: string;
+  subtitle: string;
+  finaleSub: string;
+}
+
+export const STORY_ARCS: readonly StoryArcMeta[] = [
+  {
+    id: 'exp01',
+    badge: '第1弾',
+    shortTitle: '第1弾：入門編',
+    title: 'ター宿・入門編',
+    subtitle: '宿の座学・入門編（全4話）',
+    finaleSub: '第1弾：基本セット 全4話 読了',
+  },
+  {
+    id: 'exp02',
+    badge: '第2弾',
+    shortTitle: '第2弾：カレー編',
+    title: 'カレーになれば話は別',
+    subtitle: 'まかない場・『調合』編（全4話）',
+    finaleSub: '第2弾：カレー編 全4話 読了',
+  },
+];
 
 export type StorySpeakerKind =
   | 'protagonist'
@@ -30,6 +68,8 @@ export interface StoryLine {
 
 export interface StoryEpisode {
   id: number;
+  arc: StoryArcId;
+  arcEpisodeNum: number;
   numeral: string;
   title: string;
   opponentName: string;
@@ -74,6 +114,8 @@ export interface StoryEpisode {
 export const STORY_EPISODES: StoryEpisode[] = [
   {
     id: 1,
+    arc: 'exp01',
+    arcEpisodeNum: 1,
     numeral: '第一話',
     title: '隣の穴と、唐揚げと、猫パンチ',
     opponentName: '常連客・タナカ',
@@ -279,6 +321,8 @@ export const STORY_EPISODES: StoryEpisode[] = [
 
   {
     id: 2,
+    arc: 'exp01',
+    arcEpisodeNum: 2,
     numeral: '第二話',
     title: '湯けむりと、宝石をちりばめた生ハーム',
     opponentName: '長風呂客・ミズノ',
@@ -422,6 +466,8 @@ export const STORY_EPISODES: StoryEpisode[] = [
 
   {
     id: 3,
+    arc: 'exp01',
+    arcEpisodeNum: 3,
     numeral: '第三話',
     title: '中央列の論破王',
     opponentName: '座敷のコテハン',
@@ -561,6 +607,8 @@ export const STORY_EPISODES: StoryEpisode[] = [
 
   {
     id: 4,
+    arc: 'exp01',
+    arcEpisodeNum: 4,
     numeral: '第四話',
     title: '離れの客とマープ',
     opponentName: '最古参の客',
@@ -748,6 +796,618 @@ export const STORY_EPISODES: StoryEpisode[] = [
       },
     ],
   },
+
+  // =========================================================================
+  // 第2弾 カレー編ストーリー『カレーになれば話は別 — CURRY OR NOTHING』（全4話）
+  // Source of truth: story-curry-script-v1.md
+  // すべてのセリフ・ト書きは脚本正本と完全一致。勝手な改変・追加禁止。
+  // =========================================================================
+  {
+    id: 5,
+    arc: 'exp02',
+    arcEpisodeNum: 1,
+    numeral: '第一話',
+    title: '給食のカレーのにおいがする廊下',
+    opponentName: '常連客・タナカ',
+    opponentShort: 'タナカ',
+    themeSummary: '新キーワード『調合』の基本・押し出し・調合封じ',
+    scene: 'curry_corridor',
+    sceneLabel: 'まかない場へ続く廊下・食堂',
+    cpuPicks: ['empty_retort', 'wrong_ratio', 'big_naan'],
+    cpuDifficulty: 'story1',
+    playerDraftPool: [
+      'fukujinzuke',
+      'hard_rice',
+      'instant_coffee',
+      'garam_masala',
+      'school_corridor',
+      'empty_retort',
+      'wrong_ratio',
+      'big_naan',
+      'sweet_lassi',
+    ],
+    recommendedCards: ['fukujinzuke', 'hard_rice'],
+    draftHint: '『福神漬けの赤すぎる汁』で引き離すか『スプーンが曲がるほど硬い米』で調合封じ',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（長い廊下。どこからかカレーの匂いが漂っている）',
+        eventArt: {
+          src: 'assets/story/curry-ep1-corridor.jpg',
+          alt: '薄暗い廊下とまかない場の暖簾から漂うカレーの湯気、女将と奥のタナカ',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「廊下の匂いが変わりましたね。給食のカレーみたいな匂いがします」',
+        eventArt: {
+          src: 'assets/story/curry-ep1-corridor.jpg',
+          alt: '薄暗い廊下とまかない場の暖簾から漂うカレーの湯気、女将と奥のタナカ',
+        },
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「まかない場の仕込みが始まりましたので。ちょうどお腹が空く頃合いでございましょう」',
+        eventArt: {
+          src: 'assets/story/curry-ep1-corridor.jpg',
+          alt: '薄暗い廊下とまかない場の暖簾から漂うカレーの湯気、女将と奥のタナカ',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……そういえば、女将はマープなんですよね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「はい。ただ、まかない場では今のところ『カレーになれば話は別』でございます」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「はあ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（『まかない場』の暖簾をくぐる。やけに広い食堂に、テーブルが整然と並んでいる。タナカが浴衣のまま座っている）',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「おい新入り。ちょうどいい、こっち来い」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「タナカさん、ご飯ですか」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「いや、まかない場の札が新しくなったんだよ。ここでは『調合』がすべてだ」',
+        showcaseCards: ['empty_retort', 'wrong_ratio'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『調合』は、他の味方と隣り合った状態で技を使うと効果が強まる仕組みでございます」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「並べて殴るだけで強くなるんだから、単体で戦う奴はもう古い。ほら、席に着け」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お相手が並んで『調合』を狙ってまいりますなら、『福神漬けの赤すぎる汁』で押し出して引き離すか、『スプーンが曲がるほど硬い米』で密着して調合を封じるとよろしいかと」',
+        showcaseCards: ['fukujinzuke', 'hard_rice'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。福神漬けか、硬い米にします」',
+        showcaseCards: ['fukujinzuke', 'hard_rice'],
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「……チッ、並べたのに福神漬けの汁で崩された。隣にいなけりゃただのレトルトじゃねえか」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「具がないですからね」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「うるせえ。お前、ちょっと奥の席も見てこいよ。ずっと黙って札を叩いてるヤバい奴がいるから」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（タナカ、食堂の別の席へ移る）',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お疲れさまでございました。『調合』は味方同士の距離が命でございます。奥の席からは、少し辛い香りがしてまいりましたね」',
+      },
+    ],
+  },
+
+  {
+    id: 6,
+    arc: 'exp02',
+    arcEpisodeNum: 2,
+    numeral: '第二話',
+    title: '辛さレベル100と、横3マス',
+    opponentName: '無言の客',
+    opponentShort: '無言の客',
+    themeSummary: '要注意『激辛ターリー』横3マス範囲・封じ・崩し・散開',
+    scene: 'curry_dining',
+    sceneLabel: 'まかない場・食堂の奥の席',
+    cpuPicks: ['spicy_thali', 'spice_100', 'sweet_lassi'],
+    cpuDifficulty: 'story2',
+    playerDraftPool: [
+      'water_drinker',
+      'fukujinzuke',
+      'hard_rice',
+      'garam_masala',
+      'instant_coffee',
+      'empty_retort',
+      'wrong_ratio',
+      'school_corridor',
+      'big_naan',
+    ],
+    recommendedCards: ['water_drinker', 'fukujinzuke', 'hard_rice'],
+    draftHint: '『水を飲みすぎて味覚が死んだ客』で強化封じ、または『福神漬け』で隣接崩し',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（食堂の奥。一人の男が真っ赤な皿の前で微動だにせず座っている）',
+        eventArt: {
+          src: 'assets/story/curry-ep2-silent-guest.jpg',
+          alt: '食堂の奥の席で真っ赤なターリー皿とラッシーを前に朱色の木札を置く無言の客',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「こんにちは」',
+        eventArt: {
+          src: 'assets/story/curry-ep2-silent-guest.jpg',
+          alt: '食堂の奥の席で真っ赤なターリー皿とラッシーを前に朱色の木札を置く無言の客',
+        },
+      },
+      {
+        speaker: '無言の客',
+        kind: 'opponent',
+        text: '「…………」',
+        eventArt: {
+          src: 'assets/story/curry-ep2-silent-guest.jpg',
+          alt: '食堂の奥の席で真っ赤なターリー皿とラッシーを前に朱色の木札を置く無言の客',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……食べていないんですか」',
+      },
+      {
+        speaker: '無言の客',
+        kind: 'opponent',
+        text: '「…………」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（無言の客、黙って朱色の木札を卓に置く。『激辛ターリー』）',
+        showcaseCards: ['spicy_thali'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「こちらのお客様は、辛さレベル100をご注文されてから、ずっとお話しになりませんの」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「置かれた朱色の札は要注意の『激辛ターリー』でございます。味方と並べて『調合』いたしますと、前の横3マスをまとめて焼き払ってまいります」',
+        showcaseCards: ['spicy_thali'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「横に並ぶと危ないですね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「はい。こちらも横一列に固まらないよう配置を散らすか、『水を飲みすぎて味覚が死んだ客』で強化を封じるのがよろしいでしょう。お隣の相棒を押し出して『調合』を不発にする手もございます」',
+        showcaseCards: ['water_drinker', 'fukujinzuke'],
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（無言の客、コップのラッシーを一口だけ飲み、盤面を指さす）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。打ちましょう」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: '無言の客',
+        kind: 'opponent',
+        text: '「…………」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（無言の客、静かに頷くと、卓上の木札を丁寧に仕舞い、また真っ赤な皿を見つめ始める）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「勝ちました。……あの、お水、お持ちしましょうか」',
+      },
+      {
+        speaker: '無言の客',
+        kind: 'opponent',
+        text: '「…………」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お気遣いなく。お水を飲みすぎますと、味覚が死んでしまいますので」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「そういう問題なんですか」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「ところで、厨房の近くからミズノ様のお声が聞こえておりますよ。ずいぶん長いこと召し上がっていらっしゃるようです」',
+      },
+    ],
+  },
+
+  {
+    id: 7,
+    arc: 'exp02',
+    arcEpisodeNum: 3,
+    numeral: '第三話',
+    title: '二日目の鍋と、おかわり無料',
+    opponentName: '長風呂客・ミズノ',
+    opponentShort: 'ミズノ',
+    themeSummary: '要注意『二日目の鍋』同列2マス制圧・引き寄せ・列ずらし',
+    scene: 'curry_counter',
+    sceneLabel: '厨房前のカウンター席',
+    cpuPicks: ['second_day_pot', 'burnt_onion', 'big_naan'],
+    cpuDifficulty: 'story3',
+    playerDraftPool: [
+      'free_naan',
+      'fukujinzuke',
+      'rakkyo',
+      'garam_masala',
+      'school_corridor',
+      'wrong_ratio',
+      'instant_coffee',
+      'empty_retort',
+      'big_naan',
+    ],
+    recommendedCards: ['free_naan', 'fukujinzuke', 'garam_masala'],
+    draftHint: '『ナンおかわり無料に釣られた客』で引き寄せるか『福神漬け』『ガラムマサラ』で攻略',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（厨房の前のカウンター席。テーブルの上に巨大なナンが何枚も積まれている）',
+        eventArt: {
+          src: 'assets/story/curry-ep3-naan-mountain.jpg',
+          alt: '厨房前カウンターで山積みのナンを前に座るミズノと奥の寸胴鍋と二日目の鍋の木札',
+        },
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「……おい兄ちゃん。さっきからナンが止まらねえんだよ」',
+        eventArt: {
+          src: 'assets/story/curry-ep3-naan-mountain.jpg',
+          alt: '厨房前カウンターで山積みのナンを前に座るミズノと奥の寸胴鍋と二日目の鍋の木札',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「ミズノさん、お風呂はどうしたんですか」',
+        eventArt: {
+          src: 'assets/story/curry-ep3-naan-mountain.jpg',
+          alt: '厨房前カウンターで山積みのナンを前に座るミズノと奥の寸胴鍋と二日目の鍋の木札',
+        },
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「湯上がりにちょっと寄ったら『ナンおかわり無料』って書いてあってな。気づいたら6枚目だ。……まあいい、生ハームの借りをここで返してやる」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ミズノ、朱色の木札を卓に置く。『二日目の鍋』）',
+        showcaseCards: ['second_day_pot'],
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「これを見ろ。『二日目の鍋』だ。一歩も動かねえ代わりに、正面2マス先まで撃ち抜いてくる。しかも隣に『鍋の底で焦げた玉ねぎ』を置けば、カチカチの要塞だ」',
+        showcaseCards: ['second_day_pot', 'burnt_onion'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「鍋が動かないのは普通ですね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『二日目の鍋』は正面の列に居座りますと非常に厄介でございます」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「ただ、動けないということは、一度列をずらしてしまえば手出しができません。『ナンおかわり無料に釣られた客』で前へ引きずり出すか、別列から回り込んでみてください」',
+        showcaseCards: ['free_naan', 'garam_masala'],
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「おい女将、また人の構築の弱点を喋りやがって。……いいからかかってこい、兄ちゃん。7枚目のナンが焼き上がる前に終わらせてやる」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「うわ、鍋が引きずり出された。……いや待て、焦げた玉ねぎまで落とされたじゃねえか」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「動けないと、位置を動かされたときが大変ですね」',
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「チッ……まあいい。ちょうど7枚目のナンが来たからな。俺はもうちょっとここにいるわ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ミズノ、巨大なナンをちぎり始める）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……厨房の奥、まだ誰かいますね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「当館の『まかない係』でございます。ずっと昔から、大鍋を混ぜ続けていらっしゃいますの」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「よろしければ、最後にもう一局いかがでしょう。まかない場の看板札をご覧にいれます」',
+      },
+    ],
+  },
+
+  {
+    id: 8,
+    arc: 'exp02',
+    arcEpisodeNum: 4,
+    numeral: '第四話',
+    title: 'カレーになれば話は別',
+    opponentName: 'まかない係',
+    opponentShort: 'まかない係',
+    themeSummary: '総まとめ・カレー変身阻止とらっきょう特効の駆け引き',
+    scene: 'curry_kitchen',
+    sceneLabel: '湯気立ち込める厨房の最奥',
+    cpuPicks: ['turmeric_rice', 'turmeric', 'wrong_ratio'],
+    cpuDifficulty: 'story4',
+    playerDraftPool: [
+      'rakkyo',
+      'hard_rice',
+      'fukujinzuke',
+      'water_drinker',
+      'garam_masala',
+      'empty_retort',
+      'instant_coffee',
+      'free_naan',
+      'school_corridor',
+    ],
+    recommendedCards: ['rakkyo', 'hard_rice', 'fukujinzuke'],
+    draftHint: '『硬い米』『福神漬け』で変身阻止、または『らっきょう』の特効4ダメで撃破',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（厨房の最奥。壁の向こうは霧のように白く霞み、広さが分からない。巨大な寸胴鍋の前で、輪郭が淡く光る人物が静かにお玉を回している）',
+        eventArt: {
+          src: 'assets/story/curry-ep4-makanai-chef.jpg',
+          alt: '湯気の立ち込める厨房の最奥で巨大な寸胴鍋を混ぜるまかない係と隣り合う2枚の木札、一礼する女将',
+        },
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「……よく来たね。腹は減っているか」',
+        eventArt: {
+          src: 'assets/story/curry-ep4-makanai-chef.jpg',
+          alt: '湯気の立ち込める厨房の最奥で巨大な寸胴鍋を混ぜるまかない係と隣り合う2枚の木札、一礼する女将',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「少しだけ」',
+        eventArt: {
+          src: 'assets/story/curry-ep4-makanai-chef.jpg',
+          alt: '湯気の立ち込める厨房の最奥で巨大な寸胴鍋を混ぜるまかない係と隣り合う2枚の木札、一礼する女将',
+        },
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「そうか。なら、うちの看板を出そう」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（まかない係、2枚の木札を並べて置く。『ターメリックライス』と『ターメリック』）',
+        showcaseCards: ['turmeric_rice', 'turmeric'],
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「『ターメリックライス』単体は、まあ、ただの黄色いご飯だ。だがな――」',
+        showcaseCards: ['turmeric_rice'],
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「『カレーになれば話は別』だ」',
+        showcaseCards: ['turmeric_rice', 'turmeric'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『ターメリックライス』は味方と隣り合って『調合』いたしますと、HPが最大6まで上がり、隣接3ダメージを放つ『カレー』へ変身いたします」',
+        showcaseCards: ['turmeric_rice'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「特に『ターメリック』が隣にございますと、変身と同時にHP6まで全回復いたしますの。お気を付けくださいませ」',
+        showcaseCards: ['turmeric_rice', 'turmeric'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「ご飯と粉が並ぶと、急に強くなるんですね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「変身する前に『スプーンが曲がるほど硬い米』や『福神漬けの赤すぎる汁』で『調合』を止めることもできますし、もし変身されても『らっきょうを最後まで残す人』なら4ダメージがよく通ります」',
+        showcaseCards: ['hard_rice', 'rakkyo'],
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「さて、止めるか、変身させてから食べるか。好きに選んでくれ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。まずはドラフトからですね」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「……見事だな。カレーになっても、あるいはなる前でも、きっちり捌かれた」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「らっきょうと福神漬けが頼もしかったです」',
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「付け合わせを侮る客は、だいたい二日目の鍋に沈むからな。……さて、一局済んだところだ。一杯食べていくか」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（まかない係、大鍋から白い皿へカレーをよそい、カウンターへ差し出す）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「いただきます」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（主人公、一口食べる）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「…………」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……普通のカレーですね。おいしいです」',
+      },
+      {
+        speaker: 'まかない係',
+        kind: 'opponent',
+        text: '「だろう。明日になれば二日目の鍋になる。もっと味が染みるぞ」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お水とお代わりもご用意しております。ごゆっくりお召し上がりくださいませ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……じゃあ、明日も食堂に来ます」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（厨房の湯気がゆっくりと画面を覆う。お玉が鍋を混ぜる音だけが一定のリズムで響く）',
+        mood: 'dark',
+      },
+      {
+        speaker: null,
+        kind: 'finale',
+        text: '―― 第2弾ストーリー『カレーになれば話は別』 完 ――',
+        mood: 'finale',
+      },
+    ],
+  },
 ];
 
 /**
@@ -758,6 +1418,25 @@ export const EP2_EROSION_WARNING_TEXT =
 
 export function getStoryEpisode(id: number): StoryEpisode | undefined {
   return STORY_EPISODES.find((ep) => ep.id === id);
+}
+
+export function getStoryEpisodesByArc(arc: StoryArcId): StoryEpisode[] {
+  return STORY_EPISODES.filter((ep) => ep.arc === arc);
+}
+
+export function getStoryArcMeta(arc: StoryArcId): StoryArcMeta {
+  return STORY_ARCS.find((a) => a.id === arc) ?? STORY_ARCS[0];
+}
+
+export function getEpisodeUnlockHint(ep: StoryEpisode): string {
+  if (ep.id <= 1) return '';
+  const prev = getStoryEpisode(ep.id - 1);
+  if (!prev) return `第${ep.id - 1}話クリアで解放`;
+  if (prev.arc !== ep.arc) {
+    const prevArc = getStoryArcMeta(prev.arc);
+    return `${prevArc.badge}${prev.numeral}クリアで解放`;
+  }
+  return `${prev.numeral}クリアで解放`;
 }
 
 export function isEpisodeUnlocked(episodeId: number, clearedEpisodes: number[]): boolean {
