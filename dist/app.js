@@ -307,62 +307,62 @@
     return state.units.filter((u) => u.hp > 0 && (!side || u.side === side));
   }
   function erosionDamageAt(round, _x, y) {
-    if (round >= 12) return 2;
-    if (round >= 10) return 1;
-    if (round >= 8 && (y <= 1 || y >= 3)) return 1;
-    if (round >= 6 && (y === 0 || y === 4)) return 1;
+    if (round >= 18) return 2;
+    if (round >= 16) return 1;
+    if (round >= 14 && (y <= 1 || y >= 3)) return 1;
+    if (round >= 12 && (y === 0 || y === 4)) return 1;
     return 0;
   }
   function getErosionCountdown(round) {
-    if (round < 6) {
-      const rem = 6 - round;
+    if (round < 12) {
+      const rem = 12 - round;
       return {
         currentLevel: 0,
         currentLabel: "\u4FB5\u98DF\u306A\u3057",
         currentScope: "\u5B89\u5168",
-        nextRound: 6,
+        nextRound: 12,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C6\u5DE1\u3067\u6700\u5F8C\u5217\u306B\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u5DE1\u304B\u3089\u4FB5\u98DF\u958B\u59CB\uFF01\uFF08\u7B2C6\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09" : `\u4FB5\u98DF\u958B\u59CB\u307E\u3067\u3042\u3068${rem}\u5DE1\uFF08\u7B2C6\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09`,
+        nextSummary: "\u7B2C12\u5DE1\u3067\u6700\u5F8C\u5217\u306B\u7126\u3052\u76EE(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u5DE1\u304B\u3089\u4FB5\u98DF\u958B\u59CB\uFF01\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09" : `\u4FB5\u98DF\u958B\u59CB\u307E\u3067\u3042\u3068${rem}\u5DE1\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09`,
         urgent: rem === 1
       };
     }
-    if (round < 8) {
-      const rem = 8 - round;
+    if (round < 14) {
+      const rem = 14 - round;
       return {
         currentLevel: 1,
         currentLabel: "\u7126\u30FB\u6700\u5F8C\u52171",
         currentScope: "\u6700\u5F8C\u52171\u30C0\u30E1",
-        nextRound: 8,
+        nextRound: 14,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C8\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C8\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C8\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
-    if (round < 10) {
-      const rem = 10 - round;
+    if (round < 16) {
+      const rem = 16 - round;
       return {
         currentLevel: 1,
         currentLabel: "\u7126\u30FB2\u5217\u76EE1",
         currentScope: "2\u5217\u76EE\u307E\u30671\u30C0\u30E1",
-        nextRound: 10,
+        nextRound: 16,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C10\u5DE1\u3067\u516815\u30DE\u30B9\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C10\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C10\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C16\u5DE1\u3067\u516815\u30DE\u30B9\u7126\u3052\u76EE(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
-    if (round < 12) {
-      const rem = 12 - round;
+    if (round < 18) {
+      const rem = 18 - round;
       return {
         currentLevel: 1,
         currentLabel: "\u7126\u30FB\u5168\u30DE\u30B91",
         currentScope: "\u5168\u30DE\u30B91\u30C0\u30E1",
-        nextRound: 12,
+        nextRound: 18,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C12\u5DE1\u3067\u5168\u30DE\u30B9\u300C\u6EC5\u300D(2\u30C0\u30E1\u52A0\u901F)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C12\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C12\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C18\u5DE1\u3067\u5168\u30DE\u30B9\u300C\u6EC5\u300D(2\u30C0\u30E1\u52A0\u901F)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C18\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C18\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
@@ -376,6 +376,13 @@
       shortText: "\u6700\u5927\u4FB5\u98DF\u300C\u6EC5\u300D\u767A\u52D5\u4E2D\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B92\u30C0\u30E1\uFF09",
       urgent: true
     };
+  }
+  function getErosionGaugePercent(round) {
+    const clamped = Math.max(0, Math.min(18, round));
+    if (clamped <= 12) {
+      return clamped / 12 * 52;
+    }
+    return 52 + (clamped - 12) / 6 * 48;
   }
   function isNewlyScorchedCell(round, x, y) {
     return erosionDamageAt(round, x, y) > erosionDamageAt(round - 1, x, y);
@@ -1025,7 +1032,7 @@
       st.lastEvents.push({
         type: "erosion_tick",
         round: st.round,
-        level: st.round >= 12 ? 2 : 1,
+        level: st.round >= 18 ? 2 : 1,
         damagedUids
       });
     }
@@ -1456,12 +1463,12 @@
       const prevRound = st.round;
       st.round++;
       st.lastEvents.push({ type: "round_start", round: st.round });
-      if (st.round === 6 || st.round === 8 || st.round === 10 || st.round === 12) {
+      if (st.round === 12 || st.round === 14 || st.round === 16 || st.round === 18) {
         if (prevRound < st.round) {
           st.lastEvents.push({
             type: "erosion_expand",
             round: st.round,
-            level: st.round >= 12 ? 2 : 1
+            level: st.round >= 18 ? 2 : 1
           });
         }
       }
@@ -2351,10 +2358,10 @@
     {
       term: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3",
       tag: "\u76E4\u9762\u30EB\u30FC\u30EB",
-      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C6\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF086R\u6700\u5F8C\u52171\u21928R2\u5217\u76EE1\u219210R\u516815\u30DE\u30B91\u219212R\u516815\u30DE\u30B92\uFF09\u3002"
+      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.4";
+  var APP_VERSION = "v1.5";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -3784,10 +3791,10 @@
     const roundStartEv = events.find((e) => e.type === "round_start");
     if (expandEv && expandEv.type === "erosion_expand") {
       const expandMsgMap = {
-        6: { badge: "\u7B2C6\u5DE1 \u4FB5\u98DF\u958B\u59CB", text: "\u6700\u5F8C\u5217\uFF08\u4E0A\u4E0B\u7AEF\uFF09\u304C\u7126\u3052\u305F\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        8: { badge: "\u7B2C8\u5DE1 \u4FB5\u98DF\u62E1\u5927", text: "2\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        10: { badge: "\u7B2C10\u5DE1 \u5168\u76E4\u4FB5\u98DF", text: "\u516815\u30DE\u30B9\u306B\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        12: { badge: "\u7B2C12\u5DE1 \u4FB5\u98DF\u52A0\u901F", text: "\u516815\u30DE\u30B9\u304C\u300C\u6EC5\u300D\u306B\u5909\u5316\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E862\u30C0\u30E1\uFF09" }
+        12: { badge: "\u7B2C12\u5DE1 \u4FB5\u98DF\u958B\u59CB", text: "\u6700\u5F8C\u5217\uFF08\u4E0A\u4E0B\u7AEF\uFF09\u304C\u7126\u3052\u305F\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        14: { badge: "\u7B2C14\u5DE1 \u4FB5\u98DF\u62E1\u5927", text: "2\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        16: { badge: "\u7B2C16\u5DE1 \u5168\u76E4\u4FB5\u98DF", text: "\u516815\u30DE\u30B9\u306B\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        18: { badge: "\u7B2C18\u5DE1 \u4FB5\u98DF\u52A0\u901F", text: "\u516815\u30DE\u30B9\u304C\u300C\u6EC5\u300D\u306B\u5909\u5316\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E862\u30C0\u30E1\uFF09" }
       };
       const info = expandMsgMap[expandEv.round] ?? {
         badge: `\u7B2C${expandEv.round}\u5DE1 \u4FB5\u98DF\u62E1\u5927`,
@@ -4285,7 +4292,7 @@
     } else if (st.phase === "battle") {
       const turnTag = st.turnSide === "A" ? "\u3042\u306A\u305F\u306E\u624B\u756A" : `${oppLabel}\u306E\u624B\u756A`;
       phaseText = `\u7B2C${st.round}\u5DE1\u30FB${turnTag}`;
-      if (st.round >= 6) erosionCls = "erosion-active";
+      if (st.round >= 12) erosionCls = "erosion-active";
     } else {
       phaseText = st.winner === "draw" ? `\u6C7A\u7740\uFF1A\u5F15\u304D\u5206\u3051\uFF08${st.turnCount}\u624B\uFF09` : `\u6C7A\u7740\uFF1A${st.winner === "A" ? "\u3042\u306A\u305F\u52DD\u5229" : `${oppLabel}\u52DD\u5229`}\uFF08${st.turnCount}\u624B\uFF09`;
     }
@@ -4322,18 +4329,29 @@
   function renderErosionHud(st) {
     if (st.phase !== "battle" && st.phase !== "end") return "";
     const cd = getErosionCountdown(st.round);
+    const pct = getErosionGaugePercent(st.round);
     const milestones = [
-      { r: 6, label: "6R" },
-      { r: 8, label: "8R" },
-      { r: 10, label: "10R" },
-      { r: 12, label: "12R" }
+      { r: 12, label: "12R", pos: 52 },
+      { r: 14, label: "14R", pos: 68 },
+      { r: 16, label: "16R", pos: 84 },
+      { r: 18, label: "18R", pos: 100 }
     ];
-    const stepsHtml = milestones.map((m) => {
+    const ticksHtml = milestones.map((m) => {
       const reached = st.round >= m.r;
       const isNext = !reached && cd.nextRound === m.r;
       const nextSoon = isNext && cd.roundsRemaining === 1;
       const cls = reached ? "reached" : nextSoon ? "next-soon" : isNext ? "is-next" : "";
-      return `<span class="erosion-step ${cls}">${m.label}</span>`;
+      const edgeCls = m.pos === 100 ? "is-end" : "";
+      return `<span class="erosion-gauge-tick ${cls} ${edgeCls}" style="left:${m.pos}%"></span>`;
+    }).join("");
+    const markersHtml = milestones.map((m) => {
+      const reached = st.round >= m.r;
+      const isNext = !reached && cd.nextRound === m.r;
+      const nextSoon = isNext && cd.roundsRemaining === 1;
+      const cls = reached ? "reached" : nextSoon ? "next-soon" : isNext ? "is-next" : "";
+      const posStyle = m.pos === 100 ? "right:0" : `left:${m.pos}%`;
+      const edgeCls = m.pos === 100 ? "is-end" : "";
+      return `<span class="erosion-step erosion-gauge-marker ${cls} ${edgeCls}" data-milestone="${m.r}" style="${posStyle}">${m.label}</span>`;
     }).join("");
     const isImminent = cd.urgent && cd.nextRound !== null;
     const hudCls = [
@@ -4342,22 +4360,37 @@
       isImminent ? "is-imminent" : "",
       cd.urgent && cd.currentLevel === 0 ? "urgent" : ""
     ].filter(Boolean).join(" ");
+    const fillCls = cd.currentLevel === 2 ? "is-lv2" : cd.currentLevel === 1 ? "is-lv1" : isImminent ? "is-imminent" : "is-calm";
     const nextScopeMap = {
-      6: "\u6700\u5F8C\u5217\u306B\u7126(-1)",
-      8: "2\u5217\u76EE\u3078\u7126(-1)",
-      10: "\u516815\u30DE\u30B9\u7126(-1)",
-      12: "\u516815\u30DE\u30B9\u6EC5(-2)"
+      12: "\u6700\u5F8C\u5217\u306B\u7126(-1)",
+      14: "2\u5217\u76EE\u3078\u7126(-1)",
+      16: "\u516815\u30DE\u30B9\u7126(-1)",
+      18: "\u516815\u30DE\u30B9\u6EC5(-2)"
     };
     const cdPillHtml = cd.nextRound !== null && cd.roundsRemaining !== null ? `<span class="erosion-cd-pill ${isImminent ? "is-imminent" : ""}">${isImminent ? `\u6B21\u5DE1 ${cd.nextRound}R!` : `\u3042\u3068${cd.roundsRemaining}\u5DE1\u2192${cd.nextRound}R`}</span>` : `<span class="erosion-cd-pill is-max">\u6BCE\u5DE1-2</span>`;
     const descHtml = cd.nextRound !== null ? `<span class="erosion-preview-swatch ${isImminent ? "is-imminent" : ""}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>` : `<span>\u516815\u30DE\u30B9\u6BCE\u5DE12\u30C0\u30E1</span>`;
+    const roundReadout = st.round >= 18 ? `${st.round}R/MAX` : `${st.round}/18R`;
     return `
-    <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}">
-      <div class="erosion-hud-left">
-        <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
-        ${cdPillHtml}
-        <span class="erosion-countdown-text">${descHtml}</span>
+    <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}" data-erosion-round="${st.round}" data-erosion-pct="${pct.toFixed(1)}">
+      <div class="erosion-hud-top">
+        <div class="erosion-hud-left">
+          <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
+          ${cdPillHtml}
+          <span class="erosion-countdown-text">${descHtml}</span>
+        </div>
+        <span class="erosion-round-readout">${roundReadout}</span>
       </div>
-      <div class="erosion-steps">${stepsHtml}</div>
+      <div class="erosion-gauge-wrap" role="progressbar" aria-label="\u4FB5\u98DF\u9032\u884C\u30B2\u30FC\u30B8" aria-valuemin="0" aria-valuemax="18" aria-valuenow="${Math.min(st.round, 18)}">
+        <div class="erosion-gauge-track">
+          <div class="erosion-gauge-fill ${fillCls}" style="width:${pct.toFixed(2)}%"></div>
+          ${ticksHtml}
+          <span class="erosion-gauge-pip ${fillCls}" style="left:${pct.toFixed(2)}%"></span>
+        </div>
+        <div class="erosion-gauge-markers">
+          <span class="erosion-gauge-origin">1R</span>
+          ${markersHtml}
+        </div>
+      </div>
     </div>
   `;
   }
@@ -4985,7 +5018,7 @@
             preview.imminent ? "is-imminent" : "",
             preview.isEscalation ? "is-lv2" : ""
           ].filter(Boolean).join(" ");
-          const badgeText = preview.isEscalation ? preview.imminent ? "\u6B21\u6EC5-2" : "12R\u6EC5-2" : preview.imminent ? `\u6B21${preview.nextRound}R\u7126` : `${preview.nextRound}R\u7126`;
+          const badgeText = preview.isEscalation ? preview.imminent ? "\u6B21\u6EC5-2" : `${preview.nextRound}R\u6EC5-2` : preview.imminent ? `\u6B21${preview.nextRound}R\u7126` : `${preview.nextRound}R\u7126`;
           const centerHint = ero === 0 && !u && !ghost ? `<div class="erosion-preview-watermark ${preview.imminent ? "is-imminent" : ""}">
                  <span class="erosion-preview-round">${preview.nextRound}R\u4E88\u544A</span>
                  <span class="erosion-preview-dmg">\u7126 -${preview.nextDamage}</span>
@@ -5496,7 +5529,7 @@
               </select>
             </div>
             <div style="font-size:11.5px;line-height:1.45;color:var(--ink-muted);">
-              \u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\uFF1A6R\u6700\u5F8C\u52171\u30C0\u30E1 \u2192 8R2\u5217\u76EE\u307E\u30671\u30C0\u30E1 \u2192 10R\u5168\u30DE\u30B91\u30C0\u30E1 \u2192 12R\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u6642\u30FB\u4E21\u8005\u540C\u6642\uFF09
+              \u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\uFF1A12R\u6700\u5F8C\u52171\u30C0\u30E1 \u2192 14R2\u5217\u76EE\u307E\u30671\u30C0\u30E1 \u2192 16R\u5168\u30DE\u30B91\u30C0\u30E1 \u2192 18R\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u6642\u30FB\u4E21\u8005\u540C\u6642\uFF09
             </div>
             <button class="btn btn-primary" data-action="apply-settings">\u3053\u306E\u8A2D\u5B9A\u3067\u65B0\u3057\u3044\u8A66\u5408\u3092\u59CB\u3081\u308B</button>
             <button class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u753B\u9762\u3078\u623B\u308B</button>
@@ -5856,10 +5889,10 @@
         <div class="rule-block rule-block-erosion">
           <h2 class="rule-block-title">\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\uFF08\u6BCE\u5DE1\u7D42\u4E86\u6642\u30FB\u4E21\u8ECD\u540C\u6642\uFF09</h2>
           <div class="erosion-schedule-grid">
-            <div class="ero-sched-cell"><strong>\u7B2C6\u5DE1\u301C</strong><span>\u6700\u5F8C\u5217\u306B1\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell"><strong>\u7B2C8\u5DE1\u301C</strong><span>2\u5217\u76EE\u307E\u30671\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell"><strong>\u7B2C10\u5DE1\u301C</strong><span>\u516815\u30DE\u30B91\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell is-lv2"><strong>\u7B2C12\u5DE1\u301C</strong><span>\u516815\u30DE\u30B92\u30C0\u30E1\uFF08\u6EC5\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C12\u5DE1\u301C</strong><span>\u6700\u5F8C\u5217\u306B1\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C14\u5DE1\u301C</strong><span>2\u5217\u76EE\u307E\u30671\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C16\u5DE1\u301C</strong><span>\u516815\u30DE\u30B91\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
+            <div class="ero-sched-cell is-lv2"><strong>\u7B2C18\u5DE1\u301C</strong><span>\u516815\u30DE\u30B92\u30C0\u30E1\uFF08\u6EC5\uFF09</span></div>
           </div>
         </div>
       </div>
