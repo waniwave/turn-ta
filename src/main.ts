@@ -1,0 +1,3783 @@
+import type {
+  ActiveEffectKind,
+  BattleAction,
+  GameEvent,
+  GameState,
+  LotteryMode,
+  Side,
+  UnitState,
+  WinDetail,
+} from './types.ts';
+import {
+  aliveUnits,
+  backRow,
+  CENTER_ROW,
+  chooseCpuAction,
+  chooseCpuDraftPick,
+  chooseCpuPlacement,
+  createInitialState,
+  erosionDamageAt,
+  getAllActions,
+  getErosionCountdown,
+  getUnitActions,
+  isNewlyScorchedCell,
+  otherSide,
+  reduceGame,
+  unitAt,
+} from './engine/index.ts';
+import {
+  getCard,
+  getCardsForExpansions,
+  getPieceShapeForCard,
+  MOVE_DETAIL,
+  MOVE_LABEL,
+} from './expansions/registry.ts';
+import { renderMoveDotsSVG } from './ui/moveDots.ts';
+import { sfx } from './audio/sfx.ts';
+import {
+  APP_VERSION,
+  CURRENT_EXPANSION_BADGE,
+  CURRENT_EXPANSION_ID,
+  CURRENT_EXPANSION_TITLE,
+  GLOSSARY_ENTRIES,
+} from './data/glossary.ts';
+import {
+  getStoryEpisode,
+  isEpisodeUnlocked,
+  STORY_EPISODES,
+  type StoryEpisode,
+  type StoryLine,
+} from './data/story.ts';
+import { loadPersistedSettings, savePersistedSettings } from './storage/settings.ts';
+
+interface DefeatedGhost {
+  unit: UnitState;
+  x: number;
+  y: number;
+  damage: number;
+}
+
+interface CutinItem {
+  side: Side;
+  cardId: string;
+  cardName: string;
+  effectName: string;
+  isThreat: boolean;
+  stampLabel: string;
+  kind: ActiveEffectKind | 'passive';
+}
+
+type Screen = 'title' | 'match-select' | 'dex' | 'settings' | 'story-select' | 'story-adv' | 'game';
+type DexTab = 'cards' | 'glossary';
+type DexFilter = 'all' | 'threat' | 'counter' | 'standard';
+type SettingsTab = 'general' | 'rules' | 'credits';
+
+/**
+ * ストーリーモード有効化フラグ（v1.0にて有効化）。
+ * 初回誘導バッジ「まずはここから」＋琥珀強調枠（第1話未クリア時のみ）、
+ * 初回「対戦」押下時のソフトガードモーダル（2回目以降非表示）が有効。
+ */
+const STORY_ENABLED = true;
+
+interface UiState {
+  screen: Screen;
+  /** Title showcase 3 pieces [left(normal/counter), center(threat), right(normal/counter)] */
+  titleShowcase: [string, string, string];
+  /** Recently flipped showcase slot index for flip animation */
+  titleFlippedSlot: number | null;
+  /** Card Dex tab & category filter */
+  dexTab: DexTab;
+  dexFilter: DexFilter;
+  /** Settings screen tab */
+  settingsTab: SettingsTab;
+  /** Story progression & onboarding flags (persisted in localStorage) */
+  storyFirstClear: boolean;
+  storyClearedEpisodes: number[];
+  battleSoftGuardSeen: boolean;
+  /** Currently active story episode (null when in free CPU match) */
+  activeStoryEpisodeId: number | null;
+  storyAdvPhase: 'intro' | 'epilogue';
+  storyAdvIndex: number;
+  game: GameState;
+  /** Draft: currently focused card in pool or pick ribbon */
+  draftFocusId: string | null;
+  /** Placement: staging slots for player A's 3 back-row cells [col0, col1, col2] */
+  placeSlots: [string | null, string | null, string | null];
+  /** Placement: selected card ID for tap-to-place / tap-to-swap fallback */
+  placeSelectedCardId: string | null;
+  /** Battle: selected own unit UID for actions */
+  selectedUnitUid: string | null;
+  /** Battle: unit or card being inspected (can be enemy or own!) */
+  inspectedUnitUid: string | null;
+  inspectedCardId: string | null;
+  /** Battle sub-mode for units whose empty cells can be either move or active (ori trap, neko rush) */
+  actionSubMode: 'move' | 'active';
+  /** Active modal */
+  modal: null | 'detail' | 'roster' | 'log' | 'settings' | 'story-soft-guard';
+  modalCardId: string | null;
+  modalUnitUid: string | null;
+  /** Visual animation state from lastEvents */
+  animEvents: GameEvent[];
+  /** Defeated units kept briefly on board so fatal blow + shake + dissolve are visible */
+  destroyedGhosts: DefeatedGhost[];
+  /** Pending CPU timer */
+  cpuTimer: number | null;
+  /** Whether a CPU turn or turn transition animation is currently running */
+  cpuAnimPending: boolean;
+  /** Animation speed toggle */
+  animSpeed: 'normal' | 'fast';
+  /** Match end result overlay visibility */
+  resultOverlayReady: boolean;
+  resultOverlayDismissed: boolean;
+  /** Settings */
+  lottery: LotteryMode;
+  killsToWin: 3 | 2;
+}
+
+const rootEl = document.getElementById('app')!;
+const initialSettings = loadPersistedSettings();
+sfx.muted = initialSettings.muted;
+
+function pickTitleShowcaseCards(): [string, string, string] {
+  const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
+  const threats = allCards.filter((c) => c.threat);
+  const nonThreats = allCards.filter((c) => !c.threat);
+
+  const center = threats[Math.floor(Math.random() * threats.length)]?.id ?? 'ham';
+  const pool = [...nonThreats];
+  const pickRandomNonThreat = (): string => {
+    const idx = Math.floor(Math.random() * pool.length);
+    const chosen = pool.splice(idx, 1)[0];
+    return chosen?.id ?? 'karaage';
+  };
+  const left = pickRandomNonThreat();
+  const right = pickRandomNonThreat();
+  return [left, center, right];
+}
+
+function flipTitleShowcaseSlot(slot: number): void {
+  const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
+  const current = ui.titleShowcase[slot];
+  if (slot === 1) {
+    // Center slot is always a threat piece
+    const candidates = allCards.filter((c) => c.threat && c.id !== current);
+    if (candidates.length > 0) {
+      ui.titleShowcase[1] = candidates[Math.floor(Math.random() * candidates.length)].id;
+    }
+  } else {
+    const otherSideSlot = slot === 0 ? 2 : 0;
+    const excluded = new Set([current, ui.titleShowcase[otherSideSlot]]);
+    const candidates = allCards.filter((c) => !c.threat && !excluded.has(c.id));
+    if (candidates.length > 0) {
+      ui.titleShowcase[slot] = candidates[Math.floor(Math.random() * candidates.length)].id;
+    }
+  }
+  ui.titleFlippedSlot = slot;
+  sfx.playWoodClack(slot === 1 ? 380 : 560, 0.16);
+  render();
+  scheduleAnimTimer(() => {
+    if (ui.titleFlippedSlot === slot) {
+      ui.titleFlippedSlot = null;
+    }
+  }, 360);
+}
+
+function persistSettings(): void {
+  savePersistedSettings({
+    muted: sfx.muted,
+    animSpeed: ui.animSpeed,
+    lottery: ui.lottery,
+    killsToWin: ui.killsToWin,
+    storyFirstClear: ui.storyFirstClear,
+    storyClearedEpisodes: [...ui.storyClearedEpisodes],
+    battleSoftGuardSeen: ui.battleSoftGuardSeen,
+  });
+}
+
+function shouldShowStoryOnboarding(): boolean {
+  return STORY_ENABLED && !ui.storyFirstClear;
+}
+
+function getActiveStoryEpisode(): StoryEpisode | null {
+  if (ui.activeStoryEpisodeId === null) return null;
+  return getStoryEpisode(ui.activeStoryEpisodeId) ?? null;
+}
+
+function markEpisodeCleared(epId: number): void {
+  if (!ui.storyClearedEpisodes.includes(epId)) {
+    ui.storyClearedEpisodes = [...ui.storyClearedEpisodes, epId].sort((a, b) => a - b);
+  }
+  ui.storyFirstClear = ui.storyClearedEpisodes.includes(1);
+  persistSettings();
+}
+
+const ui: UiState = {
+  screen: 'title',
+  titleShowcase: pickTitleShowcaseCards(),
+  titleFlippedSlot: null,
+  dexTab: 'cards',
+  dexFilter: 'all',
+  settingsTab: 'general',
+  storyFirstClear: initialSettings.storyFirstClear,
+  storyClearedEpisodes: [...initialSettings.storyClearedEpisodes],
+  battleSoftGuardSeen: initialSettings.battleSoftGuardSeen,
+  activeStoryEpisodeId: null,
+  storyAdvPhase: 'intro',
+  storyAdvIndex: 0,
+  game: createInitialState({
+    mode: 'cpu',
+    lottery: initialSettings.lottery,
+    killsToWin: initialSettings.killsToWin,
+  }),
+  draftFocusId: null,
+  placeSlots: [null, null, null],
+  placeSelectedCardId: null,
+  selectedUnitUid: null,
+  inspectedUnitUid: null,
+  inspectedCardId: null,
+  actionSubMode: 'move',
+  modal: null,
+  modalCardId: null,
+  modalUnitUid: null,
+  animEvents: [],
+  destroyedGhosts: [],
+  cpuTimer: null,
+  cpuAnimPending: false,
+  animSpeed: initialSettings.animSpeed,
+  resultOverlayReady: false,
+  resultOverlayDismissed: false,
+  lottery: initialSettings.lottery,
+  killsToWin: initialSettings.killsToWin,
+};
+
+// Active transient animation handles & timers (cleanly cancellable on skip or next action)
+let activeAnimations: Animation[] = [];
+let activeTimers: number[] = [];
+let resultOverlayTimer: number | null = null;
+let cutinSequenceId = 0;
+
+function speedMult(): number {
+  return ui.animSpeed === 'fast' ? 0.45 : 1.0;
+}
+
+function ms(base: number): number {
+  return Math.max(70, Math.round(base * speedMult()));
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function clearCpuTimer(): void {
+  if (ui.cpuTimer !== null) {
+    window.clearTimeout(ui.cpuTimer);
+    ui.cpuTimer = null;
+  }
+  ui.cpuAnimPending = false;
+}
+
+function clearResultOverlayTimer(): void {
+  if (resultOverlayTimer !== null) {
+    window.clearTimeout(resultOverlayTimer);
+    resultOverlayTimer = null;
+  }
+}
+
+function clearTransientAnimations(): void {
+  cutinSequenceId++;
+  for (const a of activeAnimations) {
+    try {
+      a.finish();
+    } catch {
+      try {
+        a.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }
+  activeAnimations = [];
+  for (const t of activeTimers) {
+    window.clearTimeout(t);
+  }
+  activeTimers = [];
+}
+
+function scheduleAnimTimer(fn: () => void, delayMs: number): number {
+  const id = window.setTimeout(() => {
+    activeTimers = activeTimers.filter((t) => t !== id);
+    fn();
+  }, delayMs);
+  activeTimers.push(id);
+  return id;
+}
+
+function skipCurrentPlayback(): void {
+  clearTransientAnimations();
+  ui.destroyedGhosts = [];
+
+  if (ui.game.phase === 'end' && ui.game.winner && !ui.resultOverlayReady) {
+    clearResultOverlayTimer();
+    ui.resultOverlayReady = true;
+    playMatchEndSound(ui.game.winner);
+    render();
+    return;
+  }
+
+  // If CPU turn timer is waiting, execute immediately
+  if (ui.cpuTimer !== null) {
+    window.clearTimeout(ui.cpuTimer);
+    ui.cpuTimer = null;
+    ui.cpuAnimPending = false;
+    runPendingCpuStepNow();
+    return;
+  }
+
+  // Clear cutin / fx overlays visually
+  const cutinHost = document.getElementById('cutin-host');
+  if (cutinHost) cutinHost.innerHTML = '';
+  const fxLayer = document.getElementById('board-fx-layer');
+  if (fxLayer) fxLayer.innerHTML = '';
+}
+
+function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  ui.screen = screen;
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  if (screen === 'title' || screen === 'match-select' || screen === 'story-select') {
+    ui.activeStoryEpisodeId = null;
+  }
+  if (screen === 'title' && opts?.reshuffleTitle !== false) {
+    ui.titleShowcase = pickTitleShowcaseCards();
+    ui.titleFlippedSlot = null;
+  }
+  render();
+}
+
+function startStoryEpisode(epId: number, phase: 'intro' | 'epilogue' = 'intro', startIndex = 0): void {
+  const ep = getStoryEpisode(epId);
+  if (!ep) return;
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  const lines = phase === 'intro' ? ep.intro : ep.epilogue;
+  ui.activeStoryEpisodeId = ep.id;
+  ui.storyAdvPhase = phase;
+  ui.storyAdvIndex = Math.max(0, Math.min(startIndex, lines.length - 1));
+  ui.screen = 'story-adv';
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  render();
+}
+
+function startStoryBattle(epId: number): void {
+  const ep = getStoryEpisode(epId);
+  if (!ep) return;
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  ui.activeStoryEpisodeId = ep.id;
+  ui.screen = 'game';
+  ui.game = createInitialState({
+    mode: 'cpu',
+    lottery: 'competitive',
+    killsToWin: 3,
+    fixedPool: [...ep.playerDraftPool],
+    fixedCpuPicks: [...ep.cpuPicks],
+    battleFirst: ep.battleFirst,
+  });
+  ui.draftFocusId = ep.recommendedCards[0] ?? ui.game.initialPool[0] ?? null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = null;
+  ui.selectedUnitUid = null;
+  ui.inspectedUnitUid = null;
+  ui.inspectedCardId = null;
+  ui.actionSubMode = 'move';
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  render();
+  scheduleCpuIfNeeded(0);
+}
+
+function advanceStoryAdv(): void {
+  const ep = getActiveStoryEpisode();
+  if (!ep || ui.screen !== 'story-adv') return;
+  const lines = ui.storyAdvPhase === 'intro' ? ep.intro : ep.epilogue;
+  if (ui.storyAdvIndex + 1 < lines.length) {
+    ui.storyAdvIndex++;
+    sfx.playWoodClack(540, 0.1);
+    render();
+    return;
+  }
+  sfx.playWoodClack(460, 0.16);
+  if (ui.storyAdvPhase === 'intro') {
+    startStoryBattle(ep.id);
+  } else {
+    markEpisodeCleared(ep.id);
+    navigateTo('story-select');
+  }
+}
+
+function stepBackStoryAdv(): void {
+  if (ui.screen !== 'story-adv' || ui.storyAdvIndex <= 0) return;
+  ui.storyAdvIndex--;
+  sfx.playWoodClack(440, 0.08);
+  render();
+}
+
+function skipStoryAdv(): void {
+  const ep = getActiveStoryEpisode();
+  if (!ep || ui.screen !== 'story-adv') return;
+  sfx.playWoodClack(460, 0.16);
+  if (ui.storyAdvPhase === 'intro') {
+    startStoryBattle(ep.id);
+  } else {
+    markEpisodeCleared(ep.id);
+    navigateTo('story-select');
+  }
+}
+
+function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?: number }): void {
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  if (opts?.lottery) ui.lottery = opts.lottery;
+  if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
+  persistSettings();
+  ui.activeStoryEpisodeId = null;
+  ui.screen = 'game';
+  ui.game = createInitialState({
+    mode: 'cpu',
+    lottery: ui.lottery,
+    killsToWin: ui.killsToWin,
+    seed: opts?.seed,
+  });
+  ui.draftFocusId = ui.game.initialPool[0] ?? null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = null;
+  ui.selectedUnitUid = null;
+  ui.inspectedUnitUid = null;
+  ui.inspectedCardId = null;
+  ui.actionSubMode = 'move';
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  render();
+  scheduleCpuIfNeeded(0);
+}
+
+function estimateActionAnimDuration(events: GameEvent[]): number {
+  let dur = 260;
+  const hasActive = events.some((e) => e.type === 'active_use');
+  const hasMove = events.some((e) => e.type === 'move');
+  const hasPush = events.some((e) => e.type === 'push');
+  const hasSwap = events.some((e) => e.type === 'swap');
+  const hasDamage = events.some((e) => e.type === 'damage');
+  const hasExpand = events.some((e) => e.type === 'erosion_expand');
+  const hasPassive = events.some((e) => e.type === 'passive_trigger');
+  const hasTrapTrig = events.some((e) => e.type === 'trap_trigger');
+
+  if (hasMove) dur = Math.max(dur, 460);
+  if (hasActive) dur = Math.max(dur, 720);
+  if (hasPush) dur = Math.max(dur, 780);
+  if (hasSwap) dur = Math.max(dur, 760);
+  if (hasDamage && !hasActive) dur = Math.max(dur, 520);
+  if (hasPassive || hasTrapTrig) dur += 340;
+  if (hasExpand) dur += 280;
+  return ms(dur);
+}
+
+function dispatch(action: Parameters<typeof reduceGame>[1]): void {
+  const prevState = ui.game;
+  const prevPhase = prevState.phase;
+  const prevUnits = prevState.units.map((u) => ({ ...u }));
+  const next = reduceGame(prevState, action);
+  if (next === prevState) return;
+
+  clearTransientAnimations();
+  clearResultOverlayTimer();
+
+  // Collect units destroyed during this action so they can shake and dissolve visibly
+  const ghosts: DefeatedGhost[] = [];
+  for (const ev of next.lastEvents) {
+    if (ev.type === 'damage' && ev.destroyed) {
+      const prevU = prevUnits.find((u) => u.uid === ev.uid);
+      if (prevU) {
+        const existing = ghosts.find((g) => g.unit.uid === ev.uid);
+        if (existing) {
+          existing.damage += ev.amount;
+        } else {
+          ghosts.push({
+            unit: prevU,
+            x: ev.x,
+            y: ev.y,
+            damage: ev.amount,
+          });
+        }
+      }
+    }
+  }
+
+  ui.game = next;
+  ui.animEvents = next.lastEvents;
+  ui.destroyedGhosts = ghosts;
+
+  // Trigger audio cues from structured events
+  playEventSounds(next.lastEvents);
+
+  // When transitioning into placement phase, prepare player's staging slots
+  if (prevPhase === 'draft' && next.phase === 'place') {
+    ui.placeSlots = [null, null, null];
+    ui.placeSelectedCardId = next.picks.A[0] ?? null;
+    ui.inspectedCardId = next.picks.A[0] ?? null;
+  }
+
+  // When entering battle, focus first alive player unit
+  if (prevPhase === 'place' && next.phase === 'battle') {
+    ui.placeSelectedCardId = null;
+    const firstOwn = aliveUnits(next, 'A')[0];
+    ui.inspectedUnitUid = firstOwn?.uid ?? null;
+    ui.inspectedCardId = firstOwn?.cardId ?? null;
+  }
+
+  // Handle match end overlay timing so player sees the final blow first
+  const animDuration = estimateActionAnimDuration(next.lastEvents);
+  if (next.phase === 'end' && next.winner) {
+    if (next.winner === 'A' && ui.activeStoryEpisodeId !== null) {
+      markEpisodeCleared(ui.activeStoryEpisodeId);
+    }
+    ui.resultOverlayDismissed = false;
+    ui.resultOverlayReady = false;
+    const revealDelay = Math.max(ms(620), Math.min(ms(960), animDuration));
+    resultOverlayTimer = window.setTimeout(() => {
+      resultOverlayTimer = null;
+      ui.destroyedGhosts = [];
+      ui.resultOverlayReady = true;
+      if (ui.game.winner) playMatchEndSound(ui.game.winner);
+      render();
+    }, revealDelay);
+  }
+
+  render();
+  runActionPresentation(next.lastEvents, prevUnits);
+
+  // Clear ghosts after their dissolve finishes (if still in battle)
+  if (ghosts.length > 0 && next.phase === 'battle') {
+    scheduleAnimTimer(() => {
+      ui.destroyedGhosts = [];
+      rootEl.querySelectorAll('.piece-wrap.is-defeated-ghost').forEach((el) => el.remove());
+    }, ms(820));
+  }
+
+  scheduleCpuIfNeeded(animDuration);
+}
+
+function playMatchEndSound(winner: Side | 'draw'): void {
+  if (winner === 'draw') sfx.playMatchEnd('draw');
+  else if (winner === 'A') sfx.playMatchEnd('win');
+  else sfx.playMatchEnd('lose');
+}
+
+function playEventSounds(events: GameEvent[]): void {
+  let playedDmg = false;
+  let playedMove = false;
+  let playedSlide = false;
+  for (const ev of events) {
+    if (ev.type === 'draft_pick') {
+      if (ev.isThreat) sfx.playThreatStamp();
+      else sfx.playWoodClack(560, 0.16);
+    } else if (ev.type === 'place_commit') {
+      sfx.playWoodClack(460, 0.2);
+    } else if (ev.type === 'damage' && !playedDmg) {
+      playedDmg = true;
+      const delay = events.some((e) => e.type === 'active_use' && e.kind === 'rush')
+        ? ms(350)
+        : events.some((e) => e.type === 'active_use')
+          ? ms(190)
+          : 0;
+      if (delay > 0) scheduleAnimTimer(() => sfx.playDamage(), delay);
+      else sfx.playDamage();
+    } else if (ev.type === 'heal') {
+      scheduleAnimTimer(() => sfx.playHeal(), ms(180));
+    } else if (ev.type === 'move' && !playedMove) {
+      playedMove = true;
+      if (ev.moveType === 'warp') sfx.playWarp();
+      else sfx.playWoodClack(520, 0.16);
+    } else if ((ev.type === 'push' || ev.type === 'swap') && !playedSlide) {
+      playedSlide = true;
+      scheduleAnimTimer(() => sfx.playSlide(), ev.type === 'push' ? ms(260) : ms(100));
+    } else if (ev.type === 'erosion_expand' || ev.type === 'erosion_tick') {
+      scheduleAnimTimer(() => sfx.playErosion(), ms(120));
+    }
+  }
+}
+
+function runPendingCpuStepNow(): void {
+  const st = ui.game;
+  if (st.winner || st.mode !== 'cpu') return;
+  if (st.phase === 'draft' && st.pickTurn === 'B') {
+    const pick = chooseCpuDraftPick(ui.game);
+    ui.draftFocusId = pick;
+    dispatch({ type: 'DRAFT_PICK', cardId: pick });
+  } else if (st.phase === 'place' && st.placeTurn === 'B') {
+    const slots = chooseCpuPlacement(ui.game, 'B');
+    dispatch({ type: 'COMMIT_PLACEMENT', side: 'B', slots });
+  } else if (st.phase === 'battle' && st.turnSide === 'B') {
+    const act = chooseCpuAction(ui.game, 'B');
+    dispatch(act);
+  }
+}
+
+function scheduleCpuIfNeeded(afterPrevAnimMs = 0): void {
+  clearCpuTimer();
+  const st = ui.game;
+  if (st.winner || st.mode !== 'cpu') return;
+
+  if (st.phase === 'draft' && st.pickTurn === 'B') {
+    ui.cpuAnimPending = true;
+    ui.cpuTimer = window.setTimeout(() => {
+      ui.cpuTimer = null;
+      ui.cpuAnimPending = false;
+      runPendingCpuStepNow();
+    }, ms(420));
+  } else if (st.phase === 'place' && st.placeTurn === 'B') {
+    ui.cpuAnimPending = true;
+    ui.cpuTimer = window.setTimeout(() => {
+      ui.cpuTimer = null;
+      ui.cpuAnimPending = false;
+      runPendingCpuStepNow();
+    }, ms(420));
+  } else if (st.phase === 'battle' && st.turnSide === 'B') {
+    ui.cpuAnimPending = true;
+    // Wait for player's animation + a readable pause so player can track both turns clearly
+    const delay = Math.max(ms(560), afterPrevAnimMs + ms(240));
+    ui.cpuTimer = window.setTimeout(() => {
+      ui.cpuTimer = null;
+      ui.cpuAnimPending = false;
+      runPendingCpuStepNow();
+    }, delay);
+  }
+}
+
+// ===== CHOREOGRAPHED BOARD ANIMATIONS, CUT-INS & ROUND NOTIFICATIONS =====
+
+function getCellCenter(
+  boardEl: HTMLElement,
+  x: number,
+  y: number,
+): { cx: number; cy: number; w: number; h: number } | null {
+  const cell = boardEl.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`) as HTMLElement | null;
+  if (!cell) return null;
+  const bRect = boardEl.getBoundingClientRect();
+  const cRect = cell.getBoundingClientRect();
+  return {
+    cx: cRect.left - bRect.left + cRect.width / 2,
+    cy: cRect.top - bRect.top + cRect.height / 2,
+    w: cRect.width,
+    h: cRect.height,
+  };
+}
+
+function spawnFxTag(fxLayer: HTMLElement, x: number, y: number, text: string, kind: string): void {
+  const tag = document.createElement('div');
+  tag.className = `fx-tag kind-${kind}`;
+  tag.style.left = `${x}px`;
+  tag.style.top = `${y}px`;
+  tag.textContent = text;
+  fxLayer.appendChild(tag);
+  scheduleAnimTimer(() => tag.remove(), ms(700));
+}
+
+function ensureFxSvg(fxLayer: HTMLElement, boardEl: HTMLElement): SVGSVGElement {
+  let svg = fxLayer.querySelector('svg.fx-svg') as SVGSVGElement | null;
+  if (!svg) {
+    const rect = boardEl.getBoundingClientRect();
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'fx-svg');
+    svg.setAttribute('viewBox', `0 0 ${Math.max(1, rect.width)} ${Math.max(1, rect.height)}`);
+    fxLayer.appendChild(svg);
+  }
+  return svg;
+}
+
+function addSvgEl(
+  svg: SVGSVGElement,
+  tag: string,
+  attrs: Record<string, string | number>,
+): SVGElement {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, String(v));
+  }
+  svg.appendChild(el);
+  return el;
+}
+
+function stampLabelForActive(kind: ActiveEffectKind | undefined, isThreat: boolean): string {
+  switch (kind) {
+    case 'rush':
+      return '突進';
+    case 'push':
+      return '押出';
+    case 'pull':
+      return '引寄';
+    case 'swap':
+      return '入替';
+    case 'seal':
+      return '封じ';
+    case 'trap':
+      return '罠設置';
+    case 'heal':
+      return '回復';
+    case 'charge':
+      return '溜め';
+    default:
+      return isThreat ? '要注意' : '発動';
+  }
+}
+
+function playCutinQueue(items: CutinItem[]): void {
+  if (!items.length) return;
+  const seqId = ++cutinSequenceId;
+  const stepMs = items.length > 1 ? ms(540) : ms(650);
+
+  const showNext = (idx: number): void => {
+    if (seqId !== cutinSequenceId || idx >= items.length) return;
+    const host = document.getElementById('cutin-host');
+    if (!host) return;
+    const item = items[idx];
+    const card = getCard(item.cardId);
+
+    sfx.playActiveCutin(item.isThreat);
+
+    host.innerHTML = `
+      <div class="active-cutin side-${item.side} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind}">
+        <div class="cutin-art"><img src="${card.artPath}" alt="${escapeHtml(item.cardName)}"></div>
+        <div class="cutin-text">
+          <div class="cutin-meta">
+            <span class="cutin-side-pill">${item.side === 'A' ? '自軍' : '敵軍 CPU'}</span>
+            <span>${item.kind === 'passive' ? 'パッシブ発動' : '効果発動'}</span>
+          </div>
+          <div class="cutin-card-name">${escapeHtml(item.cardName)}</div>
+          <div class="cutin-effect-name">${escapeHtml(item.effectName)}</div>
+        </div>
+        <div class="cutin-stamp">${escapeHtml(item.stampLabel)}</div>
+      </div>
+    `;
+
+    scheduleAnimTimer(() => {
+      if (seqId !== cutinSequenceId) return;
+      const el = host.querySelector('.active-cutin');
+      el?.classList.add('is-leaving');
+      scheduleAnimTimer(() => {
+        if (seqId !== cutinSequenceId) return;
+        if (idx + 1 < items.length) {
+          showNext(idx + 1);
+        } else {
+          host.innerHTML = '';
+        }
+      }, ms(170));
+    }, stepMs);
+  };
+
+  showNext(0);
+}
+
+function showRoundToast(badge: string, text: string, isExpand: boolean): void {
+  const host = document.getElementById('round-toast-host');
+  if (!host) return;
+
+  const toast = document.createElement('div');
+  toast.className = `round-toast ${isExpand ? 'is-expand' : ''}`;
+  toast.innerHTML = `
+    <span class="round-toast-badge">${escapeHtml(badge)}</span>
+    <span>${escapeHtml(text)}</span>
+  `;
+  host.innerHTML = '';
+  host.appendChild(toast);
+
+  const hold = isExpand ? ms(1750) : ms(1300);
+  scheduleAnimTimer(() => {
+    toast.classList.add('is-leaving');
+    scheduleAnimTimer(() => toast.remove(), ms(280));
+  }, hold);
+}
+
+function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): void {
+  if (!events.length) return;
+  const boardEl = document.getElementById('board-frame');
+  const fxLayer = document.getElementById('board-fx-layer');
+
+  // 1. Cut-ins for active effects, passives, and triggered traps
+  const cutins: CutinItem[] = [];
+  for (const ev of events) {
+    if (ev.type === 'active_use') {
+      cutins.push({
+        side: ev.side,
+        cardId: ev.cardId,
+        cardName: ev.cardName,
+        effectName: ev.effectName,
+        isThreat: !!ev.isThreat,
+        stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat),
+        kind: ev.kind || 'attack',
+      });
+    } else if (ev.type === 'passive_trigger') {
+      cutins.push({
+        side: ev.side,
+        cardId: ev.cardId,
+        cardName: ev.cardName,
+        effectName: ev.effectName,
+        isThreat: false,
+        stampLabel: '常時',
+        kind: 'passive',
+      });
+    } else if (ev.type === 'trap_trigger') {
+      const victim = prevUnits.find((u) => u.uid === ev.uid);
+      const trapSide: Side = victim ? otherSide(victim.side) : 'A';
+      cutins.push({
+        side: trapSide,
+        cardId: 'ori',
+        cardName: 'ゆ虐の檻',
+        effectName: '罠発動！（3ダメ＋移動不可）',
+        isThreat: false,
+        stampLabel: '罠発動',
+        kind: 'trap',
+      });
+    }
+  }
+  if (cutins.length > 0) {
+    playCutinQueue(cutins);
+  }
+
+  // 2. Round start & erosion expand non-blocking toast notifications
+  const expandEv = events.find((e) => e.type === 'erosion_expand');
+  const roundStartEv = events.find((e) => e.type === 'round_start');
+  if (expandEv && expandEv.type === 'erosion_expand') {
+    const expandMsgMap: Record<number, { badge: string; text: string }> = {
+      6: { badge: '第6巡 侵食開始', text: '最後列（上下端）が焦げた！（毎巡終了1ダメ）' },
+      8: { badge: '第8巡 侵食拡大', text: '2列目まで焦げ目が拡大！（毎巡終了1ダメ）' },
+      10: { badge: '第10巡 全盤侵食', text: '全15マスに焦げ目が拡大！（毎巡終了1ダメ）' },
+      12: { badge: '第12巡 侵食加速', text: '全15マスが「滅」に変化！（毎巡終了2ダメ）' },
+    };
+    const info = expandMsgMap[expandEv.round] ?? {
+      badge: `第${expandEv.round}巡 侵食拡大`,
+      text: '盤面の侵食が拡大した！',
+    };
+    showRoundToast(info.badge, info.text, true);
+  } else if (roundStartEv && roundStartEv.type === 'round_start') {
+    const cd = getErosionCountdown(roundStartEv.round);
+    showRoundToast(`第${roundStartEv.round}巡`, cd.shortText, false);
+  }
+
+  if (!boardEl || !fxLayer) return;
+
+  const activeEv = events.find((e) => e.type === 'active_use');
+  const moveEv = events.find((e) => e.type === 'move');
+  const pushEvents = events.filter((e) => e.type === 'push');
+  const swapEv = events.find((e) => e.type === 'swap');
+  const dmgEvents = events.filter((e) => e.type === 'damage');
+  const healEvents = events.filter((e) => e.type === 'heal');
+
+  const isRush = activeEv?.type === 'active_use' && activeEv.kind === 'rush';
+  const hasActiveAttack =
+    activeEv?.type === 'active_use' &&
+    activeEv.targetUid !== undefined &&
+    activeEv.kind !== 'swap' &&
+    activeEv.kind !== 'heal' &&
+    activeEv.kind !== 'charge' &&
+    activeEv.kind !== 'trap';
+
+  const svg = ensureFxSvg(fxLayer, boardEl);
+
+  const trackAnim = (el: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions): void => {
+    if (typeof (el as HTMLElement).animate !== 'function') return;
+    const anim = (el as HTMLElement).animate(keyframes, options);
+    activeAnimations.push(anim);
+    anim.onfinish = () => {
+      activeAnimations = activeAnimations.filter((a) => a !== anim);
+    };
+  };
+
+  // 3. Movement animation (Normal slide, Jump parabolic arc, Warp materialize, Rush glide)
+  if (moveEv && moveEv.type === 'move') {
+    const from = getCellCenter(boardEl, moveEv.fromX, moveEv.fromY);
+    const to = getCellCenter(boardEl, moveEv.toX, moveEv.toY);
+    const el = boardEl.querySelector(`.piece-wrap[data-uid="${moveEv.uid}"]`) as HTMLElement | null;
+
+    if (from && to && el) {
+      const dx = from.cx - to.cx;
+      const dy = from.cy - to.cy;
+      el.classList.add('anim-moving');
+      scheduleAnimTimer(() => el.classList.remove('anim-moving'), ms(520));
+
+      if (moveEv.moveType === 'warp') {
+        addSvgEl(svg, 'circle', {
+          cx: from.cx,
+          cy: from.cy,
+          r: Math.min(from.w, from.h) * 0.34,
+          stroke: '#f2b648',
+          class: 'fx-ring',
+        });
+        addSvgEl(svg, 'circle', {
+          cx: to.cx,
+          cy: to.cy,
+          r: Math.min(to.w, to.h) * 0.36,
+          stroke: '#6cc8bd',
+          class: 'fx-ring',
+        });
+        addSvgEl(svg, 'line', {
+          x1: from.cx,
+          y1: from.cy,
+          x2: to.cx,
+          y2: to.cy,
+          stroke: '#f2b648',
+          'stroke-width': 4,
+          'stroke-dasharray': '8 6',
+          class: 'fx-trail-line',
+        });
+        spawnFxTag(fxLayer, (from.cx + to.cx) / 2, (from.cy + to.cy) / 2, 'ワープ', 'warp');
+        trackAnim(
+          el,
+          [
+            { transform: 'scale(0.45)', opacity: 0.1 },
+            { transform: 'scale(1.16)', opacity: 1, offset: 0.65 },
+            { transform: 'scale(1)', opacity: 1 },
+          ],
+          { duration: ms(420), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      } else if (moveEv.moveType === 'jump') {
+        const midX = (from.cx + to.cx) / 2;
+        const midY = (from.cy + to.cy) / 2 - 28;
+        addSvgEl(svg, 'circle', {
+          cx: from.cx,
+          cy: from.cy,
+          r: Math.min(from.w, from.h) * 0.25,
+          stroke: '#f2b648',
+          class: 'fx-ring',
+        });
+        addSvgEl(svg, 'path', {
+          d: `M ${from.cx} ${from.cy} Q ${midX} ${midY} ${to.cx} ${to.cy}`,
+          stroke: '#f2b648',
+          'stroke-width': 4,
+          'stroke-dasharray': '7 5',
+          class: 'fx-trail-line',
+        });
+        spawnFxTag(fxLayer, midX, midY + 6, '跳躍', 'warp');
+        trackAnim(
+          el,
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+            { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 26}px) scale(1.22)`, offset: 0.5 },
+            { transform: 'translate(0px, 2px) scale(0.92)', offset: 0.86 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          { duration: ms(440), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      } else if (isRush) {
+        addSvgEl(svg, 'line', {
+          x1: from.cx,
+          y1: from.cy,
+          x2: to.cx,
+          y2: to.cy,
+          stroke: '#e2553f',
+          'stroke-width': 6,
+          class: 'fx-trail-line',
+        });
+        spawnFxTag(fxLayer, (from.cx + to.cx) / 2, (from.cy + to.cy) / 2, '突進', 'push');
+        trackAnim(
+          el,
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(1.06)` },
+            { transform: 'translate(0px, 0px) scale(1.08)', offset: 0.82 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          { duration: ms(300), easing: 'cubic-bezier(0.18, 0.9, 0.25, 1)' },
+        );
+      } else {
+        const strokeColor =
+          ui.game.units.find((u) => u.uid === moveEv.uid)?.side === 'A' ? '#6cc8bd' : '#e2553f';
+        addSvgEl(svg, 'circle', {
+          cx: from.cx,
+          cy: from.cy,
+          r: Math.min(from.w, from.h) * 0.26,
+          stroke: strokeColor,
+          class: 'fx-ring',
+        });
+        addSvgEl(svg, 'line', {
+          x1: from.cx,
+          y1: from.cy,
+          x2: to.cx,
+          y2: to.cy,
+          stroke: strokeColor,
+          'stroke-width': 5,
+          opacity: 0.72,
+          class: 'fx-trail-line',
+        });
+        trackAnim(
+          el,
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+            { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 9}px) scale(1.1)`, offset: 0.48 },
+            { transform: 'translate(0px, 2px) scale(0.94)', offset: 0.86 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          { duration: ms(390), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      }
+    }
+  }
+
+  // 4. Attack Lunge + Ranged Strike Beam + Target Impact Burst
+  if (hasActiveAttack && activeEv && activeEv.type === 'active_use' && activeEv.toX !== undefined && activeEv.toY !== undefined) {
+    const attackerX = isRush && moveEv && moveEv.type === 'move' ? moveEv.toX : activeEv.fromX;
+    const attackerY = isRush && moveEv && moveEv.type === 'move' ? moveEv.toY : activeEv.fromY;
+    const aPos = getCellCenter(boardEl, attackerX, attackerY);
+    const tPos = getCellCenter(boardEl, activeEv.toX, activeEv.toY);
+    const aEl = boardEl.querySelector(`.piece-wrap[data-uid="${activeEv.uid}"]`) as HTMLElement | null;
+
+    if (aPos && tPos) {
+      const vx = tPos.cx - aPos.cx;
+      const vy = tPos.cy - aPos.cy;
+      const dist = Math.hypot(vx, vy) || 1;
+      const lungeDist = Math.min(26, dist * 0.38);
+      const lx = (vx / dist) * lungeDist;
+      const ly = (vy / dist) * lungeDist;
+      const lungeDelay = isRush ? ms(290) : ms(110);
+
+      if (aEl) {
+        aEl.classList.add('anim-acting');
+        scheduleAnimTimer(() => aEl.classList.remove('anim-acting'), lungeDelay + ms(340));
+        trackAnim(
+          aEl,
+          [
+            { transform: 'translate(0px, 0px) scale(1)' },
+            { transform: `translate(${lx}px, ${ly}px) scale(1.11)`, offset: 0.42 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          {
+            duration: ms(280),
+            delay: lungeDelay,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          },
+        );
+      }
+
+      const manhattanDist = Math.abs(activeEv.toX - attackerX) + Math.abs(activeEv.toY - attackerY);
+      scheduleAnimTimer(() => {
+        if (manhattanDist >= 2) {
+          addSvgEl(svg, 'line', {
+            x1: aPos.cx,
+            y1: aPos.cy,
+            x2: tPos.cx,
+            y2: tPos.cy,
+            stroke: activeEv.kind === 'pull' ? '#f2b648' : '#e2553f',
+            'stroke-width': activeEv.kind === 'pull' ? 4 : 5,
+            'stroke-dasharray': activeEv.kind === 'pull' ? '6 4' : 'none',
+            class: 'fx-trail-line',
+          });
+        }
+        addSvgEl(svg, 'circle', {
+          cx: tPos.cx,
+          cy: tPos.cy,
+          r: Math.min(tPos.w, tPos.h) * 0.36,
+          stroke: '#e2553f',
+          class: 'fx-ring',
+        });
+      }, lungeDelay + ms(70));
+    }
+  }
+
+  // 5. Push & Pull smooth slide (combined with impact shake so target visibly gets hit THEN slides!)
+  const pushedUids = new Set<string>();
+  for (const pev of pushEvents) {
+    if (pev.type !== 'push') continue;
+    pushedUids.add(pev.uid);
+    const from = getCellCenter(boardEl, pev.fromX, pev.fromY);
+    const to = getCellCenter(boardEl, pev.toX, pev.toY);
+    const el = boardEl.querySelector(`.piece-wrap[data-uid="${pev.uid}"]`) as HTMLElement | null;
+    if (from && to && el) {
+      const dx = from.cx - to.cx;
+      const dy = from.cy - to.cy;
+      const isPull = pev.kind === 'pull';
+      el.classList.add('anim-moving');
+      scheduleAnimTimer(() => el.classList.remove('anim-moving'), ms(720));
+
+      trackAnim(
+        el,
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+          { transform: `translate(${dx}px, ${dy}px) scale(1)`, offset: 0.24 },
+          { transform: `translate(${dx - 7}px, ${dy}px) scale(1.03)`, offset: 0.34 },
+          { transform: `translate(${dx + 7}px, ${dy}px) scale(1.03)`, offset: 0.44 },
+          { transform: `translate(${dx}px, ${dy}px) scale(1.06)`, offset: 0.52 },
+          { transform: 'translate(0px, 0px) scale(0.95)', offset: 0.9 },
+          { transform: 'translate(0px, 0px) scale(1)' },
+        ],
+        {
+          duration: ms(660),
+          easing: isPull ? 'cubic-bezier(0.34, 1.32, 0.64, 1)' : 'cubic-bezier(0.16, 1, 0.3, 1)',
+          fill: 'backwards',
+        },
+      );
+
+      scheduleAnimTimer(() => {
+        addSvgEl(svg, 'line', {
+          x1: from.cx,
+          y1: from.cy,
+          x2: to.cx,
+          y2: to.cy,
+          stroke: isPull ? '#f2b648' : '#e2553f',
+          'stroke-width': 5,
+          class: 'fx-trail-line',
+        });
+        spawnFxTag(
+          fxLayer,
+          (from.cx + to.cx) / 2,
+          (from.cy + to.cy) / 2,
+          isPull ? '引寄' : '押出',
+          isPull ? 'pull' : 'push',
+        );
+      }, ms(260));
+    }
+  }
+
+  // 6. Swap curved crossing arcs (佐々木の名札)
+  if (swapEv && swapEv.type === 'swap') {
+    const posA = getCellCenter(boardEl, swapEv.ax, swapEv.ay);
+    const posB = getCellCenter(boardEl, swapEv.bx, swapEv.by);
+    const elA = boardEl.querySelector(`.piece-wrap[data-uid="${swapEv.uidA}"]`) as HTMLElement | null;
+    const elB = boardEl.querySelector(`.piece-wrap[data-uid="${swapEv.uidB}"]`) as HTMLElement | null;
+    if (posA && posB) {
+      const vx = posB.cx - posA.cx;
+      const vy = posB.cy - posA.cy;
+      const len = Math.hypot(vx, vy) || 1;
+      const px = -vy / len;
+      const py = vx / len;
+      const amp = Math.min(34, Math.max(18, len * 0.24));
+
+      const ctrl1x = (posA.cx + posB.cx) / 2 + px * amp;
+      const ctrl1y = (posA.cy + posB.cy) / 2 + py * amp;
+      const ctrl2x = (posA.cx + posB.cx) / 2 - px * amp;
+      const ctrl2y = (posA.cy + posB.cy) / 2 - py * amp;
+
+      addSvgEl(svg, 'path', {
+        d: `M ${posB.cx} ${posB.cy} Q ${ctrl1x} ${ctrl1y} ${posA.cx} ${posA.cy}`,
+        stroke: '#6cc8bd',
+        'stroke-width': 4,
+        class: 'fx-trail-line',
+      });
+      addSvgEl(svg, 'path', {
+        d: `M ${posA.cx} ${posA.cy} Q ${ctrl2x} ${ctrl2y} ${posB.cx} ${posB.cy}`,
+        stroke: '#f2b648',
+        'stroke-width': 4,
+        class: 'fx-trail-line',
+      });
+      spawnFxTag(fxLayer, (posA.cx + posB.cx) / 2, (posA.cy + posB.cy) / 2, '位置入替', 'swap');
+
+      if (elA) {
+        elA.classList.add('anim-moving');
+        scheduleAnimTimer(() => elA.classList.remove('anim-moving'), ms(620));
+        trackAnim(
+          elA,
+          [
+            { transform: `translate(${vx}px, ${vy}px) scale(1)` },
+            { transform: `translate(${vx * 0.5 + px * amp}px, ${vy * 0.5 + py * amp}px) scale(1.13)`, offset: 0.5 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          { duration: ms(500), delay: ms(80), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        );
+      }
+      if (elB) {
+        elB.classList.add('anim-moving');
+        scheduleAnimTimer(() => elB.classList.remove('anim-moving'), ms(620));
+        trackAnim(
+          elB,
+          [
+            { transform: `translate(${-vx}px, ${-vy}px) scale(1)` },
+            { transform: `translate(${-vx * 0.5 - px * amp}px, ${-vy * 0.5 - py * amp}px) scale(1.13)`, offset: 0.5 },
+            { transform: 'translate(0px, 0px) scale(1)' },
+          ],
+          { duration: ms(500), delay: ms(80), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        );
+      }
+    }
+  }
+
+  // 7. Damage hit-shake (for damaged units that weren't already animated via push/pull or ghost dissolve)
+  const hitDelay = isRush ? ms(360) : hasActiveAttack ? ms(190) : 0;
+  for (const dev of dmgEvents) {
+    if (dev.type !== 'damage' || dev.destroyed || pushedUids.has(dev.uid)) continue;
+    const el = boardEl.querySelector(`.piece-wrap[data-uid="${dev.uid}"]`) as HTMLElement | null;
+    if (el) {
+      trackAnim(
+        el,
+        [
+          { transform: 'translateX(0px)' },
+          { transform: 'translateX(-8px)', filter: 'drop-shadow(0 0 9px #e2553f)', offset: 0.22 },
+          { transform: 'translateX(8px)', filter: 'drop-shadow(0 0 9px #e2553f)', offset: 0.48 },
+          { transform: 'translateX(-5px)', offset: 0.74 },
+          { transform: 'translateX(0px)' },
+        ],
+        { duration: ms(340), delay: hitDelay, easing: 'ease-out' },
+      );
+    }
+  }
+
+  // 8. Heal luminous ring
+  for (const hev of healEvents) {
+    if (hev.type !== 'heal') continue;
+    const pos = getCellCenter(boardEl, hev.x, hev.y);
+    if (pos) {
+      scheduleAnimTimer(() => {
+        addSvgEl(svg, 'circle', {
+          cx: pos.cx,
+          cy: pos.cy,
+          r: Math.min(pos.w, pos.h) * 0.38,
+          stroke: '#6cc8bd',
+          class: 'fx-ring',
+        });
+      }, ms(150));
+    }
+  }
+
+  // Clean up SVG trails after choreography ends
+  scheduleAnimTimer(() => {
+    if (svg.parentNode) svg.innerHTML = '';
+  }, ms(920));
+}
+
+function sidePickedOwner(state: GameState, cardId: string): Side | null {
+  if (state.picks.A.includes(cardId)) return 'A';
+  if (!state.pool.includes(cardId) && state.picks.B.includes(cardId)) return 'B';
+  return null;
+}
+
+function getInspectedUnit(): UnitState | undefined {
+  if (ui.selectedUnitUid) {
+    const u = ui.game.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0);
+    if (u) return u;
+  }
+  if (ui.inspectedUnitUid) {
+    return ui.game.units.find((x) => x.uid === ui.inspectedUnitUid);
+  }
+  return undefined;
+}
+
+function getWinReasonDescription(st: GameState): { short: string; detail: string } {
+  const detail: WinDetail = st.winDetail || st.winReason || 'annihilation';
+  if (st.winner === 'draw') {
+    if (detail === 'erosion') {
+      return { short: '侵食による両軍全滅', detail: '決着理由：侵食ペナルティによる両軍同時全滅' };
+    }
+    if (detail === 'turn_limit') {
+      return { short: '上限ターン到達', detail: '決着理由：上限ターン（200手）到達による引き分け' };
+    }
+    return { short: '両軍同時全滅（相打ち）', detail: '決着理由：両軍の残りユニットが同時に全滅' };
+  }
+
+  if (detail === 'sasaki') {
+    return {
+      short: '特殊勝利（佐々木カウント3）',
+      detail: '決着理由：特殊勝利（佐々木強さ議論スレが中央列で3回手番終了）',
+    };
+  }
+  if (detail === 'erosion') {
+    return {
+      short: '侵食ペナルティ決着',
+      detail:
+        st.winner === 'A'
+          ? '決着理由：侵食ペナルティにより敵軍ユニットが全滅'
+          : '決着理由：侵食ペナルティにより自軍ユニットが全滅',
+    };
+  }
+  if (detail === 'trap') {
+    return {
+      short: '罠撃破による決着',
+      detail: '決着理由：罠（ゆ虐の檻）のダメージで最終ユニット撃破',
+    };
+  }
+  if (detail === 'kills') {
+    return {
+      short: '規定体数撃破',
+      detail: `決着理由：規定撃破数（${st.killsToWin}体破壊戦）に到達`,
+    };
+  }
+  return {
+    short: st.winner === 'A' ? '相手ユニット全滅' : '自軍ユニット全滅',
+    detail:
+      st.winner === 'A'
+        ? '決着理由：敵軍ユニット3体を全滅させた'
+        : '決着理由：自軍ユニットが全滅した',
+  };
+}
+
+// ===== RENDER HELPERS =====
+
+function renderHeader(st: GameState): string {
+  const storyEp = getActiveStoryEpisode();
+  const oppLabel = storyEp ? storyEp.opponentShort : 'CPU';
+  const aAlive = aliveUnits(st, 'A').length;
+  const bAlive = aliveUnits(st, 'B').length;
+  const aTotal = st.phase === 'draft' ? st.picks.A.length : 3;
+  const bTotal = st.phase === 'draft' ? st.picks.B.length : 3;
+
+  let phaseText = '';
+  let erosionCls = '';
+  if (st.phase === 'draft') {
+    phaseText = st.pickTurn === 'A' ? 'ドラフト：あなた' : `ドラフト：${oppLabel}思考中`;
+  } else if (st.phase === 'place') {
+    phaseText =
+      st.placeTurn === 'A'
+        ? `初期配置（${st.battleFirst === 'A' ? '後出し' : '先配置'}）`
+        : `初期配置：${oppLabel}`;
+  } else if (st.phase === 'battle') {
+    const turnTag = st.turnSide === 'A' ? 'あなたの手番' : `${oppLabel}の手番`;
+    phaseText = `第${st.round}巡・${turnTag}`;
+    if (st.round >= 6) erosionCls = 'erosion-active';
+  } else {
+    phaseText =
+      st.winner === 'draw'
+        ? `決着：引き分け（${st.turnCount}手）`
+        : `決着：${st.winner === 'A' ? 'あなた勝利' : `${oppLabel}勝利`}（${st.turnCount}手）`;
+  }
+
+  const enemyPips = [0, 1, 2]
+    .map((i) => {
+      const alive = st.phase === 'draft' ? i < bTotal : i < bAlive;
+      return `<span class="pip enemy ${alive ? 'alive' : 'dead'}"></span>`;
+    })
+    .join('');
+
+  const playerPips = [0, 1, 2]
+    .map((i) => {
+      const alive = st.phase === 'draft' ? i < aTotal : i < aAlive;
+      return `<span class="pip player ${alive ? 'alive' : 'dead'}"></span>`;
+    })
+    .join('');
+
+  return `
+    <header class="top-header">
+      <div class="brand-block">
+        <span class="brand-title">ターンタ</span>
+        <span class="brand-sub">${storyEp ? `${escapeHtml(storyEp.numeral)}・${escapeHtml(storyEp.opponentShort)}戦` : `宿場番付合戦 ${APP_VERSION}`}</span>
+      </div>
+      <div class="header-status">
+        <span class="phase-pill ${erosionCls}">${escapeHtml(phaseText)}</span>
+        <span class="pips-group" title="敵軍 / 自軍 残り体数">
+          <span class="pip-row">敵${enemyPips}</span>
+          <span class="pip-row">己${playerPips}</span>
+        </span>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn ${ui.animSpeed === 'fast' ? 'active' : ''}" data-action="toggle-speed" title="演出速度切替">${ui.animSpeed === 'fast' ? '早送' : '標準'}</button>
+        <button class="icon-btn" data-action="open-roster" title="両軍の取得カード一覧">札一覧</button>
+        <button class="icon-btn" data-action="toggle-mute" title="効果音切替">${sfx.muted ? '音切' : '音入'}</button>
+        <button class="icon-btn" data-action="open-settings" title="設定・新しい試合">設定</button>
+      </div>
+    </header>
+  `;
+}
+
+function renderErosionHud(st: GameState): string {
+  if (st.phase !== 'battle' && st.phase !== 'end') return '';
+  const cd = getErosionCountdown(st.round);
+  const milestones = [
+    { r: 6, label: '6R' },
+    { r: 8, label: '8R' },
+    { r: 10, label: '10R' },
+    { r: 12, label: '12R' },
+  ];
+
+  const stepsHtml = milestones
+    .map((m) => {
+      const reached = st.round >= m.r;
+      const nextSoon = !reached && cd.nextRound === m.r && cd.roundsRemaining === 1;
+      const cls = reached ? 'reached' : nextSoon ? 'next-soon' : '';
+      return `<span class="erosion-step ${cls}">${m.label}</span>`;
+    })
+    .join('');
+
+  const hudCls = [
+    'erosion-hud',
+    cd.currentLevel === 1 ? 'lv-1' : cd.currentLevel === 2 ? 'lv-2' : '',
+    cd.urgent && cd.currentLevel === 0 ? 'urgent' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return `
+    <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}">
+      <div class="erosion-hud-left">
+        <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
+        <span class="erosion-countdown-text">${escapeHtml(cd.shortText)}</span>
+      </div>
+      <div class="erosion-steps">${stepsHtml}</div>
+    </div>
+  `;
+}
+
+function renderDraftRibbon(st: GameState): string {
+  const renderSlots = (side: Side) => {
+    const picks = st.picks[side];
+    return [0, 1, 2]
+      .map((i) => {
+        const cid = picks[i];
+        if (!cid) {
+          return `<div class="pick-slot">${i + 1}枠</div>`;
+        }
+        const c = getCard(cid);
+        const focused = ui.draftFocusId === cid ? 'focused' : '';
+        return `
+          <div class="pick-slot filled ${c.threat ? 'is-threat' : ''} ${focused}"
+               data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}の詳細を見る">
+            <img class="pick-slot-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+            <span class="pick-slot-name">${escapeHtml(c.name)}</span>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  const storyEp = getActiveStoryEpisode();
+  const enemyLabel = storyEp
+    ? `敵軍(${escapeHtml(storyEp.opponentShort)}) 固定 ${st.picks.B.length}/3`
+    : `敵軍(CPU)ピック ${st.picks.B.length}/3`;
+
+  return `
+    <div class="draft-ribbon">
+      <div class="pick-strip enemy ${st.pickTurn === 'B' ? 'active-turn' : ''}">
+        <div class="pick-strip-head">
+          <span>${enemyLabel}</span>
+          <span>${st.battleFirst === 'B' ? 'バトル先攻' : 'バトル後攻'}</span>
+        </div>
+        <div class="pick-slots">${renderSlots('B')}</div>
+      </div>
+      <div class="pick-strip player ${st.pickTurn === 'A' ? 'active-turn' : ''}">
+        <div class="pick-strip-head">
+          <span>自軍(あなた)ピック ${st.picks.A.length}/3</span>
+          <span>${st.battleFirst === 'A' ? 'バトル先攻' : 'バトル後攻'}</span>
+        </div>
+        <div class="pick-slots">${renderSlots('A')}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDraftPool(st: GameState): string {
+  const justPicked = ui.animEvents.find((e) => e.type === 'draft_pick');
+  const storyEp = getActiveStoryEpisode();
+
+  const cardsHtml = st.initialPool
+    .map((cid) => {
+      const c = getCard(cid);
+      const owner = sidePickedOwner(st, cid);
+      const isFocused = ui.draftFocusId === cid;
+      const isRecommended = !owner && !!storyEp?.recommendedCards.includes(cid);
+      const isJustStamped =
+        justPicked && justPicked.type === 'draft_pick' && justPicked.cardId === cid;
+      const stampAnim = isJustStamped
+        ? c.threat
+          ? 'threat-stamped'
+          : 'just-stamped'
+        : '';
+
+      return `
+        <div class="draft-card ${c.threat ? 'is-threat' : ''} ${owner ? 'picked' : ''} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''}"
+             data-action="focus-draft-card" data-card-id="${cid}">
+          <div class="draft-card-top">
+            <div class="draft-art-window">
+              <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
+            </div>
+            <div class="draft-card-meta">
+              <div class="draft-card-stats">
+                <span class="hp-badge"><span class="hp-heart">♥</span>${c.hp}</span>
+                ${renderMoveDotsSVG(c.move, 'move-dots')}
+              </div>
+              ${c.threat ? '<span class="threat-stamp-mini">要注意</span>' : isRecommended ? '<span class="story-rec-tag">推奨</span>' : ''}
+            </div>
+          </div>
+          <div class="draft-card-name">${escapeHtml(c.name)}</div>
+          <div class="draft-card-text">${escapeHtml(c.text)}</div>
+          ${
+            owner
+              ? `<div class="picked-stamp side-${owner} ${stampAnim}">
+                   <span class="picked-stamp-mark">${owner === 'A' ? '自軍' : '敵軍'}</span>
+                 </div>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  return `<div class="draft-pool">${cardsHtml}</div>`;
+}
+
+function renderPieceHtml(
+  cardId: string,
+  side: Side,
+  opts: {
+    hp: number;
+    maxhp: number;
+    uid?: string;
+    selected?: boolean;
+    charged?: boolean;
+    sealed?: number;
+    moveLock?: number;
+    centerCount?: number;
+    draggableSlot?: number;
+    animCls?: string;
+    popHtml?: string;
+    isDefeatedGhost?: boolean;
+  },
+): string {
+  const c = getCard(cardId);
+  const shape = getPieceShapeForCard(cardId);
+  const badges: string[] = [];
+  if (opts.charged) badges.push('<span class="s-badge charged">溜</span>');
+  if (opts.sealed && opts.sealed > 0) badges.push('<span class="s-badge sealed">封</span>');
+  if (opts.moveLock && opts.moveLock > 0) badges.push('<span class="s-badge locked">縛</span>');
+  if (cardId === 'sasaki' && opts.centerCount && opts.centerCount > 0) {
+    const dots = '●'.repeat(opts.centerCount) + '○'.repeat(Math.max(0, 3 - opts.centerCount));
+    badges.push(`<span class="s-badge sasaki-cnt">${dots}</span>`);
+  }
+
+  const dataAttrs = [
+    opts.uid ? `data-uid="${opts.uid}"` : '',
+    opts.draggableSlot !== undefined ? `data-drag-slot="${opts.draggableSlot}" data-drag-card="${cardId}"` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return `
+    <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
+      <div class="piece side-${side} ${c.threat ? 'is-threat' : ''}" data-shape="${shape}">
+        <div class="piece-top-row">
+          <div class="piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+          <div class="piece-stat-col">
+            <span class="piece-hp"><span class="piece-hp-heart">♥</span>${Math.max(0, opts.hp)}</span>
+            ${renderMoveDotsSVG(c.move, 'move-dots piece-dots')}
+          </div>
+        </div>
+        <div class="piece-name">${escapeHtml(c.name)}</div>
+      </div>
+      ${badges.length ? `<div class="status-badges">${badges.join('')}</div>` : ''}
+      ${opts.isDefeatedGhost ? '<div class="defeated-stamp"><span class="defeated-stamp-mark">破</span></div>' : ''}
+      ${opts.popHtml || ''}
+    </div>
+  `;
+}
+
+function getSelectedUnitHighlights(st: GameState): {
+  moveCells: Map<string, BattleAction>;
+  activeCells: Map<string, BattleAction>;
+  healCells: Map<string, BattleAction>;
+  directActives: BattleAction[];
+  hasMoveAndEmptyActive: boolean;
+} {
+  const moveCells = new Map<string, BattleAction>();
+  const activeCells = new Map<string, BattleAction>();
+  const healCells = new Map<string, BattleAction>();
+  const directActives: BattleAction[] = [];
+
+  if (st.phase !== 'battle' || st.turnSide !== 'A' || !ui.selectedUnitUid) {
+    return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+  }
+  const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A');
+  if (!u) {
+    return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+  }
+
+  const acts = getUnitActions(st, u);
+  const moves = acts.filter((a) => a.type === 'MOVE');
+  const actives = acts.filter((a) => a.type === 'ACTIVE');
+
+  // Cards whose active targets empty cells that overlap with move cells
+  const isDualModeCard = u.cardId === 'ori' || u.cardId === 'neko';
+  const hasMoveAndEmptyActive = isDualModeCard && actives.length > 0;
+
+  if (!hasMoveAndEmptyActive || ui.actionSubMode === 'move') {
+    for (const m of moves) {
+      if (m.type === 'MOVE') moveCells.set(`${m.x},${m.y}`, m);
+    }
+  }
+
+  for (const a of actives) {
+    if (a.type !== 'ACTIVE') continue;
+    if (u.cardId === 'ham' && !u.charged) {
+      directActives.push(a);
+      continue;
+    }
+    if (u.cardId === 'ori') {
+      if (ui.actionSubMode === 'active' && a.x !== undefined && a.y !== undefined) {
+        activeCells.set(`${a.x},${a.y}`, a);
+      }
+      continue;
+    }
+    if (u.cardId === 'neko') {
+      if (ui.actionSubMode === 'active') {
+        directActives.push(a);
+        if (a.x !== undefined && a.y !== undefined && !activeCells.has(`${a.x},${a.y}`)) {
+          activeCells.set(`${a.x},${a.y}`, a);
+        }
+      }
+      continue;
+    }
+    if (a.x !== undefined && a.y !== undefined) {
+      const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : undefined;
+      if (targetUnit && targetUnit.side === u.side) {
+        healCells.set(`${a.x},${a.y}`, a);
+      } else {
+        activeCells.set(`${a.x},${a.y}`, a);
+      }
+    }
+    directActives.push(a);
+  }
+
+  return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive };
+}
+
+function renderBoard(st: GameState): string {
+  const hl = getSelectedUnitHighlights(st);
+  const erosionExpanded = ui.animEvents.some((e) => e.type === 'erosion_expand');
+
+  const dmgMap = new Map<string, number>();
+  const healMap = new Map<string, number>();
+
+  for (const ev of ui.animEvents) {
+    if (ev.type === 'damage') dmgMap.set(ev.uid, (dmgMap.get(ev.uid) || 0) + ev.amount);
+    if (ev.type === 'heal') healMap.set(ev.uid, (healMap.get(ev.uid) || 0) + ev.amount);
+  }
+
+  let cellsHtml = '';
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 3; x++) {
+      const key = `${x},${y}`;
+      const ero = st.phase === 'battle' || st.phase === 'end' ? erosionDamageAt(st.round, x, y) : 0;
+      const newlyScorched = erosionExpanded && isNewlyScorchedCell(st.round, x, y);
+      const isCenter = y === CENTER_ROW;
+      const classes = ['cell', `col-${x}`, `row-${y}`];
+      if (isCenter) classes.push('is-center');
+      if (ero === 1) classes.push('erosion-1');
+      if (ero === 2) classes.push('erosion-2');
+      if (newlyScorched) classes.push('erosion-newly-scorched');
+
+      const u = unitAt(st, x, y);
+      const ghost = !u ? ui.destroyedGhosts.find((g) => g.x === x && g.y === y) : undefined;
+      const trap = st.traps.find((t) => t.x === x && t.y === y);
+
+      let cellAction = '';
+      let innerContent = '';
+
+      if (st.phase === 'place' && st.placeTurn === 'A' && y === backRow('A')) {
+        classes.push('hl-place-slot');
+        cellAction = `data-place-cell="${x}"`;
+        const stagedCardId = ui.placeSlots[x];
+        if (stagedCardId) {
+          const c = getCard(stagedCardId);
+          innerContent = renderPieceHtml(stagedCardId, 'A', {
+            hp: c.hp,
+            maxhp: c.hp,
+            selected: ui.placeSelectedCardId === stagedCardId,
+            draggableSlot: x,
+            animCls: 'anim-slam',
+          });
+        } else {
+          innerContent = `<div class="place-slot-hint">左中右<br>${x === 0 ? '左' : x === 1 ? '中' : '右'}に配置</div>`;
+        }
+      } else {
+        if (hl.moveCells.has(key)) {
+          classes.push('hl-move');
+          cellAction = `data-cell-move="${key}"`;
+        } else if (hl.activeCells.has(key)) {
+          classes.push('hl-active');
+          cellAction = `data-cell-active="${key}"`;
+        } else if (hl.healCells.has(key)) {
+          classes.push('hl-heal');
+          cellAction = `data-cell-heal="${key}"`;
+        }
+
+        if (u) {
+          let popHtml = '';
+          if (dmgMap.has(u.uid)) {
+            popHtml = `<div class="float-pop dmg">-${dmgMap.get(u.uid)}</div>`;
+          } else if (healMap.has(u.uid)) {
+            popHtml = `<div class="float-pop heal">+${healMap.get(u.uid)}</div>`;
+          }
+
+          innerContent = renderPieceHtml(u.cardId, u.side, {
+            hp: u.hp,
+            maxhp: u.maxhp,
+            uid: u.uid,
+            selected: ui.selectedUnitUid === u.uid || ui.inspectedUnitUid === u.uid,
+            charged: u.charged,
+            sealed: u.sealed,
+            moveLock: u.moveLock,
+            centerCount: u.centerCount,
+            popHtml,
+          });
+        } else if (ghost) {
+          innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
+            hp: 0,
+            maxhp: ghost.unit.maxhp,
+            uid: ghost.unit.uid,
+            isDefeatedGhost: true,
+            popHtml: `<div class="float-pop dmg">-${ghost.damage}</div>`,
+          });
+        }
+      }
+
+      const erosionLayerCls = newlyScorched
+        ? 'erosion-flash-new'
+        : erosionExpanded
+          ? 'erosion-flash'
+          : '';
+
+      const watermark =
+        ero > 0
+          ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}"></div>
+             <div class="erosion-watermark">
+               <span class="erosion-watermark-kanji">${ero === 2 ? '滅' : '焦'}</span>
+               <span class="erosion-watermark-sub">侵食${ero}</span>
+             </div>`
+          : '';
+
+      const trapBadge = trap
+        ? `<span class="trap-badge ${trap.side === 'A' ? 'own-trap' : ''}">罠</span>`
+        : '';
+
+      cellsHtml += `
+        <div class="${classes.join(' ')}" data-x="${x}" data-y="${y}" ${cellAction}>
+          ${watermark}
+          ${innerContent}
+          ${trapBadge}
+        </div>
+      `;
+    }
+  }
+
+  const showSkipChip =
+    (st.phase === 'battle' && st.turnSide === 'B') ||
+    (st.phase === 'end' && !ui.resultOverlayReady);
+
+  return `
+    <div class="board-wrap">
+      <div class="board-frame" id="board-frame">
+        ${cellsHtml}
+        <div class="board-fx-layer" id="board-fx-layer"></div>
+      </div>
+      <div class="round-toast-host" id="round-toast-host"></div>
+      <div class="cutin-host" id="cutin-host"></div>
+      ${
+        showSkipChip
+          ? `<button class="cpu-skip-chip" data-action="skip-anim">演出スキップ ▸▸</button>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+function renderCardInspector(st: GameState): string {
+  let cardId: string | null = null;
+  let unit: UnitState | undefined;
+  let ownerSide: Side | null = null;
+
+  if (st.phase === 'draft') {
+    cardId = ui.draftFocusId || st.initialPool[0] || null;
+    if (cardId) ownerSide = sidePickedOwner(st, cardId);
+  } else if (st.phase === 'place') {
+    unit = getInspectedUnit();
+    cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks.A[0] ?? null;
+    ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? 'B' : 'A';
+  } else {
+    unit = getInspectedUnit();
+    cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, 'A')[0]?.cardId ?? st.picks.A[0] ?? null;
+    ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? 'B' : 'A';
+  }
+
+  if (!cardId) return '';
+  const c = getCard(cardId);
+  const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
+
+  const statusNotes: string[] = [];
+  if (unit?.charged) statusNotes.push('チャージ中');
+  if (unit && unit.sealed > 0) statusNotes.push('効果封じ中');
+  if (unit && unit.moveLock > 0) statusNotes.push('移動不可');
+  if (unit && unit.cardId === 'sasaki' && unit.centerCount > 0) {
+    statusNotes.push(`中央カウント ${unit.centerCount}/3`);
+  }
+
+  const sideTag =
+    ownerSide === 'A'
+      ? '<span class="inspector-tag tag-A">自軍</span>'
+      : ownerSide === 'B'
+        ? '<span class="inspector-tag tag-B">敵軍</span>'
+        : '';
+
+  return `
+    <div class="banzuke-card ${c.threat ? 'is-threat' : ''}">
+      <div class="inspector-row">
+        <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''} title="拡大して確認">
+          <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
+        </div>
+        <div class="inspector-body">
+          <div class="inspector-head">
+            <span class="inspector-name">${escapeHtml(c.name)}</span>
+            ${sideTag}
+            ${c.threat ? '<span class="inspector-tag tag-threat">要注意</span>' : ''}
+          </div>
+          <div class="inspector-stats">
+            <span>♥ HP ${hpText}</span>
+            <span style="display:inline-flex;align-items:center;gap:3px;">
+              ${renderMoveDotsSVG(c.move, 'move-dots')}
+              <span>${MOVE_LABEL[c.move]}</span>
+            </span>
+            ${statusNotes.length ? `<span>【${statusNotes.join('・')}】</span>` : ''}
+          </div>
+          <div class="inspector-text">${escapeHtml(c.text)}</div>
+        </div>
+      </div>
+      ${renderActionDeck(st)}
+    </div>
+  `;
+}
+
+function renderActionDeck(st: GameState): string {
+  if (st.phase === 'draft') {
+    const focusId = ui.draftFocusId;
+    const isPickable =
+      st.pickTurn === 'A' && focusId !== null && st.pool.includes(focusId);
+    const focusName = focusId ? getCard(focusId).name : '';
+    const statusMsg =
+      st.pickTurn === 'B'
+        ? 'CPUが札を選んでいます…'
+        : isPickable
+          ? `「${focusName}」を選択中`
+          : '未取得の札をタップして選択';
+
+    return `
+      <div class="action-deck">
+        <button class="btn btn-primary" data-action="confirm-draft-pick" ${isPickable ? '' : 'disabled'}>
+          ${isPickable ? `この札を取る（${escapeHtml(focusName)}）` : escapeHtml(statusMsg)}
+        </button>
+        ${
+          focusId
+            ? `<button class="btn btn-compact" data-action="open-detail" data-card-id="${focusId}">詳細</button>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  if (st.phase === 'place') {
+    if (st.placeTurn !== 'A') {
+      return `<div class="action-deck"><button class="btn" disabled>CPUが配置中…</button></div>`;
+    }
+    const allPlaced = ui.placeSlots.every((s) => s !== null);
+    const trayHtml = st.picks.A.map((cid) => {
+      const c = getCard(cid);
+      const isPlaced = ui.placeSlots.includes(cid);
+      const isSel = ui.placeSelectedCardId === cid;
+      return `
+        <div class="tray-card ${c.threat ? 'is-threat' : ''} ${isPlaced ? 'placed' : ''} ${isSel ? 'selected-place' : ''}"
+             data-tray-card="${cid}">
+          <img class="tray-card-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+          <div class="tray-card-info">
+            <span class="tray-card-name">${escapeHtml(c.name)}</span>
+            <span class="tray-card-sub">♥${c.hp} ${isPlaced ? '配置済' : 'ドラッグ可'}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="place-tray">${trayHtml}</div>
+      <div class="action-deck">
+        <button class="btn btn-compact" data-action="auto-fill-place">おまかせ</button>
+        <button class="btn btn-primary" data-action="commit-placement" ${allPlaced ? '' : 'disabled'}>
+          ${allPlaced ? '配置を確定して開始' : '3体を最下段へドラッグ／タップ配置'}
+        </button>
+      </div>
+    `;
+  }
+
+  if (st.phase === 'battle') {
+    if (st.turnSide !== 'A') {
+      return `
+        <div class="action-deck">
+          <button class="btn" data-action="skip-anim">CPUの手番中…（タップでスキップ）</button>
+        </div>
+      `;
+    }
+
+    const hl = getSelectedUnitHighlights(st);
+    const u = ui.selectedUnitUid
+      ? st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A')
+      : undefined;
+
+    const buttons: string[] = [];
+
+    if (u && hl.hasMoveAndEmptyActive) {
+      const activeName = u.cardId === 'ori' ? '罠設置' : '突進攻撃';
+      buttons.push(`
+        <button class="btn ${ui.actionSubMode === 'move' ? 'btn-teal' : ''}" data-action="set-submode" data-mode="move">移動</button>
+        <button class="btn ${ui.actionSubMode === 'active' ? 'btn-vermilion' : ''}" data-action="set-submode" data-mode="active">${activeName}</button>
+      `);
+    }
+
+    if (u && u.cardId === 'ham' && !u.charged && hl.directActives.length > 0) {
+      buttons.push(
+        `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">チャージする（次手番3ダメ）</button>`,
+      );
+    } else if (u && u.cardId === 'neko' && ui.actionSubMode === 'active') {
+      hl.directActives.slice(0, 3).forEach((act, idx) => {
+        const targetCard = act.targetUid
+          ? getCard(st.units.find((x) => x.uid === act.targetUid)!.cardId).name
+          : '';
+        buttons.push(
+          `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="${idx}">(${(act.x ?? 0) + 1},${(act.y ?? 0) + 1})→${escapeHtml(targetCard)}</button>`,
+        );
+      });
+    } else if (u && hl.directActives.length === 1 && u.cardId !== 'ori') {
+      buttons.push(
+        `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">${escapeHtml(hl.directActives[0].label)}</button>`,
+      );
+    } else if (!u) {
+      buttons.push(
+        `<span style="font-size:11px;font-weight:700;flex:1 1 auto;">自軍の駒をタップして移動・行動（敵の駒で効果確認）</span>`,
+      );
+    }
+
+    const canPass = st.passes.A < 2;
+    const allActs = getAllActions(st, 'A');
+    const isForcedPass = allActs.length === 1 && allActs[0].type === 'PASS' && allActs[0].forced;
+
+    if (isForcedPass) {
+      buttons.push(
+        `<button class="btn btn-primary btn-compact" data-action="pass-turn" data-forced="1">強制パス</button>`,
+      );
+    } else {
+      buttons.push(
+        `<button class="btn btn-compact" data-action="pass-turn" ${canPass ? '' : 'disabled'}>休止(残${2 - st.passes.A})</button>`,
+      );
+    }
+
+    return `<div class="action-deck">${buttons.join('')}</div>`;
+  }
+
+  // End phase bottom banner (visible when result overlay is dismissed)
+  const storyEp = getActiveStoryEpisode();
+  const reason = getWinReasonDescription(st);
+  const winText =
+    st.winner === 'draw'
+      ? '引き分け'
+      : st.winner === 'A'
+        ? st.winReason === 'sasaki'
+          ? '特殊勝利！'
+          : 'あなたの勝利！'
+        : `${storyEp ? storyEp.opponentShort : 'CPU'}の勝利`;
+
+  if (storyEp) {
+    const won = st.winner === 'A';
+    return `
+      <div class="result-banner">
+        <div style="min-width:0;">
+          <div class="result-title">${escapeHtml(winText)}</div>
+          <div style="font-size:10.5px;font-weight:700;">${escapeHtml(reason.short)}（第${st.round}巡・${st.turnCount}手）</div>
+        </div>
+        <div class="result-banner-actions">
+          <button class="btn btn-compact" data-action="show-result-overlay">結果</button>
+          <button class="btn btn-compact" data-action="open-story">話選択</button>
+          ${
+            won
+              ? '<button class="btn btn-primary btn-compact" data-action="story-to-epilogue">結末会話へ</button>'
+              : '<button class="btn btn-primary btn-compact" data-action="story-retry-battle">再挑戦</button>'
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="result-banner">
+      <div style="min-width:0;">
+        <div class="result-title">${escapeHtml(winText)}</div>
+        <div style="font-size:10.5px;font-weight:700;">${escapeHtml(reason.short)}（第${st.round}巡・${st.turnCount}手）</div>
+      </div>
+      <div class="result-banner-actions">
+        <button class="btn btn-compact" data-action="show-result-overlay">結果</button>
+        <button class="btn btn-compact" data-action="go-title">タイトル</button>
+        <button class="btn btn-primary btn-compact" data-action="new-game">もう一戦</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderAndonSvg(mode: 'lit' | 'out' | 'dim'): string {
+  const paperFill = mode === 'lit' ? '#f2b648' : mode === 'dim' ? '#efe6d0' : '#4a4e69';
+  const paperOpacity = mode === 'lit' ? '0.95' : mode === 'dim' ? '0.55' : '0.35';
+  const glowCls = mode === 'lit' ? 'andon-glow' : '';
+  const flame =
+    mode === 'lit'
+      ? `<path d="M16 14 C19 18, 19 22, 16 24 C13 22, 13 18, 16 14 Z" fill="#e2553f" />
+         <circle cx="16" cy="21" r="2.2" fill="#efe6d0" />`
+      : mode === 'out'
+        ? `<path class="andon-flame-out" d="M16 15 C18.5 18.5, 18.5 22, 16 23.5 C13.5 22, 13.5 18.5, 16 15 Z" fill="#f2b648" />`
+        : `<circle cx="16" cy="20" r="2.2" fill="#f2b648" opacity="0.7" />`;
+
+  return `
+    <svg class="andon-svg ${glowCls}" viewBox="0 0 32 42" aria-hidden="true">
+      <rect x="6" y="3" width="20" height="3" rx="1" fill="#efe6d0" stroke="#171a2e" stroke-width="1.5"/>
+      <rect x="8" y="6" width="16" height="25" fill="${paperFill}" fill-opacity="${paperOpacity}" stroke="#171a2e" stroke-width="2"/>
+      <line x1="8" y1="14" x2="24" y2="14" stroke="#171a2e" stroke-width="1.2" opacity="0.6"/>
+      <line x1="8" y1="23" x2="24" y2="23" stroke="#171a2e" stroke-width="1.2" opacity="0.6"/>
+      ${flame}
+      <rect x="5" y="31" width="22" height="4" rx="1" fill="#efe6d0" stroke="#171a2e" stroke-width="1.5"/>
+      <rect x="8" y="35" width="4" height="4" fill="#4a4e69"/>
+      <rect x="20" y="35" width="4" height="4" fill="#4a4e69"/>
+    </svg>
+  `;
+}
+
+function renderMatchResultOverlay(st: GameState): string {
+  if (st.phase !== 'end' || !st.winner || !ui.resultOverlayReady || ui.resultOverlayDismissed) {
+    return '';
+  }
+
+  const storyEp = getActiveStoryEpisode();
+  const outcome = st.winner === 'A' ? 'win' : st.winner === 'B' ? 'lose' : 'draw';
+  const reason = getWinReasonDescription(st);
+  const aAlive = aliveUnits(st, 'A').length;
+  const bAlive = aliveUnits(st, 'B').length;
+
+  const roofLabel = storyEp
+    ? `${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
+    : outcome === 'win'
+      ? '宿 場 番 付 ・ 勝 負 決 着'
+      : outcome === 'lose'
+        ? '宿 場 番 付 ・ 対 局 終 了'
+        : '宿 場 番 付 ・ 引 き 分 け';
+
+  const hankoMain = outcome === 'win' ? '勝' : outcome === 'lose' ? '敗' : '引';
+  const hankoSub = outcome === 'win' ? '白星' : outcome === 'lose' ? '黒星' : '引分';
+
+  const mainTitle =
+    outcome === 'win'
+      ? st.winReason === 'sasaki'
+        ? '特殊勝利！'
+        : 'あなたの勝利'
+      : outcome === 'lose'
+        ? '敗北'
+        : '引き分け';
+
+  const subtitle = storyEp
+    ? outcome === 'win'
+      ? `${storyEp.opponentName}に勝利！結末会話へ進めます。`
+      : 'この話の対戦からそのまま再挑戦できます。'
+    : outcome === 'win'
+      ? '見事な采配。行灯に灯がともりました。'
+      : outcome === 'lose'
+        ? '行灯の火が落ちました。次の一戦へ。'
+        : '互いに譲らぬ決着となりました。';
+
+  const leftAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'dim');
+  const rightAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'out');
+
+  const ctaHtml = storyEp
+    ? outcome === 'win'
+      ? `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="story-to-epilogue">結末会話へ進む ▸</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+              <button class="btn btn-secondary-result" data-action="open-story">話選択へ</button>
+            </div>
+          </div>
+        `
+      : `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="story-retry-battle">この話の対戦から再挑戦</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="story-replay-intro">冒頭会話へ</button>
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+              <button class="btn btn-secondary-result" data-action="open-story">話選択へ</button>
+            </div>
+          </div>
+        `
+    : `
+        <div class="result-cta-stack">
+          <button class="btn btn-primary result-cta-main" data-action="new-game">もう一戦（再戦）</button>
+          <div class="result-cta-row">
+            <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+            <button class="btn btn-secondary-result" data-action="go-title">タイトルへ</button>
+          </div>
+        </div>
+      `;
+
+  return `
+    <div class="match-result-overlay outcome-${outcome}" data-result-overlay="1">
+      <div class="result-plaque">
+        <div class="result-plaque-roof">
+          ${leftAndon}
+          <span class="result-roof-label">${escapeHtml(roofLabel)}</span>
+          ${rightAndon}
+        </div>
+        <div class="result-plaque-body">
+          <div class="result-stamp-row">
+            <div class="result-hanko">
+              <span class="result-hanko-main">${hankoMain}</span>
+              <span class="result-hanko-sub">${hankoSub}</span>
+            </div>
+            <div class="result-headline-col">
+              <div class="result-main-title">${escapeHtml(mainTitle)}</div>
+              <div class="result-subtitle">${escapeHtml(subtitle)}</div>
+            </div>
+          </div>
+
+          <div class="result-reason-box">${escapeHtml(reason.detail)}</div>
+
+          <div class="result-stats-row">
+            <div class="result-stat-chip">
+              <span class="result-stat-label">経過巡</span>
+              <span class="result-stat-val">第${st.round}巡</span>
+            </div>
+            <div class="result-stat-chip">
+              <span class="result-stat-label">総手数</span>
+              <span class="result-stat-val">${st.turnCount}手</span>
+            </div>
+            <div class="result-stat-chip">
+              <span class="result-stat-label">残存（己 / 敵）</span>
+              <span class="result-stat-val">${aAlive} / ${bAlive}</span>
+            </div>
+          </div>
+
+          ${ctaHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDesktopRoster(st: GameState): string {
+  const renderMini = (side: Side) => {
+    const picks = st.picks[side];
+    if (!picks.length) return `<div style="font-size:11px;color:var(--ink-muted);">未ピック</div>`;
+    return picks
+      .map((cid) => {
+        const c = getCard(cid);
+        const unit = st.units.find((u) => u.side === side && u.cardId === cid);
+        const dead = unit && unit.hp <= 0;
+        const hpLabel = unit ? (dead ? '破壊' : `♥${unit.hp}`) : `♥${c.hp}`;
+        return `
+          <div class="pick-slot filled ${c.threat ? 'is-threat' : ''}" style="${dead ? 'opacity:0.45;' : ''}"
+               data-action="open-detail" data-card-id="${cid}" ${unit ? `data-uid="${unit.uid}"` : ''}>
+            <img class="pick-slot-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+            <span class="pick-slot-name">${escapeHtml(c.name)} (${hpLabel})</span>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  const storyEp = getActiveStoryEpisode();
+  const enemyHeading = storyEp ? `敵軍(${escapeHtml(storyEp.opponentShort)})` : '敵軍(CPU)';
+  return `
+    <div class="desktop-roster">
+      <div class="desktop-roster-grid">
+        <div>
+          <div style="font-size:10px;font-weight:700;color:var(--accent-vermilion);margin-bottom:3px;">${enemyHeading}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini('B')}</div>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:var(--bg-night);margin-bottom:3px;">自軍(あなた)</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini('A')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDesktopLog(st: GameState): string {
+  const lines = st.log
+    .slice(-30)
+    .reverse()
+    .map((line) => `<div class="log-line">${escapeHtml(line)}</div>`)
+    .join('');
+
+  return `
+    <div class="desktop-log">
+      <div class="desktop-log-head">対局記録（最新順）</div>
+      <div class="desktop-log-body">${lines}</div>
+    </div>
+  `;
+}
+
+function renderModal(st: GameState): string {
+  if (!ui.modal) return '';
+
+  if (ui.modal === 'detail' && ui.modalCardId) {
+    const c = getCard(ui.modalCardId);
+    const unit = ui.modalUnitUid
+      ? st.units.find((u) => u.uid === ui.modalUnitUid)
+      : undefined;
+    const hpText = unit ? `${Math.max(unit.hp, 0)} / ${unit.maxhp}` : `${c.hp}`;
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-sheet ${c.threat ? 'is-threat' : ''}" data-stop-prop="1">
+          <div class="modal-head">
+            <span class="modal-title">${escapeHtml(c.name)}</span>
+            <button class="icon-btn" data-action="close-modal">閉じる</button>
+          </div>
+          <div class="modal-body">
+            <div class="detail-hero">
+              <div class="detail-art-frame">
+                <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
+              </div>
+              <div class="detail-meta">
+                ${c.threat ? '<span class="inspector-tag tag-threat" style="width:max-content;">⚠ 要注意カード</span>' : ''}
+                ${c.role ? `<div style="font-size:12px;font-weight:700;">役割：${escapeHtml(c.role)}</div>` : ''}
+                <div style="font-size:16px;font-weight:700;">♥ HP ${hpText}</div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">
+                  ${renderMoveDotsSVG(c.move, 'move-dots')}
+                  <span>移動：${MOVE_DETAIL[c.move]}</span>
+                </div>
+              </div>
+            </div>
+            <div class="detail-effect-box">${escapeHtml(c.text)}</div>
+            ${
+              c.keywords && c.keywords.length > 0
+                ? `<div class="detail-keywords-row">${c.keywords
+                    .map((kw) => `<span class="detail-kw-chip"># ${escapeHtml(kw)}</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.modal === 'roster') {
+    const renderList = (side: Side) => {
+      const picks = st.picks[side];
+      if (!picks.length) return `<div style="font-size:12px;color:var(--ink-muted);">まだピックされていません</div>`;
+      return picks
+        .map((cid) => {
+          const c = getCard(cid);
+          const u = st.units.find((x) => x.side === side && x.cardId === cid);
+          const dead = u && u.hp <= 0;
+          const hp = u ? (dead ? '破壊済' : `HP ${u.hp}/${u.maxhp}`) : `HP ${c.hp}`;
+          return `
+            <div class="roster-item ${c.threat ? 'is-threat' : ''} ${dead ? 'is-dead' : ''}"
+                 data-action="open-detail" data-card-id="${cid}" ${u ? `data-uid="${u.uid}"` : ''}>
+              <div class="draft-art-window"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                  <strong class="font-display" style="font-size:12.5px;">${escapeHtml(c.name)}</strong>
+                  <span style="font-size:11px;font-weight:700;">${hp}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;margin-top:2px;">
+                  ${renderMoveDotsSVG(c.move, 'move-dots')}
+                  <span style="font-size:11px;line-height:1.25;">${escapeHtml(c.text)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    };
+
+    const storyEp = getActiveStoryEpisode();
+    const enemyTitle = storyEp ? `敵軍（${escapeHtml(storyEp.opponentName)}）` : '敵軍（CPU）';
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-sheet" data-stop-prop="1">
+          <div class="modal-head">
+            <span class="modal-title">両軍の取得札（タップで詳細）</span>
+            <button class="icon-btn" data-action="close-modal">閉じる</button>
+          </div>
+          <div class="modal-body">
+            <div class="roster-section-title enemy">${enemyTitle} ${st.picks.B.length}/3</div>
+            <div class="roster-list">${renderList('B')}</div>
+            <div class="roster-section-title player">自軍（あなた） ${st.picks.A.length}/3</div>
+            <div class="roster-list">${renderList('A')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.modal === 'log') {
+    const lines = st.log
+      .slice()
+      .reverse()
+      .map((l) => `<div class="log-line">${escapeHtml(l)}</div>`)
+      .join('');
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-sheet" data-stop-prop="1">
+          <div class="modal-head">
+            <span class="modal-title">対局記録（全${st.log.length}件）</span>
+            <button class="icon-btn" data-action="close-modal">閉じる</button>
+          </div>
+          <div class="modal-body"><div class="log-list">${lines}</div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.modal === 'settings') {
+    const storyEp = getActiveStoryEpisode();
+    if (storyEp) {
+      return `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-sheet" data-stop-prop="1">
+            <div class="modal-head">
+              <span class="modal-title">${escapeHtml(storyEp.numeral)}・対局メニュー</span>
+              <button class="icon-btn" data-action="close-modal">閉じる</button>
+            </div>
+            <div class="modal-body">
+              <div class="detail-effect-box">
+                <strong>${escapeHtml(storyEp.numeral)}『${escapeHtml(storyEp.title)}』</strong><br>
+                相手：${escapeHtml(storyEp.opponentName)}（固定3枚構成）<br>
+                ${escapeHtml(storyEp.draftHint)}
+              </div>
+              <button class="btn btn-primary" data-action="story-retry-battle">この話の対戦を最初からやり直す</button>
+              <button class="btn" data-action="story-replay-intro">冒頭会話からやり直す</button>
+              <button class="btn" data-action="open-story">話選択へ戻る</button>
+              <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-sheet" data-stop-prop="1">
+          <div class="modal-head">
+            <span class="modal-title">対局設定・新しい試合</span>
+            <button class="icon-btn" data-action="close-modal">閉じる</button>
+          </div>
+          <div class="modal-body">
+            <div class="settings-group">
+              <label for="opt-lottery">抽選方式</label>
+              <select id="opt-lottery">
+                <option value="competitive" ${ui.lottery === 'competitive' ? 'selected' : ''}>競技抽選（要注意最大2・対策保証）</option>
+                <option value="random" ${ui.lottery === 'random' ? 'selected' : ''}>完全ランダム抽選</option>
+              </select>
+            </div>
+            <div class="settings-group">
+              <label for="opt-kills">勝利条件</label>
+              <select id="opt-kills">
+                <option value="3" ${ui.killsToWin === 3 ? 'selected' : ''}>3体全滅（標準v0.8）</option>
+                <option value="2" ${ui.killsToWin === 2 ? 'selected' : ''}>2体破壊戦（特殊ルール）</option>
+              </select>
+            </div>
+            <div style="font-size:11.5px;line-height:1.45;color:var(--ink-muted);">
+              侵食ペナルティ：6R最後列1ダメ → 8R2列目まで1ダメ → 10R全マス1ダメ → 12R全マス2ダメ（ラウンド終了時・両者同時）
+            </div>
+            <button class="btn btn-primary" data-action="apply-settings">この設定で新しい試合を始める</button>
+            <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (ui.modal === 'story-soft-guard') {
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <div class="modal-sheet" data-stop-prop="1">
+          <div class="modal-head">
+            <span class="modal-title">宿の座学のご案内</span>
+            <button class="icon-btn" data-action="close-modal">閉じる</button>
+          </div>
+          <div class="modal-body">
+            <div class="detail-effect-box">まずは3分で分かるストーリー（座学）から始めますか？</div>
+            <div class="result-cta-row">
+              <button class="btn" data-action="soft-guard-battle">このまま対戦する</button>
+              <button class="btn btn-primary" data-action="soft-guard-story">ストーリーへ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+// ===== v0.9 SCREENS: TITLE / MATCH SELECT / CARD DEX / SETTINGS =====
+
+function renderTitleShowcasePiece(cardId: string, slot: number): string {
+  const c = getCard(cardId);
+  const shape = getPieceShapeForCard(cardId);
+  const isCenter = slot === 1;
+  const isFlipped = ui.titleFlippedSlot === slot;
+
+  return `
+    <button
+      type="button"
+      class="title-piece-btn ${isCenter ? 'is-center-piece' : ''} ${isFlipped ? 'is-flipping' : ''}"
+      data-action="flip-showcase"
+      data-slot="${slot}"
+      aria-label="${escapeHtml(c.name)}（タップで別の駒に裏返す）"
+      title="タップで別の駒に裏返す"
+    >
+      <div class="piece side-A ${c.threat ? 'is-threat' : ''} title-piece" data-shape="${shape}">
+        <div class="title-piece-top">
+          <div class="title-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+          <div class="title-piece-stat">
+            <span class="title-piece-hp"><span class="piece-hp-heart">♥</span>${c.hp}</span>
+            ${renderMoveDotsSVG(c.move, 'move-dots title-piece-dots')}
+          </div>
+        </div>
+        <div class="title-piece-name">${escapeHtml(c.name)}</div>
+        ${c.threat ? '<span class="title-piece-threat-tag">要注意</span>' : ''}
+      </div>
+    </button>
+  `;
+}
+
+function renderTitleScreen(): string {
+  const showOnboarding = shouldShowStoryOnboarding();
+  const storyDisabled = !STORY_ENABLED;
+
+  return `
+    <div class="title-screen">
+      <div class="title-inner">
+        <header class="title-hero">
+          <div class="title-logo-lockup">
+            <h1 class="title-main-logo">ターンタ</h1>
+            <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
+          </div>
+          <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
+          <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
+        </header>
+
+        <section class="title-showcase" aria-label="第1弾の駒ショーケース">
+          <div class="title-showcase-row">
+            ${ui.titleShowcase.map((cid, idx) => renderTitleShowcasePiece(cid, idx)).join('')}
+          </div>
+          <div class="title-showcase-hint">駒をタップで裏返し</div>
+        </section>
+
+        <nav class="title-menu" aria-label="メインメニュー">
+          <button
+            type="button"
+            class="kifuda-btn ${storyDisabled ? 'is-disabled' : ''} ${showOnboarding ? 'is-onboarding' : ''}"
+            data-action="open-story"
+            ${storyDisabled ? 'disabled aria-disabled="true"' : ''}
+          >
+            <div class="kifuda-text">
+              <span class="kifuda-main">ストーリー</span>
+              <span class="kifuda-sub">宿の座学・チュートリアル</span>
+            </div>
+            ${
+              storyDisabled
+                ? '<span class="shikomi-stamp">仕込み中</span>'
+                : '<span class="kifuda-arrow">▸</span>'
+            }
+            ${
+              showOnboarding
+                ? '<span class="kifuda-onboarding-badge">まずはここから</span>'
+                : ''
+            }
+          </button>
+
+          <button type="button" class="kifuda-btn" data-action="open-match-select">
+            <div class="kifuda-text">
+              <span class="kifuda-main">対戦</span>
+              <span class="kifuda-sub">CPU戦・フレンド戦</span>
+            </div>
+            <span class="kifuda-arrow">▸</span>
+          </button>
+
+          <button type="button" class="kifuda-btn" data-action="open-dex">
+            <div class="kifuda-text">
+              <span class="kifuda-main">札一覧</span>
+              <span class="kifuda-sub">全カード・用語解説</span>
+            </div>
+            <span class="kifuda-arrow">▸</span>
+          </button>
+
+          <button type="button" class="kifuda-btn" data-action="open-settings-screen">
+            <div class="kifuda-text">
+              <span class="kifuda-main">設定</span>
+              <span class="kifuda-sub">音・ルール表示</span>
+            </div>
+            <span class="kifuda-arrow">▸</span>
+          </button>
+        </nav>
+
+        <footer class="title-footer">
+          <button type="button" class="title-sound-toggle ${sfx.muted ? 'is-muted' : ''}" data-action="toggle-mute">
+            <span class="title-sound-dot"></span>
+            <span>音 ${sfx.muted ? 'OFF' : 'ON'}</span>
+          </button>
+          <span class="title-version">${APP_VERSION}</span>
+        </footer>
+      </div>
+    </div>
+  `;
+}
+
+function renderSubScreenHeader(title: string, sub?: string): string {
+  return `
+    <header class="sub-header">
+      <button type="button" class="sub-back-btn" data-action="go-title">← タイトル</button>
+      <div class="sub-header-title-wrap">
+        <h1 class="sub-header-title">${escapeHtml(title)}</h1>
+        ${sub ? `<span class="sub-header-sub">${escapeHtml(sub)}</span>` : ''}
+      </div>
+      <span class="sub-header-spacer" aria-hidden="true"></span>
+    </header>
+  `;
+}
+
+function renderExpansionTabBar(): string {
+  return `
+    <div class="exp-tab-bar" role="tablist" aria-label="収録弾">
+      <span class="exp-tab active" role="tab" aria-selected="true">${CURRENT_EXPANSION_TITLE}</span>
+    </div>
+  `;
+}
+
+function renderMatchSelectScreen(): string {
+  return `
+    <div class="sub-screen match-select-screen">
+      <div class="sub-screen-inner">
+        ${renderSubScreenHeader('対戦', 'CPU戦・フレンド戦')}
+        ${renderExpansionTabBar()}
+
+        <div class="match-mode-stack">
+          <section class="mode-card mode-card-cpu">
+            <div class="mode-card-head">
+              <div>
+                <h2 class="mode-card-title">CPU対戦</h2>
+                <p class="mode-card-desc">AIと3×3ドラフト→配置→3×5盤面で対局</p>
+              </div>
+              <span class="mode-ready-tag">対局可</span>
+            </div>
+
+            <div class="mode-option-group">
+              <div class="mode-option-label">抽選方式</div>
+              <div class="seg-group" role="radiogroup" aria-label="抽選方式">
+                <button
+                  type="button"
+                  class="seg-btn ${ui.lottery === 'competitive' ? 'active' : ''}"
+                  data-action="set-lottery"
+                  data-value="competitive"
+                >
+                  <span class="seg-main">競技抽選</span>
+                  <span class="seg-sub">要注意最大2・対策保証</span>
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn ${ui.lottery === 'random' ? 'active' : ''}"
+                  data-action="set-lottery"
+                  data-value="random"
+                >
+                  <span class="seg-main">完全ランダム</span>
+                  <span class="seg-sub">全18枚から無作為9枚</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mode-option-group">
+              <div class="mode-option-label">勝利条件</div>
+              <div class="seg-group" role="radiogroup" aria-label="勝利条件">
+                <button
+                  type="button"
+                  class="seg-btn ${ui.killsToWin === 3 ? 'active' : ''}"
+                  data-action="set-kills"
+                  data-value="3"
+                >
+                  <span class="seg-main">3体全滅</span>
+                  <span class="seg-sub">標準v0.8ルール</span>
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn ${ui.killsToWin === 2 ? 'active' : ''}"
+                  data-action="set-kills"
+                  data-value="2"
+                >
+                  <span class="seg-main">2体破壊戦</span>
+                  <span class="seg-sub">短期決戦ルール</span>
+                </button>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary mode-start-btn" data-action="start-cpu-match">
+              対局を始める
+            </button>
+          </section>
+
+          <section class="mode-card mode-card-disabled" aria-disabled="true">
+            <div class="mode-card-head">
+              <div>
+                <h2 class="mode-card-title">フレンド対戦</h2>
+                <p class="mode-card-desc">合言葉で友達と1対1の番付対局</p>
+              </div>
+              <span class="shikomi-stamp">仕込み中</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function getCardCategory(c: ReturnType<typeof getCard>): 'threat' | 'counter' | 'standard' {
+  if (c.threat) return 'threat';
+  if (c.counters && c.counters.length > 0) return 'counter';
+  return 'standard';
+}
+
+function renderDexCardItem(c: ReturnType<typeof getCard>): string {
+  const cat = getCardCategory(c);
+  const catLabel = cat === 'threat' ? '要注意' : cat === 'counter' ? '対策' : '標準';
+  return `
+    <button
+      type="button"
+      class="dex-card ${c.threat ? 'is-threat' : ''} cat-${cat}"
+      data-action="open-detail"
+      data-card-id="${c.id}"
+    >
+      <div class="dex-card-art">
+        <img src="${c.artPath}" alt="${escapeHtml(c.name)}" loading="lazy">
+      </div>
+      <div class="dex-card-body">
+        <div class="dex-card-head">
+          <span class="dex-card-name">${escapeHtml(c.name)}</span>
+          <span class="dex-cat-badge cat-${cat}">${catLabel}</span>
+        </div>
+        <div class="dex-card-stats">
+          <span class="hp-badge"><span class="hp-heart">♥</span>${c.hp}</span>
+          <span class="dex-move-pill">
+            ${renderMoveDotsSVG(c.move, 'move-dots dex-move-dots')}
+            <span>${MOVE_LABEL[c.move]}</span>
+          </span>
+          ${c.role && cat !== 'threat' ? `<span class="dex-role-tag">${escapeHtml(c.role)}</span>` : ''}
+        </div>
+        <div class="dex-card-text">${escapeHtml(c.text)}</div>
+      </div>
+    </button>
+  `;
+}
+
+function renderDexScreen(): string {
+  const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
+  const threatCards = allCards.filter((c) => getCardCategory(c) === 'threat');
+  const counterCards = allCards.filter((c) => getCardCategory(c) === 'counter');
+  const standardCards = allCards.filter((c) => getCardCategory(c) === 'standard');
+
+  let bodyHtml = '';
+  if (ui.dexTab === 'cards') {
+    const sections: Array<{ key: DexFilter; title: string; badgeCls: string; cards: typeof allCards }> = [
+      { key: 'threat', title: `要注意カード（${threatCards.length}枚）`, badgeCls: 'cat-threat', cards: threatCards },
+      { key: 'counter', title: `対策カード（${counterCards.length}枚）`, badgeCls: 'cat-counter', cards: counterCards },
+      { key: 'standard', title: `標準・役割カード（${standardCards.length}枚）`, badgeCls: 'cat-standard', cards: standardCards },
+    ];
+    const visibleSections =
+      ui.dexFilter === 'all' ? sections : sections.filter((s) => s.key === ui.dexFilter);
+
+    bodyHtml = `
+      <div class="dex-filter-bar" role="group" aria-label="区分フィルタ">
+        <button type="button" class="filter-chip ${ui.dexFilter === 'all' ? 'active' : ''}" data-action="set-dex-filter" data-value="all">すべて(${allCards.length})</button>
+        <button type="button" class="filter-chip ${ui.dexFilter === 'threat' ? 'active' : ''}" data-action="set-dex-filter" data-value="threat">要注意(${threatCards.length})</button>
+        <button type="button" class="filter-chip ${ui.dexFilter === 'counter' ? 'active' : ''}" data-action="set-dex-filter" data-value="counter">対策(${counterCards.length})</button>
+        <button type="button" class="filter-chip ${ui.dexFilter === 'standard' ? 'active' : ''}" data-action="set-dex-filter" data-value="standard">標準(${standardCards.length})</button>
+      </div>
+      <div class="dex-scroll-body">
+        ${visibleSections
+          .map(
+            (sec) => `
+              <section class="dex-section">
+                <h2 class="dex-section-head ${sec.badgeCls}">${sec.title}</h2>
+                <div class="dex-grid">
+                  ${sec.cards.map((c) => renderDexCardItem(c)).join('')}
+                </div>
+              </section>
+            `,
+          )
+          .join('')}
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="dex-scroll-body">
+        <div class="glossary-list">
+          ${GLOSSARY_ENTRIES.map(
+            (g) => `
+              <article class="glossary-item">
+                <div class="glossary-head">
+                  <h2 class="glossary-term">${escapeHtml(g.term)}</h2>
+                  <span class="glossary-tag">${escapeHtml(g.tag)}</span>
+                </div>
+                <p class="glossary-desc">${escapeHtml(g.desc)}</p>
+                ${
+                  g.cards && g.cards.length
+                    ? `<div class="glossary-cards">主な札：${g.cards.map(escapeHtml).join('・')}</div>`
+                    : ''
+                }
+              </article>
+            `,
+          ).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="sub-screen dex-screen">
+      <div class="sub-screen-inner">
+        ${renderSubScreenHeader('札一覧', '全カード・用語解説')}
+        <div class="dex-top-controls">
+          ${renderExpansionTabBar()}
+          <div class="sub-tabs" role="tablist">
+            <button type="button" class="sub-tab-btn ${ui.dexTab === 'cards' ? 'active' : ''}" data-action="set-dex-tab" data-value="cards">全18枚</button>
+            <button type="button" class="sub-tab-btn ${ui.dexTab === 'glossary' ? 'active' : ''}" data-action="set-dex-tab" data-value="glossary">用語解説</button>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderSettingsScreen(): string {
+  let contentHtml = '';
+  if (ui.settingsTab === 'general') {
+    contentHtml = `
+      <div class="settings-panel">
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <div class="setting-row-title">効果音</div>
+            <div class="setting-row-desc">木打音・発動・侵食などの合成効果音</div>
+          </div>
+          <div class="seg-group seg-compact">
+            <button type="button" class="seg-btn ${!sfx.muted ? 'active' : ''}" data-action="set-mute" data-value="on">ON</button>
+            <button type="button" class="seg-btn ${sfx.muted ? 'active' : ''}" data-action="set-mute" data-value="off">OFF</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <div class="setting-row-title">演出速度</div>
+            <div class="setting-row-desc">移動・カットイン・CPU手番のテンポ</div>
+          </div>
+          <div class="seg-group seg-compact">
+            <button type="button" class="seg-btn ${ui.animSpeed === 'normal' ? 'active' : ''}" data-action="set-speed" data-value="normal">標準</button>
+            <button type="button" class="seg-btn ${ui.animSpeed === 'fast' ? 'active' : ''}" data-action="set-speed" data-value="fast">早送</button>
+          </div>
+        </div>
+
+        <div class="setting-row-card">
+          <div class="setting-row-info">
+            <div class="setting-row-title">既定の対局ルール</div>
+            <div class="setting-row-desc">対戦選択画面と連動して保存されます</div>
+          </div>
+          <div class="setting-summary-pills">
+            <span class="summary-pill">${ui.lottery === 'competitive' ? '競技抽選' : '完全ランダム'}</span>
+            <span class="summary-pill">${ui.killsToWin === 3 ? '3体全滅' : '2体破壊戦'}</span>
+          </div>
+        </div>
+
+        <p class="settings-footnote">変更した設定はこの端末に自動保存され、再起動後も維持されます。</p>
+      </div>
+    `;
+  } else if (ui.settingsTab === 'rules') {
+    contentHtml = `
+      <div class="settings-panel rules-panel">
+        <div class="rule-block">
+          <h2 class="rule-block-title">基本の流れ</h2>
+          <p class="rule-block-text">① 3×3の共有プール（9枚）から交互に3枚ずつドラフト。<br>② 初期配置は<strong>バトル後攻が先配置→バトル先攻が後出し</strong>。<br>③ 3×5盤面で1手番に1体の「移動」または「アクティブ効果」を実行（任意パスは1試合2回まで）。</p>
+        </div>
+
+        <div class="rule-block">
+          <h2 class="rule-block-title">勝利条件</h2>
+          <p class="rule-block-text">・<strong>撃破勝利</strong>：相手ユニット3体全滅（2体破壊戦ルール時は2体撃破）。<br>・<strong>特殊勝利</strong>：「佐々木強さ議論スレ」が中央列（3行目）で自分の手番終了を累計3回迎える。</p>
+        </div>
+
+        <div class="rule-block rule-block-erosion">
+          <h2 class="rule-block-title">侵食ペナルティ（毎巡終了時・両軍同時）</h2>
+          <div class="erosion-schedule-grid">
+            <div class="ero-sched-cell"><strong>第6巡〜</strong><span>最後列に1ダメ（焦）</span></div>
+            <div class="ero-sched-cell"><strong>第8巡〜</strong><span>2列目まで1ダメ（焦）</span></div>
+            <div class="ero-sched-cell"><strong>第10巡〜</strong><span>全15マス1ダメ（焦）</span></div>
+            <div class="ero-sched-cell is-lv2"><strong>第12巡〜</strong><span>全15マス2ダメ（滅）</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    contentHtml = `
+      <div class="settings-panel credits-panel">
+        <div class="credit-block">
+          <div class="credit-title">ターンタ（TURN-TA） ${APP_VERSION}</div>
+          <div class="credit-sub">宿場番付合戦 ／ ${CURRENT_EXPANSION_TITLE}（全18枚）</div>
+        </div>
+
+        <div class="credit-block">
+          <div class="credit-label">企画・デザインコンセプト</div>
+          <div class="credit-body">タームバース製作 ／ C案「宿屋の番付・将棋盤」</div>
+        </div>
+
+        <div class="credit-block credit-ai-block">
+          <div class="credit-label">AI使用表記</div>
+          <div class="credit-body">本作のカードイラスト生成、実装補助、バランス検証の一部に生成AI（Gemini / Antigravity）を使用しています。</div>
+        </div>
+
+        <div class="credit-block">
+          <div class="credit-label">使用書体</div>
+          <div class="credit-body">Dela Gothic One / Zen Kaku Gothic New（Google Fonts）</div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="sub-screen settings-screen">
+      <div class="sub-screen-inner">
+        ${renderSubScreenHeader('設定', '音・演出・ルール・クレジット')}
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab-btn ${ui.settingsTab === 'general' ? 'active' : ''}" data-action="set-settings-tab" data-value="general">基本設定</button>
+          <button type="button" class="sub-tab-btn ${ui.settingsTab === 'rules' ? 'active' : ''}" data-action="set-settings-tab" data-value="rules">ルール</button>
+          <button type="button" class="sub-tab-btn ${ui.settingsTab === 'credits' ? 'active' : ''}" data-action="set-settings-tab" data-value="credits">クレジット</button>
+        </div>
+        ${contentHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderStorySelectScreen(): string {
+  const clearedCount = ui.storyClearedEpisodes.length;
+  const allCleared = clearedCount >= STORY_EPISODES.length;
+
+  const episodesHtml = STORY_EPISODES.map((ep) => {
+    const cleared = ui.storyClearedEpisodes.includes(ep.id);
+    const unlocked = isEpisodeUnlocked(ep.id, ui.storyClearedEpisodes);
+    const isNext = unlocked && !cleared;
+
+    const statusHtml = cleared
+      ? `<div class="story-ep-status">
+           <span class="story-stamp is-cleared">クリア済</span>
+           <span class="story-action-hint">再プレイ ▸</span>
+         </div>`
+      : unlocked
+        ? `<div class="story-ep-status">
+             <span class="story-stamp is-next">${ep.id === 1 ? '挑戦' : '解放済'}</span>
+             <span class="story-action-hint">開始 ▸</span>
+           </div>`
+        : `<div class="story-ep-status">
+             <span class="story-stamp is-locked">未到達</span>
+             <span class="story-lock-hint">第${ep.id - 1}話クリアで解放</span>
+           </div>`;
+
+    return `
+      <button
+        type="button"
+        class="story-ep-card ${cleared ? 'is-cleared' : ''} ${isNext ? 'is-next' : ''} ${!unlocked ? 'is-locked' : ''}"
+        data-action="select-story-episode"
+        data-ep-id="${ep.id}"
+        ${unlocked ? '' : 'disabled aria-disabled="true"'}
+      >
+        <div class="story-ep-body">
+          <div class="story-ep-meta">
+            <span class="story-ep-num">${escapeHtml(ep.numeral)}</span>
+            <span class="story-ep-opp">対：${escapeHtml(ep.opponentName)}</span>
+          </div>
+          <div class="story-ep-title">${escapeHtml(ep.title)}</div>
+          <div class="story-ep-theme">${escapeHtml(unlocked ? ep.themeSummary : `第${ep.id - 1}話をクリアすると解放されます`)}</div>
+        </div>
+        ${statusHtml}
+      </button>
+    `;
+  }).join('');
+
+  return `
+    <div class="sub-screen story-select-screen">
+      <div class="sub-screen-inner">
+        ${renderSubScreenHeader('ストーリー', '宿の座学・チュートリアル')}
+        <div class="story-select-bar">
+          ${renderExpansionTabBar()}
+          <span class="story-progress-pill ${allCleared ? 'is-complete' : ''}">
+            ${allCleared ? '全4話クリア済' : `進行 ${clearedCount} / ${STORY_EPISODES.length}話`}
+          </span>
+        </div>
+        <div class="story-ep-list" role="list">
+          ${episodesHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
+  if (line.kind === 'finale') {
+    return `
+      <div class="adv-finale-card">
+        <div class="adv-finale-andon">${renderAndonSvg('lit')}</div>
+        <div class="adv-finale-title">${escapeHtml(line.text)}</div>
+        <div class="adv-finale-sub">第1弾：基本セット 全4話 読了</div>
+      </div>
+    `;
+  }
+
+  if (line.mood === 'dark') {
+    return `
+      <div class="adv-dark-lantern">
+        ${renderAndonSvg('dim')}
+      </div>
+    `;
+  }
+
+  if (line.showcaseCards && line.showcaseCards.length > 0) {
+    const piecesHtml = line.showcaseCards
+      .map((cid) => {
+        const c = getCard(cid);
+        const shape = getPieceShapeForCard(cid);
+        return `
+          <div class="adv-piece-card">
+            <div class="piece side-A ${c.threat ? 'is-threat' : ''} adv-piece" data-shape="${shape}">
+              <div class="adv-piece-top">
+                <div class="adv-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+                <div class="adv-piece-stat">
+                  <span class="adv-piece-hp"><span class="piece-hp-heart">♥</span>${c.hp}</span>
+                  ${renderMoveDotsSVG(c.move, 'move-dots adv-piece-dots')}
+                </div>
+              </div>
+              <div class="adv-piece-name">${escapeHtml(c.name)}</div>
+              ${c.threat ? '<span class="title-piece-threat-tag">要注意</span>' : ''}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `<div class="adv-showcase-row">${piecesHtml}</div>`;
+  }
+
+  if (line.kind === 'okami') {
+    // Strictly never show maap.jpg for 女将 (identity kept hidden until Ep4 ending text)
+    return `
+      <div class="adv-emblem kind-okami">
+        <div class="adv-emblem-icon">${renderAndonSvg('lit')}</div>
+        <div class="adv-emblem-name">女将</div>
+        <div class="adv-emblem-sub">ター宿・案内役</div>
+      </div>
+    `;
+  }
+
+  if (line.kind === 'opponent') {
+    const isAncient = ep.id === 4;
+    return `
+      <div class="adv-emblem kind-opponent ${isAncient ? 'is-glowing-guest' : ''}">
+        <div class="adv-emblem-crest">${escapeHtml(ep.numeral)}</div>
+        <div class="adv-emblem-name">${escapeHtml(ep.opponentName)}</div>
+        <div class="adv-emblem-sub">${escapeHtml(ep.sceneLabel)}</div>
+      </div>
+    `;
+  }
+
+  if (line.kind === 'voice') {
+    return `
+      <div class="adv-emblem kind-voice">
+        <div class="adv-emblem-crest">奥座敷の声</div>
+        <div class="adv-emblem-name">${escapeHtml(line.speaker || '')}</div>
+        <div class="adv-emblem-sub">ターム強さ議論スレ</div>
+      </div>
+    `;
+  }
+
+  return '';
+}
+
+function renderStoryAdvScreen(): string {
+  const ep = getActiveStoryEpisode() ?? STORY_EPISODES[0];
+  const lines = ui.storyAdvPhase === 'intro' ? ep.intro : ep.epilogue;
+  const idx = Math.max(0, Math.min(ui.storyAdvIndex, lines.length - 1));
+  const line = lines[idx];
+  const isLast = idx === lines.length - 1;
+  const phaseLabel = ui.storyAdvPhase === 'intro' ? '導入' : '結末';
+
+  const nextCue = isLast
+    ? ui.storyAdvPhase === 'intro'
+      ? 'タップで対戦へ ▸'
+      : ep.id === 4
+        ? 'タップで完了 ▸'
+        : 'タップで話選択へ ▸'
+    : 'タップで次へ ▾';
+
+  const sceneDecor =
+    ep.scene === 'entrance'
+      ? `<div class="adv-noren"><span class="adv-noren-panel">タ</span><span class="adv-noren-panel">ー</span><span class="adv-noren-panel">宿</span></div>`
+      : ep.scene === 'bath'
+        ? `<div class="adv-noren is-bath"><span class="adv-noren-panel">ゆ</span><span class="adv-noren-panel">タ</span><span class="adv-noren-panel">ー</span></div><div class="adv-steam-layer" aria-hidden="true"></div>`
+        : ep.scene === 'hall'
+          ? `<div class="adv-hall-pillars" aria-hidden="true"></div>`
+          : `<div class="adv-annex-sky" aria-hidden="true"></div><div class="adv-annex-fusuma" aria-hidden="true"></div>`;
+
+  const stageClasses = [
+    'adv-stage',
+    `scene-${ep.scene}`,
+    line.mood === 'dark' ? 'mood-dark' : '',
+    line.mood === 'finale' ? 'mood-finale' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return `
+    <div class="story-adv-screen">
+      <div class="story-adv-inner">
+        <header class="adv-top-bar">
+          <button type="button" class="sub-back-btn adv-top-btn" data-action="open-story">← 話選択</button>
+          <div class="adv-header-meta">
+            <span class="adv-header-ep">${escapeHtml(ep.numeral)}・${phaseLabel}</span>
+            <span class="adv-header-title">${escapeHtml(ep.title)}</span>
+          </div>
+          <button type="button" class="adv-skip-btn" data-action="story-adv-skip">スキップ ▸▸</button>
+        </header>
+
+        <section class="${stageClasses}" data-action="story-adv-next" role="button" tabindex="0" aria-label="会話を進める">
+          ${line.mood ? '' : sceneDecor}
+          ${line.mood ? '' : `<div class="adv-scene-pill">${escapeHtml(ep.sceneLabel)}</div>`}
+          <div class="adv-stage-center">
+            ${renderStoryStageVisual(ep, line)}
+          </div>
+        </section>
+
+        <section class="adv-dialogue-box kind-${line.kind}" data-action="story-adv-next">
+          <div class="adv-box-head">
+            ${
+              line.speaker
+                ? `<span class="adv-speaker-tag kind-${line.kind}">${escapeHtml(line.speaker)}</span>`
+                : `<span class="adv-speaker-tag kind-narration">${line.kind === 'finale' ? '完' : '情景'}</span>`
+            }
+            <span class="adv-progress">${idx + 1} / ${lines.length}</span>
+          </div>
+          <div class="adv-text ${line.kind === 'narration' || line.kind === 'finale' ? 'is-narration' : ''}">
+            ${escapeHtml(line.text)}
+          </div>
+          <div class="adv-box-foot">
+            ${
+              idx > 0
+                ? `<button type="button" class="adv-prev-btn" data-action="story-adv-prev">‹ 前の台詞</button>`
+                : '<span></span>'
+            }
+            <span class="adv-next-cue ${isLast ? 'is-final' : ''}">${nextCue}</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+function render(): void {
+  rootEl.dataset.screen = ui.screen;
+
+  if (ui.screen === 'title') {
+    rootEl.innerHTML = `${renderTitleScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'story-select') {
+    rootEl.innerHTML = `${renderStorySelectScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'story-adv') {
+    rootEl.innerHTML = `${renderStoryAdvScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'match-select') {
+    rootEl.innerHTML = `${renderMatchSelectScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'dex') {
+    rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'settings') {
+    rootEl.innerHTML = `${renderSettingsScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  const st = ui.game;
+  const latestLog = st.log[st.log.length - 1] || '';
+
+  const stageHtml =
+    st.phase === 'draft'
+      ? `${renderDraftRibbon(st)}${renderDraftPool(st)}`
+      : `
+        ${renderErosionHud(st)}
+        <div class="log-ticker" data-action="open-log">
+          <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
+          <span class="log-ticker-btn">記録 ▸</span>
+        </div>
+        ${renderBoard(st)}
+      `;
+
+  rootEl.innerHTML = `
+    ${renderHeader(st)}
+    <main class="main-workspace">
+      <section class="stage-col">
+        ${stageHtml}
+      </section>
+      <aside class="side-panel">
+        <div class="banzuke-roof">番 付</div>
+        <div class="side-panel-inner">
+          ${renderCardInspector(st)}
+          ${st.phase !== 'draft' ? renderDesktopRoster(st) : ''}
+          ${renderDesktopLog(st)}
+        </div>
+      </aside>
+    </main>
+    ${renderMatchResultOverlay(st)}
+    ${renderModal(st)}
+  `;
+}
+
+// ===== POINTER DRAG & DROP FOR INITIAL PLACEMENT =====
+
+interface DragSession {
+  cardId: string;
+  fromSlot: number | null;
+  startX: number;
+  startY: number;
+  active: boolean;
+  ghostEl: HTMLDivElement | null;
+  hoverSlot: number | null;
+}
+
+let drag: DragSession | null = null;
+
+function placeCardInSlot(cardId: string, targetSlot: number): void {
+  const existingIdx = ui.placeSlots.indexOf(cardId);
+  const occupant = ui.placeSlots[targetSlot];
+
+  if (existingIdx === targetSlot) return;
+
+  if (existingIdx >= 0) {
+    ui.placeSlots[existingIdx] = occupant;
+    ui.placeSlots[targetSlot] = cardId;
+  } else {
+    ui.placeSlots[targetSlot] = cardId;
+  }
+  ui.inspectedCardId = cardId;
+  ui.placeSelectedCardId = ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId;
+  sfx.playWoodClack(540, 0.16);
+  render();
+}
+
+function getDropSlotAtPoint(clientX: number, clientY: number): number | null {
+  const els = document.elementsFromPoint(clientX, clientY);
+  for (const el of els) {
+    const cell = (el as HTMLElement).closest?.('[data-place-cell]') as HTMLElement | null;
+    if (cell) {
+      const idx = Number(cell.dataset.placeCell);
+      if (!Number.isNaN(idx) && idx >= 0 && idx <= 2) return idx;
+    }
+  }
+  return null;
+}
+
+function clearDropHighlights(): void {
+  rootEl.querySelectorAll('.hl-drop-hover').forEach((el) => el.classList.remove('hl-drop-hover'));
+}
+
+rootEl.addEventListener('pointerdown', (e) => {
+  if (ui.screen !== 'game' || ui.game.phase !== 'place' || ui.game.placeTurn !== 'A') return;
+  const target = e.target as HTMLElement;
+
+  const boardPiece = target.closest('[data-drag-slot]') as HTMLElement | null;
+  if (boardPiece) {
+    drag = {
+      cardId: boardPiece.dataset.dragCard!,
+      fromSlot: Number(boardPiece.dataset.dragSlot),
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      ghostEl: null,
+      hoverSlot: null,
+    };
+    return;
+  }
+
+  const trayItem = target.closest('[data-tray-card]') as HTMLElement | null;
+  if (trayItem) {
+    drag = {
+      cardId: trayItem.dataset.trayCard!,
+      fromSlot: null,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      ghostEl: null,
+      hoverSlot: null,
+    };
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.startX;
+  const dy = e.clientY - drag.startY;
+  if (!drag.active && Math.hypot(dx, dy) > 7) {
+    drag.active = true;
+    const c = getCard(drag.cardId);
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.innerHTML = renderPieceHtml(drag.cardId, 'A', { hp: c.hp, maxhp: c.hp });
+    document.body.appendChild(ghost);
+    drag.ghostEl = ghost;
+  }
+  if (drag.active && drag.ghostEl) {
+    drag.ghostEl.style.left = `${e.clientX}px`;
+    drag.ghostEl.style.top = `${e.clientY}px`;
+    clearDropHighlights();
+    const slot = getDropSlotAtPoint(e.clientX, e.clientY);
+    drag.hoverSlot = slot;
+    if (slot !== null) {
+      const cell = rootEl.querySelector(`[data-place-cell="${slot}"]`);
+      cell?.classList.add('hl-drop-hover');
+    }
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const session = drag;
+  drag = null;
+
+  clearDropHighlights();
+  if (session.ghostEl) {
+    session.ghostEl.remove();
+  }
+
+  if (session.active) {
+    const slot = getDropSlotAtPoint(e.clientX, e.clientY);
+    if (slot !== null) {
+      placeCardInSlot(session.cardId, slot);
+    } else if (session.fromSlot !== null) {
+      ui.placeSlots[session.fromSlot] = null;
+      ui.placeSelectedCardId = session.cardId;
+      render();
+    }
+  }
+});
+
+// ===== CLICK INTERACTIONS =====
+
+rootEl.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+
+  if (target.closest('[data-action="close-modal"]')) {
+    if (target.dataset.action === 'close-modal' || target.closest('button[data-action="close-modal"]')) {
+      ui.modal = null;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+  }
+
+  const actionEl = target.closest('[data-action]') as HTMLElement | null;
+  if (actionEl) {
+    const act = actionEl.dataset.action!;
+    if (act === 'go-title') {
+      sfx.playWoodClack(460, 0.14);
+      navigateTo('title');
+      return;
+    }
+    if (act === 'flip-showcase') {
+      const slot = Number(actionEl.dataset.slot);
+      if (!Number.isNaN(slot) && slot >= 0 && slot <= 2) {
+        flipTitleShowcaseSlot(slot);
+      }
+      return;
+    }
+    if (act === 'open-story') {
+      if (!STORY_ENABLED) return;
+      sfx.playWoodClack(520, 0.16);
+      navigateTo('story-select');
+      return;
+    }
+    if (act === 'select-story-episode') {
+      const epId = Number(actionEl.dataset.epId);
+      if (!Number.isNaN(epId) && isEpisodeUnlocked(epId, ui.storyClearedEpisodes)) {
+        sfx.playWoodClack(520, 0.16);
+        startStoryEpisode(epId, 'intro', 0);
+      }
+      return;
+    }
+    if (act === 'story-adv-prev') {
+      stepBackStoryAdv();
+      return;
+    }
+    if (act === 'story-adv-skip') {
+      skipStoryAdv();
+      return;
+    }
+    if (act === 'story-adv-next') {
+      advanceStoryAdv();
+      return;
+    }
+    if (act === 'story-to-epilogue') {
+      const ep = getActiveStoryEpisode();
+      if (ep) {
+        sfx.playWoodClack(520, 0.16);
+        markEpisodeCleared(ep.id);
+        startStoryEpisode(ep.id, 'epilogue', 0);
+      }
+      return;
+    }
+    if (act === 'story-retry-battle') {
+      const ep = getActiveStoryEpisode();
+      if (ep) {
+        sfx.playWoodClack(460, 0.18);
+        startStoryBattle(ep.id);
+      }
+      return;
+    }
+    if (act === 'story-replay-intro') {
+      const ep = getActiveStoryEpisode();
+      if (ep) {
+        sfx.playWoodClack(460, 0.16);
+        startStoryEpisode(ep.id, 'intro', 0);
+      }
+      return;
+    }
+    if (act === 'open-match-select') {
+      sfx.playWoodClack(520, 0.16);
+      if (STORY_ENABLED && !ui.storyFirstClear && !ui.battleSoftGuardSeen) {
+        ui.modal = 'story-soft-guard';
+        render();
+        return;
+      }
+      navigateTo('match-select');
+      return;
+    }
+    if (act === 'soft-guard-battle') {
+      ui.battleSoftGuardSeen = true;
+      persistSettings();
+      navigateTo('match-select');
+      return;
+    }
+    if (act === 'soft-guard-story') {
+      ui.battleSoftGuardSeen = true;
+      persistSettings();
+      navigateTo('story-select');
+      return;
+    }
+    if (act === 'open-dex') {
+      sfx.playWoodClack(520, 0.16);
+      navigateTo('dex');
+      return;
+    }
+    if (act === 'open-settings-screen') {
+      sfx.playWoodClack(520, 0.16);
+      ui.settingsTab = 'general';
+      navigateTo('settings');
+      return;
+    }
+    if (act === 'set-lottery') {
+      const val = actionEl.dataset.value === 'random' ? 'random' : 'competitive';
+      ui.lottery = val;
+      persistSettings();
+      sfx.playWoodClack(560, 0.14);
+      render();
+      return;
+    }
+    if (act === 'set-kills') {
+      const val = actionEl.dataset.value === '2' ? 2 : 3;
+      ui.killsToWin = val;
+      persistSettings();
+      sfx.playWoodClack(560, 0.14);
+      render();
+      return;
+    }
+    if (act === 'start-cpu-match') {
+      sfx.playWoodClack(440, 0.2);
+      startNewGame();
+      return;
+    }
+    if (act === 'set-dex-tab') {
+      ui.dexTab = actionEl.dataset.value === 'glossary' ? 'glossary' : 'cards';
+      sfx.playWoodClack(560, 0.12);
+      render();
+      return;
+    }
+    if (act === 'set-dex-filter') {
+      const v = actionEl.dataset.value;
+      if (v === 'threat' || v === 'counter' || v === 'standard' || v === 'all') {
+        ui.dexFilter = v;
+        sfx.playWoodClack(580, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-settings-tab') {
+      const v = actionEl.dataset.value;
+      if (v === 'general' || v === 'rules' || v === 'credits') {
+        ui.settingsTab = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-mute') {
+      sfx.muted = actionEl.dataset.value === 'off';
+      persistSettings();
+      if (!sfx.muted) sfx.playWoodClack(560, 0.16);
+      render();
+      return;
+    }
+    if (act === 'set-speed') {
+      ui.animSpeed = actionEl.dataset.value === 'fast' ? 'fast' : 'normal';
+      persistSettings();
+      sfx.playWoodClack(560, 0.14);
+      render();
+      return;
+    }
+    if (act === 'skip-anim') {
+      skipCurrentPlayback();
+      return;
+    }
+    if (act === 'toggle-speed') {
+      ui.animSpeed = ui.animSpeed === 'normal' ? 'fast' : 'normal';
+      persistSettings();
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'dismiss-result-overlay') {
+      ui.resultOverlayDismissed = true;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'show-result-overlay') {
+      ui.resultOverlayDismissed = false;
+      ui.resultOverlayReady = true;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'open-roster') {
+      ui.modal = 'roster';
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'open-log') {
+      ui.modal = 'log';
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'open-settings') {
+      ui.modal = 'settings';
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'toggle-mute') {
+      sfx.muted = !sfx.muted;
+      persistSettings();
+      if (!sfx.muted) sfx.playWoodClack(560, 0.16);
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'open-detail') {
+      ui.modal = 'detail';
+      ui.modalCardId = actionEl.dataset.cardId || null;
+      ui.modalUnitUid = actionEl.dataset.uid || null;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'apply-settings') {
+      const lot = (document.getElementById('opt-lottery') as HTMLSelectElement | null)?.value as LotteryMode;
+      const kills = Number((document.getElementById('opt-kills') as HTMLSelectElement | null)?.value) as 3 | 2;
+      startNewGame({ lottery: lot || 'competitive', killsToWin: kills === 2 ? 2 : 3 });
+      return;
+    }
+    if (act === 'new-game') {
+      startNewGame();
+      return;
+    }
+    if (act === 'focus-draft-card') {
+      const cid = actionEl.dataset.cardId!;
+      ui.draftFocusId = cid;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'inspect-pick') {
+      const cid = actionEl.dataset.cardId!;
+      ui.draftFocusId = cid;
+      ui.modal = 'detail';
+      ui.modalCardId = cid;
+      ui.modalUnitUid = null;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'confirm-draft-pick') {
+      if (ui.game.phase === 'draft' && ui.game.pickTurn === 'A' && ui.draftFocusId) {
+        const cid = ui.draftFocusId;
+        dispatch({ type: 'DRAFT_PICK', cardId: cid });
+      }
+      return;
+    }
+    if (act === 'auto-fill-place') {
+      if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+        const remaining = ui.game.picks.A.filter((id) => !ui.placeSlots.includes(id));
+        for (let i = 0; i < 3; i++) {
+          if (!ui.placeSlots[i] && remaining.length) {
+            ui.placeSlots[i] = remaining.shift()!;
+          }
+        }
+        sfx.playWoodClack(500, 0.16);
+        ui.animEvents = [];
+        render();
+      }
+      return;
+    }
+    if (act === 'commit-placement') {
+      if (
+        ui.game.phase === 'place' &&
+        ui.game.placeTurn === 'A' &&
+        ui.placeSlots.every((s) => s !== null)
+      ) {
+        dispatch({
+          type: 'COMMIT_PLACEMENT',
+          side: 'A',
+          slots: [ui.placeSlots[0]!, ui.placeSlots[1]!, ui.placeSlots[2]!],
+        });
+      }
+      return;
+    }
+    if (act === 'set-submode') {
+      ui.actionSubMode = actionEl.dataset.mode === 'active' ? 'active' : 'move';
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'run-direct-active') {
+      const idx = Number(actionEl.dataset.idx);
+      const hl = getSelectedUnitHighlights(ui.game);
+      const battleAct = hl.directActives[idx];
+      if (battleAct) {
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        dispatch(battleAct);
+      }
+      return;
+    }
+    if (act === 'pass-turn') {
+      const forced = actionEl.dataset.forced === '1';
+      ui.selectedUnitUid = null;
+      ui.actionSubMode = 'move';
+      dispatch({
+        type: 'PASS',
+        forced,
+        label: forced ? '強制パス' : '任意パス',
+      });
+      return;
+    }
+  }
+
+  if (ui.screen !== 'game') return;
+
+  // Placement tap-to-select & tap-to-place/swap
+  if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+    const trayItem = target.closest('[data-tray-card]') as HTMLElement | null;
+    if (trayItem) {
+      const cid = trayItem.dataset.trayCard!;
+      ui.placeSelectedCardId = cid;
+      ui.inspectedCardId = cid;
+      ui.inspectedUnitUid = null;
+      ui.animEvents = [];
+      render();
+      return;
+    }
+    const placeCell = target.closest('[data-place-cell]') as HTMLElement | null;
+    if (placeCell) {
+      const slot = Number(placeCell.dataset.placeCell);
+      const occupant = ui.placeSlots[slot];
+      if (ui.placeSelectedCardId && ui.placeSelectedCardId !== occupant) {
+        placeCardInSlot(ui.placeSelectedCardId, slot);
+      } else if (occupant) {
+        ui.placeSelectedCardId = occupant;
+        ui.inspectedCardId = occupant;
+        ui.inspectedUnitUid = null;
+        ui.animEvents = [];
+        render();
+      }
+      return;
+    }
+  }
+
+  // Battle cell move / active execution
+  if (ui.game.phase === 'battle' && ui.game.turnSide === 'A') {
+    const moveCell = target.closest('[data-cell-move]') as HTMLElement | null;
+    if (moveCell) {
+      const hl = getSelectedUnitHighlights(ui.game);
+      const act = hl.moveCells.get(moveCell.dataset.cellMove!);
+      if (act) {
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        dispatch(act);
+        return;
+      }
+    }
+    const activeCell = target.closest('[data-cell-active]') as HTMLElement | null;
+    if (activeCell) {
+      const hl = getSelectedUnitHighlights(ui.game);
+      const act = hl.activeCells.get(activeCell.dataset.cellActive!);
+      if (act) {
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        dispatch(act);
+        return;
+      }
+    }
+    const healCell = target.closest('[data-cell-heal]') as HTMLElement | null;
+    if (healCell) {
+      const hl = getSelectedUnitHighlights(ui.game);
+      const act = hl.healCells.get(healCell.dataset.cellHeal!);
+      if (act) {
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        dispatch(act);
+        return;
+      }
+    }
+  }
+
+  // Tapping any unit on the board (own or enemy!)
+  const pieceEl = target.closest('[data-uid]') as HTMLElement | null;
+  if (pieceEl) {
+    const uid = pieceEl.dataset.uid!;
+    const unit = ui.game.units.find((u) => u.uid === uid && u.hp > 0);
+    if (unit) {
+      clearTransientAnimations();
+      ui.animEvents = [];
+      ui.destroyedGhosts = [];
+      ui.inspectedUnitUid = unit.uid;
+      ui.inspectedCardId = unit.cardId;
+      if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && unit.side === 'A') {
+        if (ui.selectedUnitUid === unit.uid) {
+          ui.selectedUnitUid = null;
+        } else {
+          ui.selectedUnitUid = unit.uid;
+          ui.actionSubMode = 'move';
+        }
+      }
+      render();
+      return;
+    }
+  }
+});
+
+// Keyboard advance for PC users in story dialogue screen
+window.addEventListener('keydown', (e) => {
+  if (ui.screen !== 'story-adv' || ui.modal !== null) return;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    advanceStoryAdv();
+  }
+});
+
+// Expose a clean debug hook on window for automated E2E & screenshot harnesses (non-intrusive)
+(window as unknown as { __TURN_TA__?: unknown }).__TURN_TA__ = {
+  getScreen: () => ui.screen,
+  getShowcase: () => [...ui.titleShowcase],
+  getSettings: () => ({
+    muted: sfx.muted,
+    animSpeed: ui.animSpeed,
+    lottery: ui.lottery,
+    killsToWin: ui.killsToWin,
+    storyFirstClear: ui.storyFirstClear,
+    storyClearedEpisodes: [...ui.storyClearedEpisodes],
+    battleSoftGuardSeen: ui.battleSoftGuardSeen,
+  }),
+  getStoryState: () => ({
+    activeEpisodeId: ui.activeStoryEpisodeId,
+    advPhase: ui.storyAdvPhase,
+    advIndex: ui.storyAdvIndex,
+    clearedEpisodes: [...ui.storyClearedEpisodes],
+    storyFirstClear: ui.storyFirstClear,
+    battleSoftGuardSeen: ui.battleSoftGuardSeen,
+  }),
+  openStoryEpisode: (epId: number, phase: 'intro' | 'epilogue' = 'intro', index = 0) => {
+    startStoryEpisode(epId, phase, index);
+  },
+  startStoryBattle: (epId: number) => {
+    startStoryBattle(epId);
+  },
+  setStoryProgressForTest: (cleared: number[], softGuardSeen?: boolean) => {
+    ui.storyClearedEpisodes = [...new Set(cleared)].filter((n) => n >= 1 && n <= 4).sort((a, b) => a - b);
+    ui.storyFirstClear = ui.storyClearedEpisodes.includes(1);
+    if (typeof softGuardSeen === 'boolean') ui.battleSoftGuardSeen = softGuardSeen;
+    persistSettings();
+    render();
+  },
+  navigate: (screen: Screen) => navigateTo(screen),
+  getState: () => ui.game,
+  setStateForVisualCheck: (
+    next: GameState,
+    opts?: { prevUnits?: UnitState[]; showResultOverlay?: boolean; storyEpisodeId?: number | null },
+  ) => {
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    ui.screen = 'game';
+    if (opts && 'storyEpisodeId' in opts) {
+      ui.activeStoryEpisodeId = opts.storyEpisodeId ?? null;
+    }
+    ui.game = next;
+    ui.selectedUnitUid = null;
+    ui.destroyedGhosts = [];
+    ui.inspectedUnitUid = aliveUnits(next, 'A')[0]?.uid ?? aliveUnits(next)[0]?.uid ?? null;
+    ui.inspectedCardId = ui.inspectedUnitUid
+      ? next.units.find((u) => u.uid === ui.inspectedUnitUid)?.cardId ?? null
+      : next.initialPool[0] ?? null;
+    ui.animEvents = next.lastEvents;
+    ui.resultOverlayDismissed = false;
+    ui.resultOverlayReady = opts?.showResultOverlay ?? (next.phase === 'end' && !!next.winner);
+    render();
+    if (next.lastEvents.length > 0) {
+      runActionPresentation(next.lastEvents, opts?.prevUnits ?? next.units);
+    }
+  },
+  dispatchForTest: (action: Parameters<typeof reduceGame>[1]) => {
+    dispatch(action);
+  },
+  startNewGame,
+};
+
+// v1.0: Launch on Title Screen
+render();
