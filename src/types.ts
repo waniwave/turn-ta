@@ -13,6 +13,8 @@ export type LotteryMode = 'competitive' | 'random';
 
 export type GameMode = 'cpu' | 'hotseat';
 
+export type CpuDifficulty = 'story1' | 'story2' | 'story3' | 'story4' | 'normal';
+
 export type Phase = 'draft' | 'place' | 'battle' | 'end';
 
 export interface Coord {
