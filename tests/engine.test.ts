@@ -1,0 +1,297 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { GameState, UnitState } from '../src/types.ts';
+import {
+  CENTER_ROW,
+  createInitialState,
+  erosionDamageAt,
+  getAllActions,
+  getUnitActions,
+  reduceGame,
+} from '../src/engine/index.ts';
+import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
+import { getCard, getPieceShapeForCard } from '../src/expansions/registry.ts';
+
+function makeBattleState(
+  units: Array<Partial<UnitState> & { cardId: string; side: 'A' | 'B'; x: number; y: number }>,
+  overrides: Partial<GameState> = {},
+): GameState {
+  const base = createInitialState({ seed: 42 });
+  return {
+    ...base,
+    phase: 'battle',
+    draftFirst: 'B',
+    battleFirst: 'A',
+    turnSide: 'A',
+    placeTurn: null,
+    round: 1,
+    turnCount: 0,
+    picks: {
+      A: units.filter((u) => u.side === 'A').map((u) => u.cardId),
+      B: units.filter((u) => u.side === 'B').map((u) => u.cardId),
+    },
+    units: units.map((u, idx) => {
+      const c = getCard(u.cardId);
+      return {
+        uid: u.uid ?? `u_${idx + 1}`,
+        cardId: u.cardId,
+        side: u.side,
+        x: u.x,
+        y: u.y,
+        hp: u.hp ?? c.hp,
+        maxhp: u.maxhp ?? c.hp,
+        charged: u.charged ?? false,
+        sealed: u.sealed ?? 0,
+        moveLock: u.moveLock ?? 0,
+        centerCount: u.centerCount ?? 0,
+      };
+    }),
+    ...overrides,
+  };
+}
+
+test('EXP01 has exactly 18 cards with exact v0.8 stats and shogi piece shape', () => {
+  assert.equal(EXP01_CARDS.length, 18);
+  assert.equal(EXP01_CARDS.filter((c) => c.threat).length, 3);
+  assert.equal(getPieceShapeForCard('maap'), 'shogi');
+  assert.equal(getCard('maap').hp, 6);
+  assert.equal(getCard('sasaki').hp, 4);
+  assert.equal(getCard('ham').hp, 4);
+  assert.equal(getCard('taakaku').hp, 4);
+  assert.equal(getCard('ishi').hp, 5);
+  assert.equal(getCard('dangan').hp, 3);
+});
+
+test('Reducer is pure: does not mutate input state', () => {
+  const st = createInitialState({ seed: 100 });
+  const snapshot = JSON.stringify(st);
+  const next = reduceGame(st, { type: 'DRAFT_PICK', cardId: st.pool[0] });
+  assert.equal(JSON.stringify(st), snapshot);
+  assert.notEqual(next, st);
+  assert.equal(next.pool.length, 8);
+  assert.equal(next.initialPool.length, 9);
+});
+
+test('Competitive lottery: max 2 threats and counter guarantee budget <= 3', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const st = createInitialState({ lottery: 'competitive', seed });
+    assert.equal(st.initialPool.length, 9);
+    const threats = st.initialPool.filter((id) => getCard(id).threat);
+    assert.ok(threats.length <= 2, `Too many threats: ${threats.length}`);
+    if (threats.length === 1) {
+      const counters = EXP01_CARDS.filter((c) => (c.counters || []).includes(threats[0])).map((c) => c.id);
+      const countInPool = counters.filter((id) => st.initialPool.includes(id)).length;
+      assert.ok(countInPool >= Math.min(2, counters.length));
+    }
+  }
+});
+
+test('Placement order rule: battle-second (draftFirst) places first, battle-first places second', () => {
+  let st = createInitialState({ seed: 7 });
+  for (let i = 0; i < 6; i++) {
+    st = reduceGame(st, { type: 'DRAFT_PICK', cardId: st.pool[0] });
+  }
+  assert.equal(st.phase, 'place');
+  assert.equal(st.placeTurn, st.draftFirst);
+  assert.notEqual(st.placeTurn, st.battleFirst);
+
+  const firstPlacer = st.placeTurn!;
+  st = reduceGame(st, {
+    type: 'COMMIT_PLACEMENT',
+    side: firstPlacer,
+    slots: [st.picks[firstPlacer][0], st.picks[firstPlacer][1], st.picks[firstPlacer][2]],
+  });
+  assert.equal(st.phase, 'place');
+  assert.equal(st.placeTurn, st.battleFirst);
+
+  const secondPlacer = st.placeTurn!;
+  st = reduceGame(st, {
+    type: 'COMMIT_PLACEMENT',
+    side: secondPlacer,
+    slots: [st.picks[secondPlacer][0], st.picks[secondPlacer][1], st.picks[secondPlacer][2]],
+  });
+  assert.equal(st.phase, 'battle');
+  assert.equal(st.turnSide, st.battleFirst);
+  assert.equal(st.units.length, 6);
+});
+
+test('生ハーム: Manhattan range 3..4 and moving cancels charge', () => {
+  let st = makeBattleState([
+    { uid: 'hamA', cardId: 'ham', side: 'A', x: 1, y: 4, charged: true },
+    { uid: 'foe2', cardId: 'ishi', side: 'B', x: 1, y: 2 }, // dist 2 (too close)
+    { uid: 'foe3', cardId: 'ishi', side: 'B', x: 0, y: 2 }, // dist 3 (valid)
+    { uid: 'foe4', cardId: 'ishi', side: 'B', x: 1, y: 0 }, // dist 4 (valid)
+    { uid: 'foe5', cardId: 'ishi', side: 'B', x: 0, y: 0 }, // dist 5 (too far)
+  ]);
+
+  const acts = getUnitActions(st, st.units[0]).filter((a) => a.type === 'ACTIVE');
+  const targetUids = acts.map((a) => (a.type === 'ACTIVE' ? a.targetUid : '')).sort();
+  assert.deepEqual(targetUids, ['foe3', 'foe4']);
+
+  // Moving resets charge
+  const moveAct = getUnitActions(st, st.units[0]).find((a) => a.type === 'MOVE')!;
+  st = reduceGame(st, moveAct);
+  assert.equal(st.units.find((u) => u.uid === 'hamA')!.charged, false);
+});
+
+test('相当老: checks CURRENT HP >= 6 (not maxhp)', () => {
+  const stFull = makeBattleState([
+    { uid: 's', cardId: 'soutou', side: 'A', x: 1, y: 3 },
+    { uid: 'm', cardId: 'maap', side: 'B', x: 1, y: 2, hp: 6 },
+    { uid: 'b2', cardId: 'ishi', side: 'B', x: 0, y: 0 },
+  ]);
+  const actFull = getUnitActions(stFull, stFull.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterFull = reduceGame(stFull, actFull);
+  assert.equal(afterFull.units.find((u) => u.uid === 'm')!.hp, 2); // 6 - 4 = 2
+
+  const stInjured = makeBattleState([
+    { uid: 's', cardId: 'soutou', side: 'A', x: 1, y: 3 },
+    { uid: 'm', cardId: 'maap', side: 'B', x: 1, y: 2, hp: 5 }, // injured to 5
+    { uid: 'b2', cardId: 'ishi', side: 'B', x: 0, y: 0 },
+  ]);
+  const actInjured = getUnitActions(stInjured, stInjured.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterInjured = reduceGame(stInjured, actInjured);
+  assert.equal(afterInjured.units.find((u) => u.uid === 'm')!.hp, 4); // 5 - 1 = 4
+});
+
+test('宿の結界: blocks ター角 passive in same column, does NOT block erosion', () => {
+  // Round 6 end: back row (y=0,4) takes 1 erosion; taakaku hits center row (y=2)
+  let st = makeBattleState(
+    [
+      { uid: 'kekkaiA', cardId: 'kekkai', side: 'A', x: 1, y: 4, hp: 5 },
+      { uid: 'allyCenter', cardId: 'karaage', side: 'A', x: 1, y: 2, hp: 5 }, // protected by kekkaiA in col 1
+      { uid: 'taakakuB', cardId: 'taakaku', side: 'B', x: 0, y: 0, hp: 4 },
+      { uid: 'allyOther', cardId: 'karaage', side: 'A', x: 0, y: 2, hp: 5 }, // NOT in col 1 -> takes taakaku passive
+    ],
+    { round: 6, battleFirst: 'A', turnSide: 'B' },
+  );
+
+  // B passes -> triggers end of Round 6 (taakaku passive + erosion)
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  // allyCenter protected from taakaku passive -> still HP 5
+  assert.equal(st.units.find((u) => u.uid === 'allyCenter')!.hp, 5);
+  // allyOther NOT protected -> took 1 from taakaku -> HP 4
+  assert.equal(st.units.find((u) => u.uid === 'allyOther')!.hp, 4);
+  // kekkaiA is on y=4 (back row) -> erosion STILL deals 1 -> HP 4
+  assert.equal(st.units.find((u) => u.uid === 'kekkaiA')!.hp, 4);
+});
+
+test('佐々木の名札: unlimited range swap + enemy 1 dmg / ally 1 heal', () => {
+  let st = makeBattleState([
+    { uid: 'naf', cardId: 'nafuda', side: 'A', x: 0, y: 4 },
+    { uid: 'ally', cardId: 'karaage', side: 'A', x: 2, y: 0, hp: 3, maxhp: 5 },
+    { uid: 'foe', cardId: 'ishi', side: 'B', x: 2, y: 1, hp: 5 },
+  ]);
+  const acts = getUnitActions(st, st.units[0]).filter((a) => a.type === 'ACTIVE');
+  assert.equal(acts.length, 2);
+
+  // Swap with distant enemy
+  const swapFoe = acts.find((a) => a.type === 'ACTIVE' && a.targetUid === 'foe')!;
+  const s1 = reduceGame(st, swapFoe);
+  assert.equal(s1.units.find((u) => u.uid === 'naf')!.x, 2);
+  assert.equal(s1.units.find((u) => u.uid === 'naf')!.y, 1);
+  assert.equal(s1.units.find((u) => u.uid === 'foe')!.hp, 4);
+
+  // Swap with distant ally -> heals 1
+  const swapAlly = acts.find((a) => a.type === 'ACTIVE' && a.targetUid === 'ally')!;
+  const s2 = reduceGame(st, swapAlly);
+  assert.equal(s2.units.find((u) => u.uid === 'ally')!.hp, 4);
+});
+
+test('押し出し不発条件: blocked cell or off-board deals no extra damage', () => {
+  // Enemy at y=0 (top edge) -> push off-board fizzles
+  const stEdge = makeBattleState([
+    { uid: 'm', cardId: 'maap', side: 'A', x: 1, y: 1 },
+    { uid: 'f', cardId: 'ishi', side: 'B', x: 1, y: 0, hp: 5 },
+    { uid: 'b2', cardId: 'karaage', side: 'B', x: 0, y: 0 },
+  ]);
+  const actEdge = getUnitActions(stEdge, stEdge.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterEdge = reduceGame(stEdge, actEdge);
+  const fEdge = afterEdge.units.find((u) => u.uid === 'f')!;
+  assert.equal(fEdge.y, 0);
+  assert.equal(fEdge.hp, 3); // exactly 2 damage, no bonus collision damage
+
+  // Enemy blocked behind by another unit -> fizzles
+  const stBlocked = makeBattleState([
+    { uid: 'm', cardId: 'maap', side: 'A', x: 1, y: 2 },
+    { uid: 'f', cardId: 'ishi', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'blocker', cardId: 'karaage', side: 'B', x: 1, y: 0, hp: 5 },
+  ]);
+  const actBlocked = getUnitActions(stBlocked, stBlocked.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterBlocked = reduceGame(stBlocked, actBlocked);
+  assert.equal(afterBlocked.units.find((u) => u.uid === 'f')!.y, 1);
+  assert.equal(afterBlocked.units.find((u) => u.uid === 'f')!.hp, 3);
+  assert.equal(afterBlocked.units.find((u) => u.uid === 'blocker')!.hp, 5);
+});
+
+test('佐々木カウント: increments at OWN turn end, wins at 3', () => {
+  let st = makeBattleState([
+    { uid: 'sasA', cardId: 'sasaki', side: 'A', x: 1, y: CENTER_ROW, centerCount: 0 },
+    { uid: 'foeB', cardId: 'ishi', side: 'B', x: 0, y: 0 },
+  ]);
+  // Turn 1 (A): pass -> centerCount = 1
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  assert.equal(st.units.find((u) => u.uid === 'sasA')!.centerCount, 1);
+  // Turn 2 (B): pass -> A's count does NOT change
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  assert.equal(st.units.find((u) => u.uid === 'sasA')!.centerCount, 1);
+  // Turn 3 (A): move sideways staying in CENTER_ROW -> centerCount = 2
+  st = reduceGame(st, { type: 'MOVE', uid: 'sasA', x: 2, y: CENTER_ROW, label: 'move' });
+  assert.equal(st.units.find((u) => u.uid === 'sasA')!.centerCount, 2);
+  // Turn 4 (B): pass
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  // Turn 5 (A): move sideways staying in CENTER_ROW -> centerCount = 3 -> SPECIAL WIN!
+  st = reduceGame(st, { type: 'MOVE', uid: 'sasA', x: 1, y: CENTER_ROW, label: 'move' });
+  assert.equal(st.winner, 'A');
+  assert.equal(st.winReason, 'sasaki');
+});
+
+test('封じ・移動不可: takes effect on target NEXT turn and expires after', () => {
+  // 書き込み規制 seals B's unit
+  let st = makeBattleState([
+    { uid: 'kiseiA', cardId: 'kisei', side: 'A', x: 1, y: 2 },
+    { uid: 'foeB', cardId: 'karaage', side: 'B', x: 1, y: 1, hp: 5 },
+  ]);
+  const sealAct = getUnitActions(st, st.units[0]).find((a) => a.type === 'ACTIVE')!;
+  st = reduceGame(st, sealAct);
+  // Now it's B's turn: foeB should have sealed === 1 (blocks active!)
+  assert.equal(st.turnSide, 'B');
+  const foeB = st.units.find((u) => u.uid === 'foeB')!;
+  assert.equal(foeB.sealed, 1);
+  assert.equal(getUnitActions(st, foeB).filter((a) => a.type === 'ACTIVE').length, 0);
+
+  // B passes, A passes -> B's NEXT turn -> sealed decrements to 0 -> active available again!
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+  assert.equal(st.units.find((u) => u.uid === 'foeB')!.sealed, 0);
+  assert.ok(getUnitActions(st, st.units.find((u) => u.uid === 'foeB')!).some((a) => a.type === 'ACTIVE'));
+
+  // ゆ虐の檻 trap -> 3 dmg + moveLock on next turn
+  let stTrap = makeBattleState([
+    { uid: 'oriA', cardId: 'ori', side: 'A', x: 0, y: 4 },
+    { uid: 'foeB', cardId: 'karaage', side: 'B', x: 1, y: 1, hp: 5 },
+  ]);
+  stTrap = reduceGame(stTrap, { type: 'ACTIVE', uid: 'oriA', x: 1, y: 2, label: '罠設置' });
+  // B steps onto (1,2)
+  stTrap = reduceGame(stTrap, { type: 'MOVE', uid: 'foeB', x: 1, y: 2, label: 'move' });
+  assert.equal(stTrap.units.find((u) => u.uid === 'foeB')!.hp, 2); // 5 - 3
+  // A passes -> B's next turn -> foeB has moveLock === 1 -> cannot move!
+  stTrap = reduceGame(stTrap, { type: 'PASS', label: '任意パス' });
+  assert.equal(stTrap.units.find((u) => u.uid === 'foeB')!.moveLock, 1);
+  assert.equal(
+    getUnitActions(stTrap, stTrap.units.find((u) => u.uid === 'foeB')!).filter((a) => a.type === 'MOVE').length,
+    0,
+  );
+});
+
+test('Erosion schedule matches v0.8 spec exactly', () => {
+  assert.equal(erosionDamageAt(5, 0, 0), 0);
+  assert.equal(erosionDamageAt(6, 0, 0), 1);
+  assert.equal(erosionDamageAt(6, 0, 4), 1);
+  assert.equal(erosionDamageAt(6, 0, 1), 0);
+  assert.equal(erosionDamageAt(8, 0, 1), 1);
+  assert.equal(erosionDamageAt(8, 0, 3), 1);
+  assert.equal(erosionDamageAt(8, 0, 2), 0);
+  assert.equal(erosionDamageAt(10, 1, 2), 1);
+  assert.equal(erosionDamageAt(12, 1, 2), 2);
+});
