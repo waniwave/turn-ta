@@ -1,0 +1,15 @@
+{
+  "name": "turn-ta-v0.8",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/engine.test.ts",
+    "sim": "node tests/sim.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.52.0"
+  }
+}
