@@ -2464,7 +2464,7 @@ function renderTitleScreen(): string {
       <div class="title-inner">
         <header class="title-hero">
           <div class="title-logo-lockup">
-            <h1 class="title-main-logo">ターンタ</h1>
+            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.webp" alt="ターンタ"></h1>
             <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
           </div>
           <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
@@ -2934,17 +2934,32 @@ function renderStorySelectScreen(): string {
 function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
   if (line.kind === 'finale') {
     return `
-      <div class="adv-finale-card">
-        <div class="adv-finale-andon">${renderAndonSvg('lit')}</div>
-        <div class="adv-finale-title">${escapeHtml(line.text)}</div>
-        <div class="adv-finale-sub">第1弾：基本セット 全4話 読了</div>
+      <div class="story-vn-finale-card">
+        <div class="story-vn-finale-andon">${renderAndonSvg('lit')}</div>
+        <div class="story-vn-finale-title">${escapeHtml(line.text)}</div>
+        <div class="story-vn-finale-sub">第1弾：基本セット 全4話 読了</div>
       </div>
+    `;
+  }
+
+  if (line.eventArt) {
+    return `
+      <figure class="story-vn-event-frame">
+        <img
+          class="story-vn-event-img"
+          src="${line.eventArt.src}"
+          alt="${escapeHtml(line.eventArt.alt)}"
+          width="384"
+          height="280"
+          decoding="async"
+        >
+      </figure>
     `;
   }
 
   if (line.mood === 'dark') {
     return `
-      <div class="adv-dark-lantern">
+      <div class="story-vn-dark-lantern">
         ${renderAndonSvg('dim')}
       </div>
     `;
@@ -2956,16 +2971,16 @@ function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
         const c = getCard(cid);
         const shape = getPieceShapeForCard(cid);
         return `
-          <div class="adv-piece-card">
-            <div class="piece side-A ${c.threat ? 'is-threat' : ''} adv-piece" data-shape="${shape}">
-              <div class="adv-piece-top">
-                <div class="adv-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
-                <div class="adv-piece-stat">
-                  <span class="adv-piece-hp"><span class="piece-hp-heart">♥</span>${c.hp}</span>
-                  ${renderMoveDotsSVG(c.move, 'move-dots adv-piece-dots')}
+          <div class="story-vn-piece-card">
+            <div class="piece side-A ${c.threat ? 'is-threat' : ''} story-vn-piece" data-shape="${shape}">
+              <div class="story-vn-piece-top">
+                <div class="story-vn-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+                <div class="story-vn-piece-stat">
+                  <span class="story-vn-piece-hp"><span class="piece-hp-heart">♥</span>${c.hp}</span>
+                  ${renderMoveDotsSVG(c.move, 'move-dots story-vn-piece-dots')}
                 </div>
               </div>
-              <div class="adv-piece-name">${escapeHtml(c.name)}</div>
+              <div class="story-vn-piece-name">${escapeHtml(c.name)}</div>
               ${c.threat ? '<span class="title-piece-threat-tag">要注意</span>' : ''}
             </div>
           </div>
@@ -2973,16 +2988,16 @@ function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
       })
       .join('');
 
-    return `<div class="adv-showcase-row">${piecesHtml}</div>`;
+    return `<div class="story-vn-showcase">${piecesHtml}</div>`;
   }
 
   if (line.kind === 'okami') {
     // Strictly never show maap.jpg for 女将 (identity kept hidden until Ep4 ending text)
     return `
-      <div class="adv-emblem kind-okami">
-        <div class="adv-emblem-icon">${renderAndonSvg('lit')}</div>
-        <div class="adv-emblem-name">女将</div>
-        <div class="adv-emblem-sub">ター宿・案内役</div>
+      <div class="story-vn-emblem kind-okami">
+        <div class="story-vn-emblem-icon">${renderAndonSvg('lit')}</div>
+        <div class="story-vn-emblem-name">女将</div>
+        <div class="story-vn-emblem-sub">ター宿・案内役</div>
       </div>
     `;
   }
@@ -2990,20 +3005,20 @@ function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
   if (line.kind === 'opponent') {
     const isAncient = ep.id === 4;
     return `
-      <div class="adv-emblem kind-opponent ${isAncient ? 'is-glowing-guest' : ''}">
-        <div class="adv-emblem-crest">${escapeHtml(ep.numeral)}</div>
-        <div class="adv-emblem-name">${escapeHtml(ep.opponentName)}</div>
-        <div class="adv-emblem-sub">${escapeHtml(ep.sceneLabel)}</div>
+      <div class="story-vn-emblem kind-opponent ${isAncient ? 'is-glowing-guest' : ''}">
+        <div class="story-vn-emblem-crest">${escapeHtml(ep.numeral)}</div>
+        <div class="story-vn-emblem-name">${escapeHtml(ep.opponentName)}</div>
+        <div class="story-vn-emblem-sub">${escapeHtml(ep.sceneLabel)}</div>
       </div>
     `;
   }
 
   if (line.kind === 'voice') {
     return `
-      <div class="adv-emblem kind-voice">
-        <div class="adv-emblem-crest">奥座敷の声</div>
-        <div class="adv-emblem-name">${escapeHtml(line.speaker || '')}</div>
-        <div class="adv-emblem-sub">ターム強さ議論スレ</div>
+      <div class="story-vn-emblem kind-voice">
+        <div class="story-vn-emblem-crest">奥座敷の声</div>
+        <div class="story-vn-emblem-name">${escapeHtml(line.speaker || '')}</div>
+        <div class="story-vn-emblem-sub">ターム強さ議論スレ</div>
       </div>
     `;
   }
@@ -3018,6 +3033,7 @@ function renderStoryAdvScreen(): string {
   const line = lines[idx];
   const isLast = idx === lines.length - 1;
   const phaseLabel = ui.storyAdvPhase === 'intro' ? '導入' : '結末';
+  const hasEventArt = Boolean(line.eventArt);
 
   const nextCue = isLast
     ? ui.storyAdvPhase === 'intro'
@@ -3029,16 +3045,17 @@ function renderStoryAdvScreen(): string {
 
   const sceneDecor =
     ep.scene === 'entrance'
-      ? `<div class="adv-noren"><span class="adv-noren-panel">タ</span><span class="adv-noren-panel">ー</span><span class="adv-noren-panel">宿</span></div>`
+      ? `<div class="story-vn-noren"><span class="story-vn-noren-panel">タ</span><span class="story-vn-noren-panel">ー</span><span class="story-vn-noren-panel">宿</span></div>`
       : ep.scene === 'bath'
-        ? `<div class="adv-noren is-bath"><span class="adv-noren-panel">ゆ</span><span class="adv-noren-panel">タ</span><span class="adv-noren-panel">ー</span></div><div class="adv-steam-layer" aria-hidden="true"></div>`
+        ? `<div class="story-vn-noren is-bath"><span class="story-vn-noren-panel">ゆ</span><span class="story-vn-noren-panel">タ</span><span class="story-vn-noren-panel">ー</span></div><div class="story-vn-steam" aria-hidden="true"></div>`
         : ep.scene === 'hall'
-          ? `<div class="adv-hall-pillars" aria-hidden="true"></div>`
-          : `<div class="adv-annex-sky" aria-hidden="true"></div><div class="adv-annex-fusuma" aria-hidden="true"></div>`;
+          ? `<div class="story-vn-pillars" aria-hidden="true"></div>`
+          : `<div class="story-vn-annex-sky" aria-hidden="true"></div><div class="story-vn-annex-fusuma" aria-hidden="true"></div>`;
 
   const stageClasses = [
-    'adv-stage',
+    'story-vn-stage',
     `scene-${ep.scene}`,
+    hasEventArt ? 'has-event-art' : '',
     line.mood === 'dark' ? 'mood-dark' : '',
     line.mood === 'finale' ? 'mood-finale' : '',
   ]
@@ -3046,44 +3063,44 @@ function renderStoryAdvScreen(): string {
     .join(' ');
 
   return `
-    <div class="story-adv-screen">
-      <div class="story-adv-inner">
-        <header class="adv-top-bar">
-          <button type="button" class="sub-back-btn adv-top-btn" data-action="open-story">← 話選択</button>
-          <div class="adv-header-meta">
-            <span class="adv-header-ep">${escapeHtml(ep.numeral)}・${phaseLabel}</span>
-            <span class="adv-header-title">${escapeHtml(ep.title)}</span>
+    <div class="story-vn-screen">
+      <div class="story-vn-inner">
+        <header class="story-vn-topbar">
+          <button type="button" class="sub-back-btn story-vn-back-btn" data-action="open-story">← 話選択</button>
+          <div class="story-vn-meta">
+            <span class="story-vn-ep">${escapeHtml(ep.numeral)}・${phaseLabel}</span>
+            <span class="story-vn-title">${escapeHtml(ep.title)}</span>
           </div>
-          <button type="button" class="adv-skip-btn" data-action="story-adv-skip">スキップ ▸▸</button>
+          <button type="button" class="story-vn-skip-btn" data-action="story-adv-skip">スキップ ▸▸</button>
         </header>
 
         <section class="${stageClasses}" data-action="story-adv-next" role="button" tabindex="0" aria-label="会話を進める">
-          ${line.mood ? '' : sceneDecor}
-          ${line.mood ? '' : `<div class="adv-scene-pill">${escapeHtml(ep.sceneLabel)}</div>`}
-          <div class="adv-stage-center">
+          ${line.mood || hasEventArt ? '' : sceneDecor}
+          ${line.mood ? '' : `<div class="story-vn-scene-pill">${escapeHtml(ep.sceneLabel)}</div>`}
+          <div class="story-vn-stage-center">
             ${renderStoryStageVisual(ep, line)}
           </div>
         </section>
 
-        <section class="adv-dialogue-box kind-${line.kind}" data-action="story-adv-next">
-          <div class="adv-box-head">
+        <section class="story-dlg-box kind-${line.kind}" data-action="story-adv-next">
+          <div class="story-dlg-head">
             ${
               line.speaker
-                ? `<span class="adv-speaker-tag kind-${line.kind}">${escapeHtml(line.speaker)}</span>`
-                : `<span class="adv-speaker-tag kind-narration">${line.kind === 'finale' ? '完' : '情景'}</span>`
+                ? `<span class="story-dlg-speaker kind-${line.kind}">${escapeHtml(line.speaker)}</span>`
+                : `<span class="story-dlg-speaker kind-narration">${line.kind === 'finale' ? '完' : '情景'}</span>`
             }
-            <span class="adv-progress">${idx + 1} / ${lines.length}</span>
+            <span class="story-dlg-progress">${idx + 1} / ${lines.length}</span>
           </div>
-          <div class="adv-text ${line.kind === 'narration' || line.kind === 'finale' ? 'is-narration' : ''}">
+          <div class="story-dlg-body ${line.kind === 'narration' || line.kind === 'finale' ? 'is-narration' : ''}">
             ${escapeHtml(line.text)}
           </div>
-          <div class="adv-box-foot">
+          <div class="story-dlg-foot">
             ${
               idx > 0
-                ? `<button type="button" class="adv-prev-btn" data-action="story-adv-prev">‹ 前の台詞</button>`
+                ? `<button type="button" class="story-dlg-prev-btn" data-action="story-adv-prev">‹ 前の台詞</button>`
                 : '<span></span>'
             }
-            <span class="adv-next-cue ${isLast ? 'is-final' : ''}">${nextCue}</span>
+            <span class="story-dlg-next-cue ${isLast ? 'is-final' : ''}">${nextCue}</span>
           </div>
         </section>
       </div>
