@@ -10,6 +10,11 @@ export type StorySpeakerKind =
   | 'narration'
   | 'finale';
 
+export interface StoryEventArt {
+  src: string;
+  alt: string;
+}
+
 export interface StoryLine {
   /** Speaker nameplate text; null for narration/stage direction or finale card */
   speaker: string | null;
@@ -17,6 +22,8 @@ export interface StoryLine {
   text: string;
   /** Optional card IDs to display as wooden pieces on the stage */
   showcaseCards?: string[];
+  /** Optional full-stage event illustration shown only on linked lines */
+  eventArt?: StoryEventArt;
   /** Optional visual mood override */
   mood?: 'dark' | 'finale';
 }
@@ -96,17 +103,29 @@ export const STORY_EPISODES: StoryEpisode[] = [
         speaker: '主人公',
         kind: 'protagonist',
         text: '「家の隣に穴ができていた。昨日までは駐車場だった気がする」',
+        eventArt: {
+          src: 'assets/story/ep1-hole-inn.jpg',
+          alt: '家の隣にできた穴と明かりの先のター宿の暖簾',
+        },
         mood: 'dark',
       },
       {
         speaker: '主人公',
         kind: 'protagonist',
         text: '「降りてみたら、廊下だった。やけに明るい」',
+        eventArt: {
+          src: 'assets/story/ep1-hole-inn.jpg',
+          alt: '家の隣にできた穴と明かりの先のター宿の暖簾',
+        },
       },
       {
         speaker: null,
         kind: 'narration',
         text: '（暖簾に『ター宿』の文字。奥から声が聞こえる）',
+        eventArt: {
+          src: 'assets/story/ep1-hole-inn.jpg',
+          alt: '家の隣にできた穴と明かりの先のター宿の暖簾',
+        },
       },
       {
         speaker: '奥の声A',
@@ -295,17 +314,29 @@ export const STORY_EPISODES: StoryEpisode[] = [
         kind: 'opponent',
         text: '「1ターン溜めれば、3〜4マス先の敵に3ダメージだ。近寄る前に終わる」',
         showcaseCards: ['ham'],
+        eventArt: {
+          src: 'assets/story/ep2-bath-ham.jpg',
+          alt: '湯けむりの風呂場と湯船の縁の宝石をちりばめた生ハーム',
+        },
       },
       {
         speaker: '主人公',
         kind: 'protagonist',
         text: '「それは困りますね」',
         showcaseCards: ['ham'],
+        eventArt: {
+          src: 'assets/story/ep2-bath-ham.jpg',
+          alt: '湯けむりの風呂場と湯船の縁の宝石をちりばめた生ハーム',
+        },
       },
       {
         speaker: '女将',
         kind: 'okami',
         text: '「生ハーム様は至近距離が死角で、動くとチャージも解けますので」',
+        eventArt: {
+          src: 'assets/story/ep2-bath-ham.jpg',
+          alt: '湯けむりの風呂場と湯船の縁の宝石をちりばめた生ハーム',
+        },
       },
       {
         speaker: '女将',
@@ -425,12 +456,20 @@ export const STORY_EPISODES: StoryEpisode[] = [
         kind: 'opponent',
         text: '「中央列で自分の手番を3回終えたら、俺の勝ち。お前が何点削ろうが関係ない。はいGG」',
         showcaseCards: ['sasaki'],
+        eventArt: {
+          src: 'assets/story/ep3-hall-debate.jpg',
+          alt: '座敷の大広間で中央列を囲んで議論する宿泊客たちのシルエット',
+        },
       },
       {
         speaker: '主人公',
         kind: 'protagonist',
         text: '「スレッドが盤面に乗っているんですか」',
         showcaseCards: ['sasaki'],
+        eventArt: {
+          src: 'assets/story/ep3-hall-debate.jpg',
+          alt: '座敷の大広間で中央列を囲んで議論する宿泊客たちのシルエット',
+        },
       },
       {
         speaker: '女将',
@@ -630,16 +669,28 @@ export const STORY_EPISODES: StoryEpisode[] = [
         speaker: '最古参の客',
         kind: 'opponent',
         text: '「ああ、すまないな、マープ」',
+        eventArt: {
+          src: 'assets/story/ep4-annex-maap.jpg',
+          alt: '離れの客間と女将マープ',
+        },
       },
       {
         speaker: '女将',
         kind: 'okami',
         text: '「いいえ、お気になさらず。……では、また後ほど」',
+        eventArt: {
+          src: 'assets/story/ep4-annex-maap.jpg',
+          alt: '離れの客間と女将マープ',
+        },
       },
       {
         speaker: null,
         kind: 'narration',
         text: '（女将、一礼して襖を閉める）',
+        eventArt: {
+          src: 'assets/story/ep4-annex-maap.jpg',
+          alt: '離れの客間と女将マープ',
+        },
       },
       {
         speaker: '主人公',
