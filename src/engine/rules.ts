@@ -34,19 +34,21 @@ export function aliveUnits(state: GameState, side?: Side): UnitState[] {
   return state.units.filter((u) => u.hp > 0 && (!side || u.side === side));
 }
 
+export const EROSION_MILESTONES = [12, 14, 16, 18] as const;
+
 export function erosionDamageAt(round: number, _x: number, y: number): 0 | 1 | 2 {
-  if (round >= 12) return 2;
-  if (round >= 10) return 1;
-  if (round >= 8 && (y <= 1 || y >= 3)) return 1;
-  if (round >= 6 && (y === 0 || y === 4)) return 1;
+  if (round >= 18) return 2;
+  if (round >= 16) return 1;
+  if (round >= 14 && (y <= 1 || y >= 3)) return 1;
+  if (round >= 12 && (y === 0 || y === 4)) return 1;
   return 0;
 }
 
 export function erosionPhaseLabel(round: number): string {
-  if (round >= 12) return '滅・全マス2';
-  if (round >= 10) return '焦・全マス1';
-  if (round >= 8) return '焦・2列目1';
-  if (round >= 6) return '焦・最後列1';
+  if (round >= 18) return '滅・全マス2';
+  if (round >= 16) return '焦・全マス1';
+  if (round >= 14) return '焦・2列目1';
+  if (round >= 12) return '焦・最後列1';
   return '侵食なし';
 }
 
@@ -62,67 +64,67 @@ export interface ErosionCountdown {
 }
 
 export function getErosionCountdown(round: number): ErosionCountdown {
-  if (round < 6) {
-    const rem = 6 - round;
+  if (round < 12) {
+    const rem = 12 - round;
     return {
       currentLevel: 0,
       currentLabel: '侵食なし',
       currentScope: '安全',
-      nextRound: 6,
+      nextRound: 12,
       roundsRemaining: rem,
-      nextSummary: '第6巡で最後列に焦げ目(1ダメ)',
+      nextSummary: '第12巡で最後列に焦げ目(1ダメ)',
       shortText:
         rem === 1
-          ? '次巡から侵食開始！（第6巡・最後列1）'
-          : `侵食開始まであと${rem}巡（第6巡・最後列1）`,
+          ? '次巡から侵食開始！（第12巡・最後列1）'
+          : `侵食開始まであと${rem}巡（第12巡・最後列1）`,
       urgent: rem === 1,
     };
   }
-  if (round < 8) {
-    const rem = 8 - round;
+  if (round < 14) {
+    const rem = 14 - round;
     return {
       currentLevel: 1,
       currentLabel: '焦・最後列1',
       currentScope: '最後列1ダメ',
-      nextRound: 8,
+      nextRound: 14,
       roundsRemaining: rem,
-      nextSummary: '第8巡で2列目まで焦げ目(1ダメ)',
+      nextSummary: '第14巡で2列目まで焦げ目(1ダメ)',
       shortText:
         rem === 1
-          ? '次は第8巡で2列目まで焦げ目（あと1巡）'
-          : `次は第8巡で2列目まで焦げ目（あと${rem}巡）`,
+          ? '次は第14巡で2列目まで焦げ目（あと1巡）'
+          : `次は第14巡で2列目まで焦げ目（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
-  if (round < 10) {
-    const rem = 10 - round;
+  if (round < 16) {
+    const rem = 16 - round;
     return {
       currentLevel: 1,
       currentLabel: '焦・2列目1',
       currentScope: '2列目まで1ダメ',
-      nextRound: 10,
+      nextRound: 16,
       roundsRemaining: rem,
-      nextSummary: '第10巡で全15マス焦げ目(1ダメ)',
+      nextSummary: '第16巡で全15マス焦げ目(1ダメ)',
       shortText:
         rem === 1
-          ? '次は第10巡で全マス焦げ目（あと1巡）'
-          : `次は第10巡で全マス焦げ目（あと${rem}巡）`,
+          ? '次は第16巡で全マス焦げ目（あと1巡）'
+          : `次は第16巡で全マス焦げ目（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
-  if (round < 12) {
-    const rem = 12 - round;
+  if (round < 18) {
+    const rem = 18 - round;
     return {
       currentLevel: 1,
       currentLabel: '焦・全マス1',
       currentScope: '全マス1ダメ',
-      nextRound: 12,
+      nextRound: 18,
       roundsRemaining: rem,
-      nextSummary: '第12巡で全マス「滅」(2ダメ加速)',
+      nextSummary: '第18巡で全マス「滅」(2ダメ加速)',
       shortText:
         rem === 1
-          ? '次は第12巡「滅」全マス2ダメ（あと1巡）'
-          : `次は第12巡「滅」全マス2ダメ（あと${rem}巡）`,
+          ? '次は第18巡「滅」全マス2ダメ（あと1巡）'
+          : `次は第18巡「滅」全マス2ダメ（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
@@ -136,6 +138,18 @@ export function getErosionCountdown(round: number): ErosionCountdown {
     shortText: '最大侵食「滅」発動中（毎巡全マス2ダメ）',
     urgent: true,
   };
+}
+
+/**
+ * Computes piecewise-linear gauge fill percent (0..100) aligned with the 4 stage markers:
+ * 12R = 52%, 14R = 68%, 16R = 84%, 18R = 100%.
+ */
+export function getErosionGaugePercent(round: number): number {
+  const clamped = Math.max(0, Math.min(18, round));
+  if (clamped <= 12) {
+    return (clamped / 12) * 52;
+  }
+  return 52 + ((clamped - 12) / 6) * 48;
 }
 
 export function isNewlyScorchedCell(round: number, x: number, y: number): boolean {
@@ -152,8 +166,8 @@ export interface ErosionPreview {
 
 /**
  * Pure read-only UI telegraph helper: returns preview info if (x, y) will take
- * new or increased erosion damage at the next scheduled erosion milestone.
- * Does NOT alter the official 6R/8R/10R/12R erosion schedule.
+ * new or increased erosion damage at the next scheduled erosion milestone
+ * (v1.5 official schedule: 12R/14R/16R/18R).
  */
 export function getErosionPreviewAt(
   round: number,
