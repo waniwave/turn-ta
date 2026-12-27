@@ -2791,11 +2791,12 @@ html, body {
 
 .title-logo-img {
   display: block;
-  width: 144px;
-  height: 144px;
+  width: auto;
+  max-width: 100%;
+  height: clamp(190px, 44vw, 260px);
   object-fit: contain;
-  margin: -18px 0 -10px;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.48));
+  margin: -6px 0 -4px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.52));
 }
 
 .title-main-logo {
@@ -3877,12 +3878,6 @@ html, body {
 
 /* Desktop responsive enhancements for v0.9 screens */
 @media (min-width: 860px) {
-  .title-logo-img {
-    width: 168px;
-    height: 168px;
-    margin: -20px 0 -12px;
-  }
-
   .dex-top-controls {
     flex-direction: row;
     align-items: center;
@@ -3920,9 +3915,8 @@ html, body {
   }
 
   .title-logo-img {
-    width: 108px;
-    height: 108px;
-    margin: -14px 0 -8px;
+    height: clamp(190px, 44vw, 260px);
+    margin: -8px 0 -6px;
   }
 
   .title-catchcopy {
@@ -4956,4 +4950,306 @@ html, body {
   }
 }
 
-.title-logo-img{height:clamp(190px,44vw,260px);width:auto;display:block;margin:0 auto;}
+/* ==========================================================================
+   v1.3 ON-PIECE ACTIVE SKILL UI (Range Highlight + Piece Action Dock)
+   Strictly adheres to design-spec-c.md 6-color palette & zero-scroll
+   ========================================================================== */
+
+/* Theoretical active range highlight (shown even on empty/unoccupied cells) */
+.cell.hl-range::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: 1;
+  border: 2px dashed rgba(226, 85, 63, 0.62);
+  border-radius: 3px;
+  background: rgba(242, 182, 72, 0.12);
+  pointer-events: none;
+}
+
+.cell.hl-range.hl-range-focus::before {
+  border-color: var(--accent-vermilion);
+  background: rgba(226, 85, 63, 0.16);
+}
+
+/* Keep center label visible when col-0 center cell is in range */
+.cell.is-center.col-0.hl-range::before {
+  content: '中央';
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 1px 2px;
+  inset: 2px;
+  top: 2px;
+  left: 2px;
+  opacity: 0.95;
+  color: var(--ink-muted);
+}
+
+/* Emphasize active / heal targets when active mode is explicitly focused */
+.cell.hl-active.hl-active-focus::after {
+  background: rgba(226, 85, 63, 0.34);
+  box-shadow: inset 0 0 0 3.5px var(--accent-vermilion), inset 0 0 12px rgba(242, 182, 72, 0.55);
+  animation: activeTargetPulse 1.15s ease-in-out infinite;
+}
+
+.cell.hl-heal.hl-active-focus::after {
+  background: rgba(108, 200, 189, 0.38);
+  box-shadow: inset 0 0 0 3.5px var(--accent-amber), inset 0 0 10px rgba(108, 200, 189, 0.5);
+  animation: activeTargetPulse 1.15s ease-in-out infinite;
+}
+
+/* Selected intermediate rush square for Neko multi-enemy rush */
+.cell.hl-rush-origin::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(242, 182, 72, 0.28);
+  box-shadow: inset 0 0 0 3px var(--accent-amber);
+  pointer-events: none;
+}
+
+/* Crisp corner target badge on directly tappable active/heal cells */
+.cell-target-tag {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 6;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 2px;
+  border: 1px solid var(--bg-night);
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(23, 26, 46, 0.55);
+}
+
+.cell-target-tag.is-active {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+.cell-target-tag.is-heal {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+/* Floating wooden nameplate dock attached right next to the selected piece */
+.piece-action-dock {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px 5px;
+  min-width: 122px;
+  max-width: calc(100% - 8px);
+  background: rgba(23, 26, 46, 0.96);
+  border: 2px solid var(--accent-amber);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--bg-night);
+  animation: dockPopIn 0.14s cubic-bezier(0.22, 1.25, 0.36, 1);
+  pointer-events: auto;
+}
+
+.piece-action-dock.dock-col-0 {
+  left: 4px;
+}
+
+.piece-action-dock.dock-col-1 {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.piece-action-dock.dock-col-2 {
+  right: 4px;
+}
+
+/* Subtle pointer caret toward selected piece */
+.piece-action-dock.pos-above::after,
+.piece-action-dock.pos-below::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: rgba(23, 26, 46, 0.96);
+  border-right: 2px solid var(--accent-amber);
+  border-bottom: 2px solid var(--accent-amber);
+  pointer-events: none;
+}
+
+.piece-action-dock.pos-above::after {
+  bottom: -6px;
+  transform: rotate(45deg);
+}
+
+.piece-action-dock.pos-below::after {
+  top: -6px;
+  transform: rotate(-135deg);
+}
+
+.piece-action-dock.dock-col-0.pos-above::after,
+.piece-action-dock.dock-col-0.pos-below::after {
+  left: 24px;
+}
+
+.piece-action-dock.dock-col-1.pos-above::after,
+.piece-action-dock.dock-col-1.pos-below::after {
+  left: calc(50% - 4px);
+}
+
+.piece-action-dock.dock-col-2.pos-above::after,
+.piece-action-dock.dock-col-2.pos-below::after {
+  right: 24px;
+}
+
+.piece-dock-btns {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.piece-dock-btn {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 54px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-muted);
+  background: rgba(74, 78, 105, 0.32);
+  color: var(--surface-wood);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.piece-dock-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.piece-dock-btn.btn-dock-move.is-on {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+  border-color: var(--surface-wood);
+}
+
+.piece-dock-btn.btn-dock-active.is-ready {
+  border-color: var(--accent-vermilion);
+  background: rgba(226, 85, 63, 0.28);
+  color: var(--surface-wood);
+}
+
+.piece-dock-btn.btn-dock-active.is-on {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 8px rgba(226, 85, 63, 0.5);
+}
+
+.piece-dock-btn.is-disabled,
+.piece-dock-btn:disabled {
+  background: rgba(74, 78, 105, 0.2);
+  color: rgba(239, 230, 208, 0.45);
+  border-color: rgba(74, 78, 105, 0.65);
+  cursor: not-allowed;
+}
+
+.piece-dock-reason {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  padding: 2px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.piece-dock-reason.is-blocked {
+  background: rgba(74, 78, 105, 0.55);
+  color: var(--accent-amber);
+  border: 1px solid rgba(242, 182, 72, 0.45);
+}
+
+.piece-dock-reason.is-charge {
+  background: rgba(242, 182, 72, 0.2);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+}
+
+.piece-dock-reason.is-guide {
+  background: rgba(226, 85, 63, 0.22);
+  color: var(--surface-wood);
+  border: 1px solid rgba(226, 85, 63, 0.6);
+}
+
+/* Bottom deck concise guide text */
+.deck-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--bg-night);
+}
+
+.deck-hint.is-active {
+  color: var(--accent-vermilion);
+}
+
+.deck-hint.is-warn {
+  color: var(--ink-muted);
+}
+
+.banzuke-card.is-threat .deck-hint,
+.banzuke-card.is-threat .deck-hint.is-active {
+  color: var(--surface-wood);
+}
+
+.banzuke-card.is-threat .deck-hint.is-warn {
+  color: var(--accent-amber);
+}
+
+@keyframes activeTargetPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes dockPopIn {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (max-height: 700px) and (max-width: 859px) {
+  .piece-action-dock {
+    padding: 3px 4px;
+    min-width: 112px;
+  }
+
+  .piece-dock-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+    min-width: 48px;
+  }
+
+  .piece-dock-reason {
+    font-size: 9px;
+  }
+}
