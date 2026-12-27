@@ -1700,9 +1700,12 @@ html, body {
 }
 
 .erosion-stage-tag {
-  font-family: 'Dela Gothic One', sans-serif;
-  font-size: 9.5px;
-  padding: 1px 5px;
+  font-family: 'Zen Kaku Gothic New', sans-serif;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  padding: 2px 6px;
   border-radius: 2px;
   background: var(--ink-muted);
   color: var(--surface-wood);
@@ -5251,5 +5254,431 @@ html, body {
 
   .piece-dock-reason {
     font-size: 9px;
+  }
+}
+
+/* ==========================================================================
+   v1.4 EROSION TELEGRAPH (PREVIEW HIGHLIGHT + EMPHASIZED COUNTDOWN)
+   AND LARGE COMBAT DAMAGE / HEAL POP-UPS (NON-CONFLICTING WITH CUT-INS)
+   Strictly adheres to design-spec-c.md 6-color palette & zero-scroll
+   ========================================================================== */
+
+/* --- 1. Board Erosion Preview Telegraph --- */
+.erosion-preview-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(242, 182, 72, 0.22) 0px,
+      rgba(242, 182, 72, 0.22) 5px,
+      transparent 5px,
+      transparent 11px
+    ),
+    linear-gradient(rgba(242, 182, 72, 0.14), rgba(226, 85, 63, 0.08));
+  box-shadow: inset 0 0 0 2px rgba(242, 182, 72, 0.78);
+}
+
+.erosion-preview-layer::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1.5px dashed rgba(226, 85, 63, 0.55);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.erosion-preview-layer.is-imminent {
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(242, 182, 72, 0.34) 0px,
+      rgba(242, 182, 72, 0.34) 5px,
+      rgba(226, 85, 63, 0.14) 5px,
+      rgba(226, 85, 63, 0.14) 11px
+    ),
+    linear-gradient(rgba(242, 182, 72, 0.24), rgba(226, 85, 63, 0.18));
+  box-shadow: inset 0 0 0 2.5px var(--accent-amber), inset 0 0 10px rgba(226, 85, 63, 0.34);
+  animation: erosionPreviewPulse 1.35s ease-in-out infinite;
+}
+
+.erosion-preview-layer.is-imminent::after {
+  border: 2px dashed var(--accent-vermilion);
+}
+
+/* Escalation preview (10R-11R -> 12R 滅-2) overlays lightly on top of lv-1 erosion without obscuring 焦 */
+.erosion-preview-layer.is-lv2 {
+  z-index: 1;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px rgba(242, 182, 72, 0.85);
+}
+
+.erosion-preview-layer.is-lv2::after {
+  inset: 2px;
+  border: 1.5px dashed var(--accent-amber);
+}
+
+.erosion-preview-layer.is-lv2.is-imminent {
+  background: linear-gradient(rgba(242, 182, 72, 0.14), rgba(226, 85, 63, 0.18));
+  box-shadow: inset 0 0 0 2.5px var(--accent-amber), inset 0 0 10px rgba(242, 182, 72, 0.4);
+  animation: erosionPreviewPulse 1.2s ease-in-out infinite;
+}
+
+/* Empty-cell center preview watermark */
+.erosion-preview-watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.erosion-preview-round {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: clamp(11px, 2.9vw, 15px);
+  line-height: 1.05;
+  color: rgba(23, 26, 46, 0.56);
+  text-shadow: 0 1px 0 rgba(239, 230, 208, 0.85);
+}
+
+.erosion-preview-dmg {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(226, 85, 63, 0.82);
+}
+
+.erosion-preview-watermark.is-imminent .erosion-preview-round {
+  color: var(--accent-vermilion);
+  text-shadow: 0 1px 0 var(--surface-wood);
+}
+
+.erosion-preview-watermark.is-imminent .erosion-preview-dmg {
+  color: var(--bg-night);
+}
+
+/* Corner preview tag (bottom-left — stays visible even under pieces and never collides with top/right badges) */
+.erosion-preview-badge {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  z-index: 5;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 8px;
+  line-height: 1;
+  padding: 1.5px 4px;
+  border-radius: 2px;
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(23, 26, 46, 0.45);
+  white-space: nowrap;
+}
+
+.erosion-preview-badge.is-imminent {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border: 1.5px solid var(--accent-vermilion);
+  box-shadow: 0 1px 4px rgba(226, 85, 63, 0.65);
+  animation: previewBadgePulse 1.2s ease-in-out infinite;
+}
+
+.erosion-preview-badge.is-lv2 {
+  font-size: 7.5px;
+  padding: 1px 3px;
+  opacity: 0.92;
+}
+
+.erosion-preview-badge.is-lv2.is-imminent {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--accent-amber);
+  opacity: 1;
+}
+
+/* --- 2. Emphasized Erosion Countdown HUD --- */
+.erosion-hud.is-imminent {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 1px rgba(242, 182, 72, 0.55), inset 0 0 10px rgba(242, 182, 72, 0.16);
+}
+
+.erosion-cd-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 1.1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border: 1.5px solid var(--accent-amber);
+  white-space: nowrap;
+}
+
+.erosion-cd-pill.is-imminent {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border-color: var(--accent-vermilion);
+  box-shadow: 0 0 6px rgba(242, 182, 72, 0.65);
+  animation: milestonePulse 1.1s ease-in-out infinite;
+}
+
+.erosion-cd-pill.is-max {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--surface-wood);
+}
+
+.erosion-countdown-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.erosion-countdown-text > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erosion-preview-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--accent-amber) 0px,
+    var(--accent-amber) 2.5px,
+    var(--bg-night) 2.5px,
+    var(--bg-night) 5px
+  );
+  border: 1px solid var(--accent-amber);
+}
+
+.erosion-preview-swatch.is-imminent {
+  border-color: var(--accent-vermilion);
+  box-shadow: 0 0 4px var(--accent-amber);
+}
+
+.erosion-step.is-next {
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  background: rgba(242, 182, 72, 0.14);
+}
+
+.erosion-step.next-soon {
+  border-color: var(--accent-vermilion);
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  font-weight: 700;
+}
+
+/* --- 3. Smart Cut-in Placement (Top vs Bottom so target pieces stay unobstructed) --- */
+.cutin-host.cutin-top {
+  align-items: flex-start;
+  padding: 36px 8px 8px;
+}
+
+/* --- 4. Large Pop-up Damage & Heal Numbers (Dedicated Top Layer above Board & Cut-ins) --- */
+.board-pop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.combat-pop {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation-name: combatPopFloat;
+  animation-duration: var(--pop-dur, 1180ms);
+  animation-delay: var(--pop-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+.combat-pop-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: clamp(32px, 9.2vw, 44px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 6px var(--bg-night);
+  filter: drop-shadow(0 0 2px var(--surface-wood)) drop-shadow(0 3px 0 var(--bg-night));
+}
+
+.combat-pop.is-dmg .combat-pop-num {
+  color: var(--accent-vermilion);
+}
+
+.combat-pop.is-dmg.is-heavy .combat-pop-num {
+  font-size: clamp(38px, 10.8vw, 52px);
+  color: var(--accent-amber);
+  -webkit-text-stroke: 7px var(--bg-night);
+  filter: drop-shadow(0 0 3px var(--accent-vermilion)) drop-shadow(0 4px 0 var(--bg-night));
+}
+
+.combat-pop.is-dmg.is-erosion .combat-pop-num {
+  color: var(--accent-vermilion);
+  filter: drop-shadow(0 0 3px var(--accent-amber)) drop-shadow(0 3px 0 var(--bg-night));
+}
+
+.combat-pop.is-heal .combat-pop-num {
+  color: var(--accent-teal);
+  filter: drop-shadow(0 0 3px var(--surface-wood)) drop-shadow(0 3px 0 var(--bg-night));
+}
+
+.combat-pop.is-heal.is-heavy .combat-pop-num {
+  font-size: clamp(36px, 10vw, 48px);
+}
+
+.combat-pop-tag {
+  margin-top: 1px;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--bg-night);
+  box-shadow: 0 2px 4px rgba(23, 26, 46, 0.55);
+  white-space: nowrap;
+}
+
+.combat-pop.is-dmg .combat-pop-tag {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+.combat-pop.is-dmg.is-heavy .combat-pop-tag,
+.combat-pop.is-dmg.is-destroyed .combat-pop-tag {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
+.combat-pop.is-dmg.is-erosion .combat-pop-tag {
+  background: var(--bg-night);
+  color: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+}
+
+.combat-pop.is-heal .combat-pop-tag {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+  border-color: var(--bg-night);
+}
+
+@keyframes erosionPreviewPulse {
+  0%, 100% {
+    opacity: 0.96;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes previewBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes combatPopFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -18%) scale(0.32);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -62%) scale(1.26);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -56%) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translate(-50%, -74%) scale(1.03);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -106%) scale(0.92);
+  }
+}
+
+@media (max-height: 700px) and (max-width: 859px) {
+  .erosion-cd-pill {
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+
+  .erosion-preview-badge {
+    font-size: 7.5px;
+    padding: 1px 3px;
+  }
+
+  .combat-pop-num {
+    font-size: 28px;
+    -webkit-text-stroke: 5px var(--bg-night);
+  }
+
+  .combat-pop.is-dmg.is-heavy .combat-pop-num {
+    font-size: 34px;
+  }
+}
+
+@media (min-width: 860px) {
+  .erosion-preview-badge {
+    font-size: 9px;
+    padding: 2px 5px;
+  }
+
+  .erosion-cd-pill {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+
+  .combat-pop-num {
+    font-size: 46px;
+    -webkit-text-stroke: 7px var(--bg-night);
+  }
+
+  .combat-pop.is-dmg.is-heavy .combat-pop-num {
+    font-size: 54px;
+  }
+
+  .combat-pop-tag {
+    font-size: 11px;
+    padding: 2px 7px;
   }
 }
