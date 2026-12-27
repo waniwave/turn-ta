@@ -37,6 +37,8 @@ export interface StoryEpisode {
   themeSummary: string;
   scene: StorySceneId;
   sceneLabel: string;
+  /** True for Episode 1 complete fixed tutorial (scripted draft, placement & 19-turn battle) */
+  isFixedTutorial?: boolean;
   /** Fixed 3-card CPU composition per script specification */
   cpuPicks: [string, string, string];
   /** Tiered tutorial CPU difficulty (normal match CPU stays unchanged) */
@@ -76,24 +78,25 @@ export const STORY_EPISODES: StoryEpisode[] = [
     title: '隣の穴と、唐揚げと、猫パンチ',
     opponentName: '常連客・タナカ',
     opponentShort: 'タナカ',
-    themeSummary: '基本操作・突進・押し出し・侵食',
+    themeSummary: '完全チュートリアル・基本操作・位置干渉・控え出撃',
     scene: 'entrance',
     sceneLabel: 'ター宿・玄関廊下',
-    cpuPicks: ['karaage', 'neko', 'celebu'],
+    isFixedTutorial: true,
+    cpuPicks: ['ham', 'sokudo', 'nafuda'],
     cpuDifficulty: 'story1',
     playerDraftPool: [
-      'karaage',
-      'neko',
+      'ham',
+      'wani',
+      'sokudo',
+      'kisei',
       'celebu',
-      'ishi',
-      'uyu',
-      'doctor',
       'dangan',
       'nafuda',
-      'taakaku',
+      'karaage',
+      'neko',
     ],
-    recommendedCards: ['karaage', 'doctor', 'taakaku'],
-    draftHint: '札を3枚選択（推奨：唐揚げコンボ・ドクターム・ター角など）',
+    recommendedCards: ['wani', 'celebu', 'dangan'],
+    draftHint: '女将の案内に従って3枚を選択（完全固定チュートリアル）',
     battleFirst: 'A',
     intro: [
       {
@@ -211,14 +214,14 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「……では、どうぞ。お茶はあとでお持ちします」',
+        text: '「初めてでございましょうから、この一局はわたくしが横でご案内いたします。……お茶はあとでお持ちします」',
       },
     ],
     epilogue: [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「……マジかよ。押し出されて侵食で落ちた」',
+        text: '「……マジかよ。生ハームがワニに引きずり出されて、そのまま押し切られた」',
       },
       {
         speaker: '主人公',
@@ -298,7 +301,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: 'ミズノ',
         kind: 'opponent',
-        text: '「近接なんて古いんだよ。これを見ろ。『宝石をちりばめた生ハーム』だ」',
+        text: '「タナカの雑な使い方とは違うんだよ。これを見ろ。『宝石をちりばめた生ハーム』の本気の構築だ」',
       },
       {
         speaker: null,
@@ -309,13 +312,13 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '主人公',
         kind: 'protagonist',
-        text: '「赤い札ですね」',
+        text: '「さっきも見た赤い札ですね」',
         showcaseCards: ['ham'],
       },
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「朱色の札は『要注意』でございます。放置しますと、だいたい負けます」',
+        text: '「はい。朱色の札は『要注意』でございます。放置しますと、だいたい負けます」',
         showcaseCards: ['ham'],
       },
       {
