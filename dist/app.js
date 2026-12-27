@@ -245,7 +245,7 @@
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u59276\uFF0F\u96A3\u63A53\u30C0\u30E1\uFF09\u306B\u5909\u8EAB\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u306A\u3089HP6\u5168\u56DE\u5FA9",
+      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u5473\u65B9\u96A3\u63A5\u3060\u3051\u3067\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u59276\uFF0F\u96A3\u63A53\u30C0\u30E1\uFF09\u306B\u5909\u8EAB\u53EF\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u306A\u3089HP6\u5168\u56DE\u5FA9",
       artPath: "assets/cards/exp02/turmeric_rice.jpg",
       keywords: ["\u8ABF\u5408", "\u5909\u8EAB"]
     },
@@ -257,7 +257,7 @@
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u524D1\u30DE\u30B9\u3068\u305D\u306E\u5DE6\u53F3\u306E\u6575\u306B\u30822\u30C0\u30E1\u30FC\u30B8\uFF08\u6A2A3\u30DE\u30B9\u7BC4\u56F2\uFF09",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u524D1\u30DE\u30B9\u3068\u305D\u306E\u5DE6\u53F3\u306E\u6575\u306B\u30823\u30C0\u30E1\u30FC\u30B8\uFF08\u6A2A3\u30DE\u30B9\u7BC4\u56F2\uFF09",
       artPath: "assets/cards/exp02/spicy_thali.jpg",
       keywords: ["\u8ABF\u5408", "\u7BC4\u56F2\u653B\u6483"]
     },
@@ -265,13 +265,13 @@
       id: "second_day_pot",
       expansionId: "exp02",
       name: "\u4E8C\u65E5\u76EE\u306E\u934B",
-      hp: 6,
+      hp: 5,
       move: "none",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u30C0\u30E1\u30FC\u30B8\u304C3\u306B\u306A\u308B",
+      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3092\u8FFD\u52A0",
       artPath: "assets/cards/exp02/second_day_pot.jpg",
-      keywords: ["\u8ABF\u5408"]
+      keywords: ["\u8ABF\u5408", "\u62BC\u3057\u51FA\u3057"]
     },
     // 対策カード（5枚）
     {
@@ -294,7 +294,7 @@
       move: "diag",
       counters: ["turmeric_rice", "second_day_pot", "maap"],
       role: "\u5BFE\u7B56\uFF08\u30AB\u30EC\u30FC\u30FB\u4E8C\u65E5\u76EE\u306E\u934B\u30FB\u30DE\u30FC\u30D7\uFF09",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u30AB\u30EC\u30FC\u300F\u307E\u305F\u306FHP6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
+      text: "\u96A3\u63A51\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u30AB\u30EC\u30FC\u300F\u307E\u305F\u306FHP6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/rakkyo.jpg",
       keywords: ["\u7279\u52B9"]
     },
@@ -383,10 +383,10 @@
       id: "big_naan",
       expansionId: "exp02",
       name: "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09",
-      hp: 6,
+      hp: 5,
       move: "orth",
       role: "\u8010\u4E45\u8ABF\u5408",
-      text: "\u524D1\u30DE\u30B9\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u81EA\u5206\u306EHP\u30922\u56DE\u5FA9",
+      text: "\u524D1\u30DE\u30B9\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u81EA\u5206\u306EHP\u30921\u56DE\u5FA9",
       artPath: "assets/cards/exp02/big_naan.jpg",
       keywords: ["\u8ABF\u5408", "\u56DE\u5FA9"]
     },
@@ -397,7 +397,7 @@
       hp: 3,
       move: "jump",
       role: "\u8DF3\u8E8D\u9AD8\u706B\u529B",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A3\u30C0\u30E1\u30FC\u30B8",
+      text: "\u524D1\u30DE\u30B9\u306B3\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A4\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/garam_masala.jpg",
       keywords: ["2\u30DE\u30B9\u8DF3\u8E8D", "\u8ABF\u5408"]
     },
@@ -427,7 +427,7 @@
       id: "burnt_onion",
       expansionId: "exp02",
       name: "\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E",
-      hp: 5,
+      hp: 4,
       move: "none",
       role: "\u8EFD\u6E1B\u58C1",
       text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306E\u88AB\u30C0\u30E1\u30FC\u30B8-1\uFF08\u4FB5\u98DF\u9664\u304F\uFF09",
@@ -1021,14 +1021,24 @@
         } else {
           const chougou = isChougouActive(state, u);
           const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-          for (const f of adjFoes) {
+          if (adjFoes.length > 0) {
+            for (const f of adjFoes) {
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: f.uid,
+                x: f.x,
+                y: f.y,
+                label: chougou ? `\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${1 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF0B\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB` : `\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+              });
+            }
+          } else if (chougou) {
             acts.push({
               type: "ACTIVE",
               uid: u.uid,
-              targetUid: f.uid,
-              x: f.x,
-              y: f.y,
-              label: chougou ? `\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${1 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF0B\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB` : `\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+              x: u.x,
+              y: u.y,
+              label: `\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u3010\u8ABF\u5408\u3011: \u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB`
             });
           }
         }
@@ -1049,7 +1059,7 @@
                 targetUid: primary.uid,
                 x: primary.x,
                 y: primary.y,
-                label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u6A2A3\u30DE\u30B9\u7BC4\u56F2\u306B${2 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF08${targets.length}\u4F53\uFF09`
+                label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u6A2A3\u30DE\u30B9\u7BC4\u56F2\u306B${3 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF08${targets.length}\u4F53\uFF09`
               });
             }
           }
@@ -1068,7 +1078,7 @@
       case "second_day_pot": {
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
+        const dmg = 2 + bonus;
         for (const f of foes.filter((foe) => {
           const dy = (foe.y - u.y) * frontDir(u.side);
           return foe.x === u.x && dy >= 1 && dy <= 2;
@@ -1079,7 +1089,7 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: chougou ? `\u4E8C\u65E5\u76EE\u306E\u934B\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u4E8C\u65E5\u76EE\u306E\u934B: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            label: chougou ? `\u4E8C\u65E5\u76EE\u306E\u934B\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057` : `\u4E8C\u65E5\u76EE\u306E\u934B: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -1097,15 +1107,15 @@
         }
         break;
       case "rakkyo":
-        if (isFrontFoe) {
-          const dmg = isFrontFoe.isCurry || isFrontFoe.hp >= 6 ? 4 : 2;
+        for (const f of adjFoes) {
+          const dmg = f.isCurry || f.hp >= 6 ? 4 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: `\u3089\u3063\u304D\u3087\u3046: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u3089\u3063\u304D\u3087\u3046: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -1219,7 +1229,7 @@
             targetUid: isFrontFoe.uid,
             x: isFrontFoe.x,
             y: isFrontFoe.y,
-            label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP2\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8`
+            label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -1227,14 +1237,14 @@
         if (isFrontFoe) {
           const chougou = isChougouActive(state, u);
           const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 3 : 2) + bonus;
+          const dmg = (chougou ? 4 : 3) + bonus;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
             targetUid: isFrontFoe.uid,
             x: isFrontFoe.x,
             y: isFrontFoe.y,
-            label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u524D\u306B3\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -1987,22 +1997,24 @@
         break;
       // ===== EXP02 カレー編（18枚） =====
       case "turmeric_rice":
-        if (target && target.side !== u.side) {
-          if (u.isCurry) {
+        if (u.isCurry) {
+          if (target && target.side !== u.side) {
             emitActiveUse(st, u, "\u30AB\u30EC\u30FC\uFF08\u96A3\u63A53\u30C0\u30E1\uFF09", "attack", {
               targetUid: target.uid,
               toX: target.x,
               toY: target.y
             });
             applyDamage(st, target, 3, "\u30AB\u30EC\u30FC", { bySide: u.side });
-          } else {
-            const chougou = isChougouActive(st, u);
-            const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-            const dmg = 1 + bonus;
-            if (chougou) {
-              st.stats.chougouCount++;
-              st.stats.curryTransformCount++;
-              const withTurmeric = hasAdjacentTurmericAt(st, u, u.x, u.y);
+          }
+        } else {
+          const chougou = isChougouActive(st, u);
+          if (chougou) {
+            st.stats.chougouCount++;
+            st.stats.curryTransformCount++;
+            const withTurmeric = hasAdjacentTurmericAt(st, u, u.x, u.y);
+            if (target && target.side !== u.side) {
+              const bonus = getChougouDamageBonusAt(st, u, u.x, u.y);
+              const dmg = 1 + bonus;
               emitActiveUse(
                 st,
                 u,
@@ -2016,38 +2028,50 @@
                 }
               );
               applyDamage(st, target, dmg, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\uFF08\u8ABF\u5408\uFF09", { bySide: u.side });
-              u.isCurry = true;
-              u.maxhp = 6;
-              const beforeHp = u.hp;
-              u.hp = withTurmeric ? 6 : Math.min(6, u.hp + 2);
-              st.log.push(
-                withTurmeric ? `\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u3068\u8ABF\u5408\u3057\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\uFF01\uFF08HP6\u5168\u56DE\u5FA9\uFF09` : `\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u304C\u8ABF\u5408\u3067\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\uFF01\uFF08HP${beforeHp}\u2192${u.hp}/6\uFF09`
-              );
-              st.lastEvents.push({
-                type: "curry_transform",
-                uid: u.uid,
-                side: u.side,
-                hp: u.hp,
-                fullHeal: withTurmeric
-              });
-              if (u.hp > beforeHp) {
-                st.lastEvents.push({
-                  type: "heal",
-                  uid: u.uid,
-                  cardId: u.cardId,
-                  amount: u.hp - beforeHp,
-                  x: u.x,
-                  y: u.y
-                });
-              }
             } else {
-              emitActiveUse(st, u, "\u30E9\u30A4\u30B9\u6253\u3061\uFF081\u30C0\u30E1\uFF09", "attack", {
-                targetUid: target.uid,
-                toX: target.x,
-                toY: target.y
-              });
-              applyDamage(st, target, 1, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", { bySide: u.side });
+              emitActiveUse(
+                st,
+                u,
+                withTurmeric ? `\u8ABF\u5408\u30FB\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB\uFF08HP6\u5168\u56DE\u5FA9\uFF09` : `\u8ABF\u5408\u30FB\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB\uFF08HP+2\uFF09`,
+                "transform",
+                {
+                  toX: u.x,
+                  toY: u.y,
+                  chougou: true
+                }
+              );
             }
+            u.isCurry = true;
+            u.maxhp = 6;
+            const beforeHp = u.hp;
+            u.hp = withTurmeric ? 6 : Math.min(6, u.hp + 2);
+            st.log.push(
+              withTurmeric ? `\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u3068\u8ABF\u5408\u3057\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\uFF01\uFF08HP6\u5168\u56DE\u5FA9\uFF09` : `\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u304C\u8ABF\u5408\u3067\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\uFF01\uFF08HP${beforeHp}\u2192${u.hp}/6\uFF09`
+            );
+            st.lastEvents.push({
+              type: "curry_transform",
+              uid: u.uid,
+              side: u.side,
+              hp: u.hp,
+              fullHeal: withTurmeric
+            });
+            if (u.hp > beforeHp) {
+              st.lastEvents.push({
+                type: "heal",
+                uid: u.uid,
+                cardId: u.cardId,
+                amount: u.hp - beforeHp,
+                x: u.x,
+                y: u.y
+              });
+            }
+          } else if (target && target.side !== u.side) {
+            emitActiveUse(st, u, "\u30E9\u30A4\u30B9\u6253\u3061\uFF081\u30C0\u30E1\uFF09", "attack", {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            });
+            applyDamage(st, target, 1, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", { bySide: u.side });
           }
         }
         break;
@@ -2062,7 +2086,7 @@
             );
             if (hits.length > 0) {
               st.stats.chougouCount++;
-              const dmg = 2 + bonus;
+              const dmg = 3 + bonus;
               emitActiveUse(st, u, `\u8ABF\u5408\u30FB\u6A2A3\u30DE\u30B9\u6FC0\u8F9B\uFF08${dmg}\u30C0\u30E1\uFF09`, "aoe", {
                 targetUid: hits[0].uid,
                 toX: u.x,
@@ -2091,13 +2115,13 @@
         if (target && target.side !== u.side) {
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 3 : 2) + bonus;
+          const dmg = 2 + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u4E8C\u65E5\u76EE\u306E\u716E\u8FBC\u307F\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u716E\u8FBC\u307F\u5C04\u6483\uFF082\u30C0\u30E1\uFF09",
-            "attack",
+            chougou ? `\u8ABF\u5408\u30FB\u4E8C\u65E5\u76EE\u306E\u716E\u8FBC\u307F\uFF08${dmg}\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09` : "\u716E\u8FBC\u307F\u5C04\u6483\uFF082\u30C0\u30E1\uFF09",
+            chougou ? "push" : "attack",
             {
               targetUid: target.uid,
               toX: target.x,
@@ -2106,6 +2130,9 @@
             }
           );
           applyDamage(st, target, dmg, "\u4E8C\u65E5\u76EE\u306E\u934B", { bySide: u.side });
+          if (chougou && target.hp > 0) {
+            pushUnit(st, target, 0, frontDir(u.side), "push");
+          }
         }
         break;
       case "fukujinzuke":
@@ -2279,7 +2306,7 @@
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u713C\u304D\u305F\u3066\u5927\u30CA\u30F3\uFF08${dmg}\u30C0\u30E1\uFF0B\u81EA2\u56DE\u5FA9\uFF09` : "\u30CA\u30F3\u6253\u3061\uFF081\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u713C\u304D\u305F\u3066\u5927\u30CA\u30F3\uFF08${dmg}\u30C0\u30E1\uFF0B\u81EA1\u56DE\u5FA9\uFF09` : "\u30CA\u30F3\u6253\u3061\uFF081\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -2291,7 +2318,7 @@
           applyDamage(st, target, dmg, "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09", { bySide: u.side });
           if (chougou && u.hp > 0) {
             const before = u.hp;
-            u.hp = Math.min(u.maxhp, u.hp + 2);
+            u.hp = Math.min(u.maxhp, u.hp + 1);
             const healed = u.hp - before;
             if (healed > 0) {
               st.log.push(`\u300C${unitDisplayName(u)}\u300D\u56DE\u5FA9 \u6B8BHP${u.hp}`);
@@ -2311,12 +2338,12 @@
         if (target && target.side !== u.side) {
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 3 : 2) + bonus;
+          const dmg = (chougou ? 4 : 3) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF083\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -2865,7 +2892,7 @@
           const allyNeedsChougou = destAdjAllies.some((a) => isFormationPartner(a.cardId) && !a.isCurry);
           if (destAdjAllies.length > 0 && !destBlocked && (selfNeedsChougou || allyNeedsChougou)) {
             s += 8;
-            if (u.cardId === "turmeric_rice" && !u.isCurry && foes.some((f) => manhattan({ x: act.x, y: act.y }, f) === 1) || destAdjAllies.some((a) => a.cardId === "second_day_pot" || a.cardId === "turmeric_rice" && !a.isCurry)) {
+            if (u.cardId === "turmeric_rice" && !u.isCurry || destAdjAllies.some((a) => a.cardId === "second_day_pot" || a.cardId === "turmeric_rice" && !a.isCurry)) {
               s += 7;
             }
             if (u.cardId === "turmeric_rice" && !u.isCurry && destAdjAllies.some((a) => a.cardId === "turmeric") || u.cardId === "turmeric" && destAdjAllies.some((a) => a.cardId === "turmeric_rice" && !a.isCurry)) {
@@ -3693,7 +3720,7 @@
     {
       term: "\u5909\u8EAB\uFF08\u30AB\u30EC\u30FC\uFF09",
       tag: "\u8ABF\u5408\u30FB\u5909\u8EAB",
-      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u653B\u6483\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
+      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u5473\u65B9\u96A3\u63A5\u306E\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u767A\u52D5\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u30FC\u30B8\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
       cards: ["\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF"]
     },
     {
@@ -6836,7 +6863,6 @@
       case "celebu":
       case "taakaku":
       case "dangan":
-      case "rakkyo":
       case "wrong_ratio":
       case "big_naan":
       case "garam_masala": {
@@ -6874,6 +6900,7 @@
       case "sokudo":
       case "karaage":
       case "turmeric_rice":
+      case "rakkyo":
       case "hard_rice":
       case "turmeric":
       case "spice_100": {
@@ -7158,7 +7185,7 @@
     } else {
       for (const a of actives) {
         if (a.type !== "ACTIVE") continue;
-        if (u.cardId === "ham" && !u.charged) {
+        if (u.cardId === "ham" && !u.charged || u.cardId === "turmeric_rice" && !u.isCurry && !a.targetUid) {
           selfActive = a;
           directActives.push(a);
           continue;
@@ -7195,6 +7222,8 @@
       activeGuideText = activeDisabledReason;
     } else if (u.cardId === "ham" && !u.charged) {
       activeGuideText = "\u672A\u30C1\u30E3\u30FC\u30B8\uFF1A\u62BC\u3057\u3066\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09";
+    } else if (selfActive && u.cardId === "turmeric_rice") {
+      activeGuideText = "\u8ABF\u5408\u53EF\u80FD\uFF1A\u62BC\u3057\u3066\u5373\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB\uFF08HP+2\u30FB\u96A3\u63A53\u30C0\u30E1\uFF09";
     } else if (ui.actionSubMode === "active") {
       if (isRushCard(u.cardId)) {
         activeGuideText = ui.nekoRushDest ? "\u653B\u6483\u3059\u308B\u6575\u3092\u30BF\u30C3\u30D7\u3067\u7A81\u9032\u767A\u52D5" : "\u5149\u308B\u7A81\u9032\u5148\uFF08\u307E\u305F\u306F\u6575\uFF09\u3092\u30BF\u30C3\u30D7";
@@ -7837,9 +7866,8 @@
           `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || "\u767A\u52D5\u4E0D\u53EF")}</span>`
         );
       } else if (hl.selfActive) {
-        buttons.push(
-          `<span class="deck-hint">\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u3067\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09</span>`
-        );
+        const selfHint = u.cardId === "turmeric_rice" ? `\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u3067\u5373\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB` : `\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u3067\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09`;
+        buttons.push(`<span class="deck-hint">${selfHint}</span>`);
       } else if (ui.actionSubMode === "active") {
         buttons.push(
           `<span class="deck-hint is-active">${escapeHtml(hl.activeGuideText || "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\u3067\u767A\u52D5")}</span>`
