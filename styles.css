@@ -4132,19 +4132,62 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.story-arc-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.story-arc-tab {
+  padding: 5px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.story-arc-tab.is-arc-locked:not(.active) {
+  opacity: 0.72;
+}
+
+.story-arc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.story-arc-pill.is-cleared {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+.story-arc-pill.is-new {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+}
+
+.story-arc-pill.is-locked {
+  background: rgba(74, 78, 105, 0.55);
+  color: var(--wood-60);
 }
 
 .story-progress-pill {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: 4px;
   background: rgba(239, 230, 208, 0.08);
   border: 1.5px solid var(--ink-muted);
   color: var(--surface-wood);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .story-progress-pill.is-complete {
@@ -4501,6 +4544,45 @@ html, body {
     var(--bg-night);
 }
 
+/* Curry Ep1: Evening Corridor with Golden Curry Steam */
+.story-vn-stage.scene-curry_corridor {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(242, 182, 72, 0.32) 0%, rgba(242, 182, 72, 0.09) 42%, rgba(23, 26, 46, 0) 72%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(239, 230, 208, 0.04) 0px,
+      rgba(239, 230, 208, 0.04) 2px,
+      transparent 2px,
+      transparent 34px
+    ),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.38) 68%, rgba(242, 182, 72, 0.16) 100%),
+    var(--bg-night);
+}
+
+/* Curry Ep2: Corner Dining Seat & Fiery Spice Tension */
+.story-vn-stage.scene-curry_dining {
+  background:
+    radial-gradient(circle at 50% 62%, rgba(226, 85, 63, 0.24) 0%, rgba(242, 182, 72, 0.08) 40%, rgba(23, 26, 46, 0) 72%),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.32) 64%, rgba(226, 85, 63, 0.12) 100%),
+    var(--bg-night);
+}
+
+/* Curry Ep3: Kitchen Counter & Simmering Stockpot */
+.story-vn-stage.scene-curry_counter {
+  background:
+    radial-gradient(circle at 50% 46%, rgba(242, 182, 72, 0.24) 0%, rgba(239, 230, 208, 0.08) 42%, rgba(23, 26, 46, 0) 70%),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.36) 58%, rgba(239, 230, 208, 0.15) 60%, rgba(74, 78, 105, 0.24) 100%),
+    var(--bg-night);
+}
+
+/* Curry Ep4: Deep Steam-Filled Kitchen & Glowing Makanai */
+.story-vn-stage.scene-curry_kitchen {
+  background:
+    radial-gradient(circle at 50% 54%, rgba(242, 182, 72, 0.3) 0%, rgba(239, 230, 208, 0.14) 38%, rgba(23, 26, 46, 0) 72%),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.42) 62%, rgba(242, 182, 72, 0.18) 100%),
+    var(--bg-night);
+}
+
 .story-vn-stage.mood-dark,
 .story-vn-stage.mood-finale {
   background:
@@ -4546,6 +4628,14 @@ html, body {
   border-color: var(--surface-wood);
 }
 
+.story-vn-noren.is-curry .story-vn-noren-panel {
+  width: 36px;
+  height: 48px;
+  font-size: 15px;
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+
 .story-vn-steam {
   position: absolute;
   inset: 0;
@@ -4554,6 +4644,34 @@ html, body {
     radial-gradient(ellipse 65% 24% at 24% 86%, rgba(239, 230, 208, 0.16), transparent 70%),
     radial-gradient(ellipse 60% 28% at 76% 74%, rgba(108, 200, 189, 0.13), transparent 70%);
   animation: steamDrift 5s ease-in-out infinite alternate;
+}
+
+.story-vn-steam.is-curry {
+  background:
+    radial-gradient(ellipse 68% 28% at 28% 82%, rgba(242, 182, 72, 0.2), transparent 70%),
+    radial-gradient(ellipse 62% 30% at 74% 72%, rgba(239, 230, 208, 0.14), transparent 70%);
+}
+
+.story-vn-steam.is-spicy {
+  background:
+    radial-gradient(ellipse 64% 26% at 30% 84%, rgba(226, 85, 63, 0.18), transparent 70%),
+    radial-gradient(ellipse 58% 26% at 72% 76%, rgba(242, 182, 72, 0.14), transparent 70%);
+}
+
+.story-vn-steam.is-kitchen {
+  background:
+    radial-gradient(ellipse 78% 36% at 50% 28%, rgba(239, 230, 208, 0.22), transparent 72%),
+    radial-gradient(ellipse 68% 34% at 32% 76%, rgba(242, 182, 72, 0.18), transparent 70%),
+    radial-gradient(ellipse 66% 32% at 72% 68%, rgba(239, 230, 208, 0.16), transparent 70%);
+}
+
+.story-vn-counter-beam {
+  position: absolute;
+  inset: 58% 0 auto 0;
+  height: 5px;
+  pointer-events: none;
+  background: rgba(242, 182, 72, 0.42);
+  border-top: 1.5px solid rgba(239, 230, 208, 0.35);
 }
 
 .story-vn-pillars {
