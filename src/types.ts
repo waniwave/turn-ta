@@ -86,7 +86,22 @@ export type ActiveEffectKind =
 
 export type GameEvent =
   | { type: 'draft_pick'; side: Side; cardId: string; isThreat: boolean }
-  | { type: 'place_commit'; side: Side; placements: Array<{ cardId: string; x: number; y: number }> }
+  | {
+      type: 'place_commit';
+      side: Side;
+      placements: Array<{ cardId: string; x: number; y: number }>;
+      reserveCardId: string | null;
+    }
+  | {
+      type: 'deploy';
+      uid: string;
+      side: Side;
+      cardId: string;
+      cardName: string;
+      x: number;
+      y: number;
+      isThreat?: boolean;
+    }
   | {
       type: 'active_use';
       uid: string;
@@ -142,6 +157,8 @@ export interface GameState {
   battleFirst: Side;
   /** Whose turn it is to commit placement during 'place' phase */
   placeTurn: Side | null;
+  /** Open reserve card ID (1 per side after 2-unit initial placement; null once deployed) */
+  reserve: Record<Side, string | null>;
   units: UnitState[];
   traps: TrapState[];
   turnSide: Side | null;
@@ -179,6 +196,13 @@ export type BattleAction =
       label: string;
     }
   | {
+      type: 'DEPLOY';
+      cardId: string;
+      x: number;
+      y: number;
+      label: string;
+    }
+  | {
       type: 'PASS';
       forced?: boolean;
       label: string;
@@ -186,7 +210,7 @@ export type BattleAction =
 
 export type GameAction =
   | { type: 'DRAFT_PICK'; cardId: string }
-  | { type: 'COMMIT_PLACEMENT'; side: Side; slots: [string, string, string] }
+  | { type: 'COMMIT_PLACEMENT'; side: Side; slots: [string | null, string | null, string | null] }
   | BattleAction;
 
 export interface NewGameOptions {
