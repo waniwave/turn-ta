@@ -1,9 +1,8 @@
 import type { CardDef } from '../../types.ts';
 
 /**
- * 第2弾 カレー編『カレーになれば話は別 — CURRY OR NOTHING』（宿のまかない場）正本 v0.1（全18枚）
- * Source of truth: exp02-03-04-neon-v0.1.md
- * 数値・テキスト・カテゴリは v0.1 正本と完全一致（勝手な数値変更禁止）。
+ * 第2弾 カレー編『カレーになれば話は別 — CURRY OR NOTHING』（宿のまかない場）v0.2 調整確定版（全18枚）
+ * Source of truth: exp02-03-04-neon-v0.1.md + curry-v0.2-neon.md（推奨調整7枚反映）
  */
 export const CURRY_TRANSFORMED_ART = 'assets/cards/exp02/curry_transformed.jpg';
 
@@ -17,7 +16,7 @@ export const EXP02_CARDS: CardDef[] = [
     move: 'orth',
     threat: true,
     role: '要注意',
-    text: '隣接1ダメージ。調合：『カレー』（現在HP+2・最大6／隣接3ダメ）に変身。隣接相手が『ターメリック』ならHP6全回復',
+    text: '隣接1ダメージ。調合：味方隣接だけで『カレー』（現在HP+2・最大6／隣接3ダメ）に変身可（敵隣接時は1ダメも与える）。隣接相手が『ターメリック』ならHP6全回復',
     artPath: 'assets/cards/exp02/turmeric_rice.jpg',
     keywords: ['調合', '変身'],
   },
@@ -29,7 +28,7 @@ export const EXP02_CARDS: CardDef[] = [
     move: 'orth',
     threat: true,
     role: '要注意',
-    text: '前1マスに2ダメージ。調合：前1マスとその左右の敵にも2ダメージ（横3マス範囲）',
+    text: '前1マスに2ダメージ。調合：前1マスとその左右の敵にも3ダメージ（横3マス範囲）',
     artPath: 'assets/cards/exp02/spicy_thali.jpg',
     keywords: ['調合', '範囲攻撃'],
   },
@@ -37,13 +36,13 @@ export const EXP02_CARDS: CardDef[] = [
     id: 'second_day_pot',
     expansionId: 'exp02',
     name: '二日目の鍋',
-    hp: 6,
+    hp: 5,
     move: 'none',
     threat: true,
     role: '要注意',
-    text: '同列2マス前までに2ダメージ。調合：ダメージが3になる',
+    text: '同列2マス前までに2ダメージ。調合：1マス押し出しを追加',
     artPath: 'assets/cards/exp02/second_day_pot.jpg',
-    keywords: ['調合'],
+    keywords: ['調合', '押し出し'],
   },
 
   // 対策カード（5枚）
@@ -67,7 +66,7 @@ export const EXP02_CARDS: CardDef[] = [
     move: 'diag',
     counters: ['turmeric_rice', 'second_day_pot', 'maap'],
     role: '対策（カレー・二日目の鍋・マープ）',
-    text: '前1マスに2ダメージ。対象が『カレー』またはHP6以上なら4ダメージ',
+    text: '隣接1体に2ダメージ。対象が『カレー』またはHP6以上なら4ダメージ',
     artPath: 'assets/cards/exp02/rakkyo.jpg',
     keywords: ['特効'],
   },
@@ -157,10 +156,10 @@ export const EXP02_CARDS: CardDef[] = [
     id: 'big_naan',
     expansionId: 'exp02',
     name: '焼きたてのナン（でかい）',
-    hp: 6,
+    hp: 5,
     move: 'orth',
     role: '耐久調合',
-    text: '前1マスに1ダメージ。調合：自分のHPを2回復',
+    text: '前1マスに1ダメージ。調合：自分のHPを1回復',
     artPath: 'assets/cards/exp02/big_naan.jpg',
     keywords: ['調合', '回復'],
   },
@@ -171,7 +170,7 @@ export const EXP02_CARDS: CardDef[] = [
     hp: 3,
     move: 'jump',
     role: '跳躍高火力',
-    text: '前1マスに2ダメージ。調合：3ダメージ',
+    text: '前1マスに3ダメージ。調合：4ダメージ',
     artPath: 'assets/cards/exp02/garam_masala.jpg',
     keywords: ['2マス跳躍', '調合'],
   },
@@ -201,7 +200,7 @@ export const EXP02_CARDS: CardDef[] = [
     id: 'burnt_onion',
     expansionId: 'exp02',
     name: '鍋の底で焦げた玉ねぎ',
-    hp: 5,
+    hp: 4,
     move: 'none',
     role: '軽減壁',
     text: '同列2マス前までに1ダメージ。パッシブ：隣接する味方の被ダメージ-1（侵食除く）',
