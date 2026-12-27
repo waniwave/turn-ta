@@ -9,6 +9,8 @@ export type MoveType = 'orth' | 'side' | 'diag' | 'warp' | 'jump' | 'none';
  */
 export type PieceShape = 'shogi' | 'kifuda' | 'koban' | 'kikko' | 'fan';
 
+export type ExpansionPreset = 'exp01' | 'exp02' | 'mixed';
+
 export type LotteryMode = 'competitive' | 'random';
 
 export type GameMode = 'cpu' | 'hotseat';
@@ -53,8 +55,10 @@ export interface UnitState {
   maxhp: number;
   charged: boolean;
   sealed: number;
+  buffSealed?: number;
   moveLock: number;
   centerCount: number;
+  isCurry?: boolean;
 }
 
 export interface TrapState {
@@ -62,6 +66,7 @@ export interface TrapState {
   x: number;
   y: number;
   side: Side;
+  kind?: 'ori' | 'corridor';
 }
 
 export type WinDetail =
@@ -82,7 +87,9 @@ export type ActiveEffectKind =
   | 'rush'
   | 'seal'
   | 'pull'
-  | 'push';
+  | 'push'
+  | 'aoe'
+  | 'transform';
 
 export type GameEvent =
   | { type: 'draft_pick'; side: Side; cardId: string; isThreat: boolean }
@@ -116,6 +123,14 @@ export type GameEvent =
       toY?: number;
       isThreat?: boolean;
       kind?: ActiveEffectKind;
+      chougou?: boolean;
+    }
+  | {
+      type: 'curry_transform';
+      uid: string;
+      side: Side;
+      hp: number;
+      fullHeal: boolean;
     }
   | {
       type: 'passive_trigger';
@@ -130,9 +145,9 @@ export type GameEvent =
   | { type: 'heal'; uid: string; cardId: string; amount: number; x: number; y: number }
   | { type: 'push'; uid: string; cardId: string; fromX: number; fromY: number; toX: number; toY: number; kind?: 'push' | 'pull' }
   | { type: 'swap'; uidA: string; uidB: string; ax: number; ay: number; bx: number; by: number }
-  | { type: 'trap_set'; x: number; y: number; side: Side }
-  | { type: 'trap_trigger'; uid: string; cardId: string; x: number; y: number }
-  | { type: 'status'; uid: string; status: 'charged' | 'sealed' | 'moveLock' }
+  | { type: 'trap_set'; x: number; y: number; side: Side; kind?: 'ori' | 'corridor' }
+  | { type: 'trap_trigger'; uid: string; cardId: string; x: number; y: number; kind?: 'ori' | 'corridor' }
+  | { type: 'status'; uid: string; status: 'charged' | 'sealed' | 'buffSealed' | 'moveLock' }
   | { type: 'kekkai_block'; uid: string; cardId: string }
   | { type: 'sasaki_count'; uid: string; count: number }
   | { type: 'round_start'; round: number }
@@ -176,6 +191,8 @@ export interface GameState {
   stats: {
     karaageHits: number;
     nekoHits: number;
+    chougouCount: number;
+    curryTransformCount: number;
   };
 }
 
