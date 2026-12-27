@@ -142,6 +142,38 @@ export function isNewlyScorchedCell(round: number, x: number, y: number): boolea
   return erosionDamageAt(round, x, y) > erosionDamageAt(round - 1, x, y);
 }
 
+export interface ErosionPreview {
+  nextRound: number;
+  roundsRemaining: number;
+  nextDamage: 1 | 2;
+  imminent: boolean;
+  isEscalation: boolean;
+}
+
+/**
+ * Pure read-only UI telegraph helper: returns preview info if (x, y) will take
+ * new or increased erosion damage at the next scheduled erosion milestone.
+ * Does NOT alter the official 6R/8R/10R/12R erosion schedule.
+ */
+export function getErosionPreviewAt(
+  round: number,
+  x: number,
+  y: number,
+): ErosionPreview | null {
+  const cd = getErosionCountdown(round);
+  if (cd.nextRound === null || cd.roundsRemaining === null) return null;
+  const currentDmg = erosionDamageAt(round, x, y);
+  const nextDmg = erosionDamageAt(cd.nextRound, x, y);
+  if (nextDmg <= currentDmg) return null;
+  return {
+    nextRound: cd.nextRound,
+    roundsRemaining: cd.roundsRemaining,
+    nextDamage: nextDmg as 1 | 2,
+    imminent: cd.roundsRemaining === 1,
+    isEscalation: currentDmg > 0 && nextDmg === 2,
+  };
+}
+
 export function moveDestinations(state: GameState, u: UnitState): Coord[] {
   if (u.moveLock > 0 || u.hp <= 0) return [];
   const moveType = getCard(u.cardId).move;
