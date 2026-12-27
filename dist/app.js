@@ -1897,7 +1897,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C6\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF086R\u6700\u5F8C\u52171\u21928R2\u5217\u76EE1\u219210R\u516815\u30DE\u30B91\u219212R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.0";
+  var APP_VERSION = "v1.1";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -1939,17 +1939,29 @@
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
           text: "\u300C\u5BB6\u306E\u96A3\u306B\u7A74\u304C\u3067\u304D\u3066\u3044\u305F\u3002\u6628\u65E5\u307E\u3067\u306F\u99D0\u8ECA\u5834\u3060\u3063\u305F\u6C17\u304C\u3059\u308B\u300D",
+          eventArt: {
+            src: "assets/story/ep1-hole-inn.jpg",
+            alt: "\u5BB6\u306E\u96A3\u306B\u3067\u304D\u305F\u7A74\u3068\u660E\u304B\u308A\u306E\u5148\u306E\u30BF\u30FC\u5BBF\u306E\u6696\u7C3E"
+          },
           mood: "dark"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
-          text: "\u300C\u964D\u308A\u3066\u307F\u305F\u3089\u3001\u5ECA\u4E0B\u3060\u3063\u305F\u3002\u3084\u3051\u306B\u660E\u308B\u3044\u300D"
+          text: "\u300C\u964D\u308A\u3066\u307F\u305F\u3089\u3001\u5ECA\u4E0B\u3060\u3063\u305F\u3002\u3084\u3051\u306B\u660E\u308B\u3044\u300D",
+          eventArt: {
+            src: "assets/story/ep1-hole-inn.jpg",
+            alt: "\u5BB6\u306E\u96A3\u306B\u3067\u304D\u305F\u7A74\u3068\u660E\u304B\u308A\u306E\u5148\u306E\u30BF\u30FC\u5BBF\u306E\u6696\u7C3E"
+          }
         },
         {
           speaker: null,
           kind: "narration",
-          text: "\uFF08\u6696\u7C3E\u306B\u300E\u30BF\u30FC\u5BBF\u300F\u306E\u6587\u5B57\u3002\u5965\u304B\u3089\u58F0\u304C\u805E\u3053\u3048\u308B\uFF09"
+          text: "\uFF08\u6696\u7C3E\u306B\u300E\u30BF\u30FC\u5BBF\u300F\u306E\u6587\u5B57\u3002\u5965\u304B\u3089\u58F0\u304C\u805E\u3053\u3048\u308B\uFF09",
+          eventArt: {
+            src: "assets/story/ep1-hole-inn.jpg",
+            alt: "\u5BB6\u306E\u96A3\u306B\u3067\u304D\u305F\u7A74\u3068\u660E\u304B\u308A\u306E\u5148\u306E\u30BF\u30FC\u5BBF\u306E\u6696\u7C3E"
+          }
         },
         {
           speaker: "\u5965\u306E\u58F0A",
@@ -2136,18 +2148,30 @@
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
           text: "\u300C1\u30BF\u30FC\u30F3\u6E9C\u3081\u308C\u3070\u30013\u301C4\u30DE\u30B9\u5148\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u3060\u3002\u8FD1\u5BC4\u308B\u524D\u306B\u7D42\u308F\u308B\u300D",
-          showcaseCards: ["ham"]
+          showcaseCards: ["ham"],
+          eventArt: {
+            src: "assets/story/ep2-bath-ham.jpg",
+            alt: "\u6E6F\u3051\u3080\u308A\u306E\u98A8\u5442\u5834\u3068\u6E6F\u8239\u306E\u7E01\u306E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"
+          }
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
           text: "\u300C\u305D\u308C\u306F\u56F0\u308A\u307E\u3059\u306D\u300D",
-          showcaseCards: ["ham"]
+          showcaseCards: ["ham"],
+          eventArt: {
+            src: "assets/story/ep2-bath-ham.jpg",
+            alt: "\u6E6F\u3051\u3080\u308A\u306E\u98A8\u5442\u5834\u3068\u6E6F\u8239\u306E\u7E01\u306E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"
+          }
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u81F3\u8FD1\u8DDD\u96E2\u304C\u6B7B\u89D2\u3067\u3001\u52D5\u304F\u3068\u30C1\u30E3\u30FC\u30B8\u3082\u89E3\u3051\u307E\u3059\u306E\u3067\u300D"
+          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u81F3\u8FD1\u8DDD\u96E2\u304C\u6B7B\u89D2\u3067\u3001\u52D5\u304F\u3068\u30C1\u30E3\u30FC\u30B8\u3082\u89E3\u3051\u307E\u3059\u306E\u3067\u300D",
+          eventArt: {
+            src: "assets/story/ep2-bath-ham.jpg",
+            alt: "\u6E6F\u3051\u3080\u308A\u306E\u98A8\u5442\u5834\u3068\u6E6F\u8239\u306E\u7E01\u306E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"
+          }
         },
         {
           speaker: "\u5973\u5C06",
@@ -2265,13 +2289,21 @@
           speaker: "\u5EA7\u6577\u306E\u30B3\u30C6\u30CF\u30F3",
           kind: "opponent",
           text: "\u300C\u4E2D\u592E\u5217\u3067\u81EA\u5206\u306E\u624B\u756A\u30923\u56DE\u7D42\u3048\u305F\u3089\u3001\u4FFA\u306E\u52DD\u3061\u3002\u304A\u524D\u304C\u4F55\u70B9\u524A\u308D\u3046\u304C\u95A2\u4FC2\u306A\u3044\u3002\u306F\u3044GG\u300D",
-          showcaseCards: ["sasaki"]
+          showcaseCards: ["sasaki"],
+          eventArt: {
+            src: "assets/story/ep3-hall-debate.jpg",
+            alt: "\u5EA7\u6577\u306E\u5927\u5E83\u9593\u3067\u4E2D\u592E\u5217\u3092\u56F2\u3093\u3067\u8B70\u8AD6\u3059\u308B\u5BBF\u6CCA\u5BA2\u305F\u3061\u306E\u30B7\u30EB\u30A8\u30C3\u30C8"
+          }
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
           text: "\u300C\u30B9\u30EC\u30C3\u30C9\u304C\u76E4\u9762\u306B\u4E57\u3063\u3066\u3044\u308B\u3093\u3067\u3059\u304B\u300D",
-          showcaseCards: ["sasaki"]
+          showcaseCards: ["sasaki"],
+          eventArt: {
+            src: "assets/story/ep3-hall-debate.jpg",
+            alt: "\u5EA7\u6577\u306E\u5927\u5E83\u9593\u3067\u4E2D\u592E\u5217\u3092\u56F2\u3093\u3067\u8B70\u8AD6\u3059\u308B\u5BBF\u6CCA\u5BA2\u305F\u3061\u306E\u30B7\u30EB\u30A8\u30C3\u30C8"
+          }
         },
         {
           speaker: "\u5973\u5C06",
@@ -2469,17 +2501,29 @@
         {
           speaker: "\u6700\u53E4\u53C2\u306E\u5BA2",
           kind: "opponent",
-          text: "\u300C\u3042\u3042\u3001\u3059\u307E\u306A\u3044\u306A\u3001\u30DE\u30FC\u30D7\u300D"
+          text: "\u300C\u3042\u3042\u3001\u3059\u307E\u306A\u3044\u306A\u3001\u30DE\u30FC\u30D7\u300D",
+          eventArt: {
+            src: "assets/story/ep4-annex-maap.jpg",
+            alt: "\u96E2\u308C\u306E\u5BA2\u9593\u3068\u5973\u5C06\u30DE\u30FC\u30D7"
+          }
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u3044\u3044\u3048\u3001\u304A\u6C17\u306B\u306A\u3055\u3089\u305A\u3002\u2026\u2026\u3067\u306F\u3001\u307E\u305F\u5F8C\u307B\u3069\u300D"
+          text: "\u300C\u3044\u3044\u3048\u3001\u304A\u6C17\u306B\u306A\u3055\u3089\u305A\u3002\u2026\u2026\u3067\u306F\u3001\u307E\u305F\u5F8C\u307B\u3069\u300D",
+          eventArt: {
+            src: "assets/story/ep4-annex-maap.jpg",
+            alt: "\u96E2\u308C\u306E\u5BA2\u9593\u3068\u5973\u5C06\u30DE\u30FC\u30D7"
+          }
         },
         {
           speaker: null,
           kind: "narration",
-          text: "\uFF08\u5973\u5C06\u3001\u4E00\u793C\u3057\u3066\u8956\u3092\u9589\u3081\u308B\uFF09"
+          text: "\uFF08\u5973\u5C06\u3001\u4E00\u793C\u3057\u3066\u8956\u3092\u9589\u3081\u308B\uFF09",
+          eventArt: {
+            src: "assets/story/ep4-annex-maap.jpg",
+            alt: "\u96E2\u308C\u306E\u5BA2\u9593\u3068\u5973\u5C06\u30DE\u30FC\u30D7"
+          }
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
@@ -4506,7 +4550,7 @@
       <div class="title-inner">
         <header class="title-hero">
           <div class="title-logo-lockup">
-            <h1 class="title-main-logo">\u30BF\u30FC\u30F3\u30BF</h1>
+            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.webp" alt="\u30BF\u30FC\u30F3\u30BF"></h1>
             <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
           </div>
           <p class="title-catchcopy">\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u306E\u5BBF\u30FB\u756A\u4ED8\u5408\u6226</p>
@@ -4940,16 +4984,30 @@
   function renderStoryStageVisual(ep, line) {
     if (line.kind === "finale") {
       return `
-      <div class="adv-finale-card">
-        <div class="adv-finale-andon">${renderAndonSvg("lit")}</div>
-        <div class="adv-finale-title">${escapeHtml(line.text)}</div>
-        <div class="adv-finale-sub">\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8 \u51684\u8A71 \u8AAD\u4E86</div>
+      <div class="story-vn-finale-card">
+        <div class="story-vn-finale-andon">${renderAndonSvg("lit")}</div>
+        <div class="story-vn-finale-title">${escapeHtml(line.text)}</div>
+        <div class="story-vn-finale-sub">\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8 \u51684\u8A71 \u8AAD\u4E86</div>
       </div>
+    `;
+    }
+    if (line.eventArt) {
+      return `
+      <figure class="story-vn-event-frame">
+        <img
+          class="story-vn-event-img"
+          src="${line.eventArt.src}"
+          alt="${escapeHtml(line.eventArt.alt)}"
+          width="384"
+          height="280"
+          decoding="async"
+        >
+      </figure>
     `;
     }
     if (line.mood === "dark") {
       return `
-      <div class="adv-dark-lantern">
+      <div class="story-vn-dark-lantern">
         ${renderAndonSvg("dim")}
       </div>
     `;
@@ -4959,48 +5017,48 @@
         const c = getCard(cid);
         const shape = getPieceShapeForCard(cid);
         return `
-          <div class="adv-piece-card">
-            <div class="piece side-A ${c.threat ? "is-threat" : ""} adv-piece" data-shape="${shape}">
-              <div class="adv-piece-top">
-                <div class="adv-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
-                <div class="adv-piece-stat">
-                  <span class="adv-piece-hp"><span class="piece-hp-heart">\u2665</span>${c.hp}</span>
-                  ${renderMoveDotsSVG(c.move, "move-dots adv-piece-dots")}
+          <div class="story-vn-piece-card">
+            <div class="piece side-A ${c.threat ? "is-threat" : ""} story-vn-piece" data-shape="${shape}">
+              <div class="story-vn-piece-top">
+                <div class="story-vn-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+                <div class="story-vn-piece-stat">
+                  <span class="story-vn-piece-hp"><span class="piece-hp-heart">\u2665</span>${c.hp}</span>
+                  ${renderMoveDotsSVG(c.move, "move-dots story-vn-piece-dots")}
                 </div>
               </div>
-              <div class="adv-piece-name">${escapeHtml(c.name)}</div>
+              <div class="story-vn-piece-name">${escapeHtml(c.name)}</div>
               ${c.threat ? '<span class="title-piece-threat-tag">\u8981\u6CE8\u610F</span>' : ""}
             </div>
           </div>
         `;
       }).join("");
-      return `<div class="adv-showcase-row">${piecesHtml}</div>`;
+      return `<div class="story-vn-showcase">${piecesHtml}</div>`;
     }
     if (line.kind === "okami") {
       return `
-      <div class="adv-emblem kind-okami">
-        <div class="adv-emblem-icon">${renderAndonSvg("lit")}</div>
-        <div class="adv-emblem-name">\u5973\u5C06</div>
-        <div class="adv-emblem-sub">\u30BF\u30FC\u5BBF\u30FB\u6848\u5185\u5F79</div>
+      <div class="story-vn-emblem kind-okami">
+        <div class="story-vn-emblem-icon">${renderAndonSvg("lit")}</div>
+        <div class="story-vn-emblem-name">\u5973\u5C06</div>
+        <div class="story-vn-emblem-sub">\u30BF\u30FC\u5BBF\u30FB\u6848\u5185\u5F79</div>
       </div>
     `;
     }
     if (line.kind === "opponent") {
       const isAncient = ep.id === 4;
       return `
-      <div class="adv-emblem kind-opponent ${isAncient ? "is-glowing-guest" : ""}">
-        <div class="adv-emblem-crest">${escapeHtml(ep.numeral)}</div>
-        <div class="adv-emblem-name">${escapeHtml(ep.opponentName)}</div>
-        <div class="adv-emblem-sub">${escapeHtml(ep.sceneLabel)}</div>
+      <div class="story-vn-emblem kind-opponent ${isAncient ? "is-glowing-guest" : ""}">
+        <div class="story-vn-emblem-crest">${escapeHtml(ep.numeral)}</div>
+        <div class="story-vn-emblem-name">${escapeHtml(ep.opponentName)}</div>
+        <div class="story-vn-emblem-sub">${escapeHtml(ep.sceneLabel)}</div>
       </div>
     `;
     }
     if (line.kind === "voice") {
       return `
-      <div class="adv-emblem kind-voice">
-        <div class="adv-emblem-crest">\u5965\u5EA7\u6577\u306E\u58F0</div>
-        <div class="adv-emblem-name">${escapeHtml(line.speaker || "")}</div>
-        <div class="adv-emblem-sub">\u30BF\u30FC\u30E0\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC</div>
+      <div class="story-vn-emblem kind-voice">
+        <div class="story-vn-emblem-crest">\u5965\u5EA7\u6577\u306E\u58F0</div>
+        <div class="story-vn-emblem-name">${escapeHtml(line.speaker || "")}</div>
+        <div class="story-vn-emblem-sub">\u30BF\u30FC\u30E0\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC</div>
       </div>
     `;
     }
@@ -5013,45 +5071,47 @@
     const line = lines[idx];
     const isLast = idx === lines.length - 1;
     const phaseLabel = ui.storyAdvPhase === "intro" ? "\u5C0E\u5165" : "\u7D50\u672B";
+    const hasEventArt = Boolean(line.eventArt);
     const nextCue = isLast ? ui.storyAdvPhase === "intro" ? "\u30BF\u30C3\u30D7\u3067\u5BFE\u6226\u3078 \u25B8" : ep.id === 4 ? "\u30BF\u30C3\u30D7\u3067\u5B8C\u4E86 \u25B8" : "\u30BF\u30C3\u30D7\u3067\u8A71\u9078\u629E\u3078 \u25B8" : "\u30BF\u30C3\u30D7\u3067\u6B21\u3078 \u25BE";
-    const sceneDecor = ep.scene === "entrance" ? `<div class="adv-noren"><span class="adv-noren-panel">\u30BF</span><span class="adv-noren-panel">\u30FC</span><span class="adv-noren-panel">\u5BBF</span></div>` : ep.scene === "bath" ? `<div class="adv-noren is-bath"><span class="adv-noren-panel">\u3086</span><span class="adv-noren-panel">\u30BF</span><span class="adv-noren-panel">\u30FC</span></div><div class="adv-steam-layer" aria-hidden="true"></div>` : ep.scene === "hall" ? `<div class="adv-hall-pillars" aria-hidden="true"></div>` : `<div class="adv-annex-sky" aria-hidden="true"></div><div class="adv-annex-fusuma" aria-hidden="true"></div>`;
+    const sceneDecor = ep.scene === "entrance" ? `<div class="story-vn-noren"><span class="story-vn-noren-panel">\u30BF</span><span class="story-vn-noren-panel">\u30FC</span><span class="story-vn-noren-panel">\u5BBF</span></div>` : ep.scene === "bath" ? `<div class="story-vn-noren is-bath"><span class="story-vn-noren-panel">\u3086</span><span class="story-vn-noren-panel">\u30BF</span><span class="story-vn-noren-panel">\u30FC</span></div><div class="story-vn-steam" aria-hidden="true"></div>` : ep.scene === "hall" ? `<div class="story-vn-pillars" aria-hidden="true"></div>` : `<div class="story-vn-annex-sky" aria-hidden="true"></div><div class="story-vn-annex-fusuma" aria-hidden="true"></div>`;
     const stageClasses = [
-      "adv-stage",
+      "story-vn-stage",
       `scene-${ep.scene}`,
+      hasEventArt ? "has-event-art" : "",
       line.mood === "dark" ? "mood-dark" : "",
       line.mood === "finale" ? "mood-finale" : ""
     ].filter(Boolean).join(" ");
     return `
-    <div class="story-adv-screen">
-      <div class="story-adv-inner">
-        <header class="adv-top-bar">
-          <button type="button" class="sub-back-btn adv-top-btn" data-action="open-story">\u2190 \u8A71\u9078\u629E</button>
-          <div class="adv-header-meta">
-            <span class="adv-header-ep">${escapeHtml(ep.numeral)}\u30FB${phaseLabel}</span>
-            <span class="adv-header-title">${escapeHtml(ep.title)}</span>
+    <div class="story-vn-screen">
+      <div class="story-vn-inner">
+        <header class="story-vn-topbar">
+          <button type="button" class="sub-back-btn story-vn-back-btn" data-action="open-story">\u2190 \u8A71\u9078\u629E</button>
+          <div class="story-vn-meta">
+            <span class="story-vn-ep">${escapeHtml(ep.numeral)}\u30FB${phaseLabel}</span>
+            <span class="story-vn-title">${escapeHtml(ep.title)}</span>
           </div>
-          <button type="button" class="adv-skip-btn" data-action="story-adv-skip">\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>
+          <button type="button" class="story-vn-skip-btn" data-action="story-adv-skip">\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>
         </header>
 
         <section class="${stageClasses}" data-action="story-adv-next" role="button" tabindex="0" aria-label="\u4F1A\u8A71\u3092\u9032\u3081\u308B">
-          ${line.mood ? "" : sceneDecor}
-          ${line.mood ? "" : `<div class="adv-scene-pill">${escapeHtml(ep.sceneLabel)}</div>`}
-          <div class="adv-stage-center">
+          ${line.mood || hasEventArt ? "" : sceneDecor}
+          ${line.mood ? "" : `<div class="story-vn-scene-pill">${escapeHtml(ep.sceneLabel)}</div>`}
+          <div class="story-vn-stage-center">
             ${renderStoryStageVisual(ep, line)}
           </div>
         </section>
 
-        <section class="adv-dialogue-box kind-${line.kind}" data-action="story-adv-next">
-          <div class="adv-box-head">
-            ${line.speaker ? `<span class="adv-speaker-tag kind-${line.kind}">${escapeHtml(line.speaker)}</span>` : `<span class="adv-speaker-tag kind-narration">${line.kind === "finale" ? "\u5B8C" : "\u60C5\u666F"}</span>`}
-            <span class="adv-progress">${idx + 1} / ${lines.length}</span>
+        <section class="story-dlg-box kind-${line.kind}" data-action="story-adv-next">
+          <div class="story-dlg-head">
+            ${line.speaker ? `<span class="story-dlg-speaker kind-${line.kind}">${escapeHtml(line.speaker)}</span>` : `<span class="story-dlg-speaker kind-narration">${line.kind === "finale" ? "\u5B8C" : "\u60C5\u666F"}</span>`}
+            <span class="story-dlg-progress">${idx + 1} / ${lines.length}</span>
           </div>
-          <div class="adv-text ${line.kind === "narration" || line.kind === "finale" ? "is-narration" : ""}">
+          <div class="story-dlg-body ${line.kind === "narration" || line.kind === "finale" ? "is-narration" : ""}">
             ${escapeHtml(line.text)}
           </div>
-          <div class="adv-box-foot">
-            ${idx > 0 ? `<button type="button" class="adv-prev-btn" data-action="story-adv-prev">\u2039 \u524D\u306E\u53F0\u8A5E</button>` : "<span></span>"}
-            <span class="adv-next-cue ${isLast ? "is-final" : ""}">${nextCue}</span>
+          <div class="story-dlg-foot">
+            ${idx > 0 ? `<button type="button" class="story-dlg-prev-btn" data-action="story-adv-prev">\u2039 \u524D\u306E\u53F0\u8A5E</button>` : "<span></span>"}
+            <span class="story-dlg-next-cue ${isLast ? "is-final" : ""}">${nextCue}</span>
           </div>
         </section>
       </div>
