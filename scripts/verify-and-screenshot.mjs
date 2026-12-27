@@ -1162,8 +1162,8 @@ try {
 
   // Capture the 4 v1.1 Event Art screenshots on Mobile (390x844) + check iPhone SE (375x667) zero-scroll
   const eventShots = [
-    { ep: 1, phase: 'intro', idx: 1, file: '37-mobile-event-art-ep1-hole-inn.png', label: 'Event Art 1 (Ep1 Intro 2/19)' },
-    { ep: 2, phase: 'intro', idx: 8, file: '38-mobile-event-art-ep2-bath-ham.png', label: 'Event Art 2 (Ep2 Intro 9/14)' },
+    { ep: 1, phase: 'intro', idx: 1, file: '37-mobile-event-art-ep1-hole-inn.png', label: 'Event Art 1 (Ep1 Intro 2/23)' },
+    { ep: 2, phase: 'intro', idx: 8, file: '38-mobile-event-art-ep2-bath-ham.png', label: 'Event Art 2 (Ep2 Intro 9/13)' },
     { ep: 3, phase: 'intro', idx: 7, file: '39-mobile-event-art-ep3-hall-debate.png', label: 'Event Art 3 (Ep3 Intro 8/12)' },
     { ep: 4, phase: 'epilogue', idx: 8, file: '40-mobile-event-art-ep4-annex-maap.png', label: 'Event Art 4 (Ep4 Epilogue 9/15)' },
   ];
@@ -2227,6 +2227,189 @@ try {
   });
   await page.locator('[data-action="set-speed"][data-value="normal"]').click();
   console.log('[v1.7 Ep1 Complete Fixed Tutorial] Verified full D1-D6 draft, 2+1 guided placement, all 19 scripted turns to victory in Chromium, zero-scroll (390x844 / 375x667 / 1280x800), and Skip Tutorial button!');
+
+  // ===== v1.8 VERIFICATION: VERSION v1.8 + EP2 12R EROSION WARNING BUBBLE (NON-BLOCKING, ONCE ONLY, NO EARLY TRIGGER) =====
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.__TURN_TA__.navigate('title'));
+  await page.waitForTimeout(120);
+  const v18VerCheck = await page.evaluate(() => ({
+    title: document.title,
+    footerVer: document.querySelector('.title-version')?.textContent?.trim() || '',
+  }));
+  if (!v18VerCheck.title.includes('v1.8') || v18VerCheck.footerVer !== 'v1.8') {
+    throw new Error(`v1.8 version label check failed: ${JSON.stringify(v18VerCheck)}`);
+  }
+
+  // Case A: Ep2 finishes before R11 (R8 win) -> erosion warning must NEVER appear
+  await page.evaluate(() => {
+    window.__TURN_TA__.startStoryBattle(2);
+    const base = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...base,
+        phase: 'battle',
+        round: 8,
+        turnCount: 14,
+        turnSide: 'A',
+        battleFirst: 'A',
+        winner: null,
+        winReason: null,
+        winDetail: null,
+        picks: { A: ['wani', 'sokudo', 'karaage'], B: ['ham', 'ishi', 'doctor'] },
+        reserve: { A: null, B: null },
+        units: [
+          { uid: 'a1', cardId: 'karaage', side: 'A', x: 1, y: 2, hp: 5, maxhp: 5, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'b1', cardId: 'ham', side: 'B', x: 1, y: 1, hp: 1, maxhp: 4, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+        ],
+        traps: [],
+        log: ['第8巡 開始'],
+        lastEvents: [],
+      },
+      { storyEpisodeId: 2 },
+    );
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.__TURN_TA__.dispatchForTest({
+      type: 'ACTIVE',
+      uid: 'a1',
+      targetUid: 'b1',
+      x: 1,
+      y: 1,
+      label: '唐揚げコンボ: 撃破',
+    });
+  });
+  await page.waitForTimeout(150);
+  const ep2EarlyEndCheck = await page.evaluate(() => ({
+    phase: window.__TURN_TA__.getState().phase,
+    story: window.__TURN_TA__.getStoryState(),
+    hasWarnDom: Boolean(document.querySelector('[data-ep2-erosion-warning="1"]')),
+  }));
+  if (
+    ep2EarlyEndCheck.phase !== 'end' ||
+    ep2EarlyEndCheck.story.ep2ErosionWarningShown ||
+    ep2EarlyEndCheck.story.ep2ErosionWarningVisible ||
+    ep2EarlyEndCheck.hasWarnDom
+  ) {
+    throw new Error(`v1.8 Ep2 early-end check failed (warning must not appear): ${JSON.stringify(ep2EarlyEndCheck)}`);
+  }
+
+  // Case B: Ep2 transitions R10 -> R11 via real dispatch -> Okami warning appears once, non-blocking, gauge highlighted, R12 scorches back rows
+  await page.evaluate(() => {
+    window.__TURN_TA__.startStoryBattle(2);
+    const base = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...base,
+        phase: 'battle',
+        round: 10,
+        turnCount: 19,
+        turnSide: 'B',
+        battleFirst: 'A',
+        winner: null,
+        winReason: null,
+        winDetail: null,
+        picks: { A: ['wani', 'sokudo', 'karaage'], B: ['ham', 'ishi', 'doctor'] },
+        reserve: { A: 'karaage', B: 'doctor' },
+        units: [
+          { uid: 'a1', cardId: 'wani', side: 'A', x: 0, y: 4, hp: 4, maxhp: 4, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'a2', cardId: 'sokudo', side: 'A', x: 2, y: 2, hp: 3, maxhp: 3, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'b1', cardId: 'ham', side: 'B', x: 1, y: 0, hp: 4, maxhp: 4, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'b2', cardId: 'ishi', side: 'B', x: 0, y: 1, hp: 5, maxhp: 5, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+        ],
+        traps: [],
+        log: ['第10巡 進行中'],
+        lastEvents: [],
+      },
+      { storyEpisodeId: 2 },
+    );
+  });
+  await page.waitForTimeout(100);
+  // B finishes R10 -> advances to R11 (Player A's turn, 12R imminent preview!)
+  await page.evaluate(() => {
+    window.__TURN_TA__.dispatchForTest({ type: 'PASS', label: '任意パス' });
+  });
+  await page.waitForTimeout(180);
+
+  const ep2R11Check = await page.evaluate(() => {
+    const warnEl = document.querySelector('[data-ep2-erosion-warning="1"]');
+    const bodyText = warnEl?.querySelector('.tut-guide-body')?.textContent?.trim() || '';
+    const hudHl = Boolean(document.querySelector('.erosion-hud.is-tut-highlight.is-imminent'));
+    const previewCount = document.querySelectorAll('.cell.erosion-preview.erosion-preview-imminent').length;
+    return {
+      round: window.__TURN_TA__.getState().round,
+      story: window.__TURN_TA__.getStoryState(),
+      warnVisible: Boolean(warnEl),
+      bodyText,
+      hudHl,
+      previewCount,
+    };
+  });
+  if (
+    ep2R11Check.round !== 11 ||
+    !ep2R11Check.story.ep2ErosionWarningShown ||
+    !ep2R11Check.story.ep2ErosionWarningVisible ||
+    !ep2R11Check.warnVisible ||
+    !ep2R11Check.bodyText.includes('12ラウンド目') ||
+    !ep2R11Check.hudHl ||
+    ep2R11Check.previewCount !== 6
+  ) {
+    throw new Error(`v1.8 Ep2 R11 erosion warning check failed: ${JSON.stringify(ep2R11Check)}`);
+  }
+
+  await checkNoScroll(page, 'Mobile v1.8 Ep2 Erosion Warning R11 (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '73-mobile-v18-ep2-erosion-warning-r11.png') });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.waitForTimeout(90);
+  await checkNoScroll(page, 'Mobile v1.8 Ep2 Erosion Warning R11 iPhone SE (375x667)');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(120);
+  await checkNoScroll(page, 'Desktop v1.8 Ep2 Erosion Warning R11 (1280x800)');
+  await page.screenshot({ path: path.join(OUT_DIR, '74-desktop-v18-ep2-erosion-warning-r11.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(100);
+
+  // Verify non-blocking: Player A can directly select and move unit a1 WITHOUT clicking dismiss first!
+  await page.locator('.piece-wrap[data-uid="a1"]').click();
+  await page.waitForTimeout(120);
+  const a1CanMoveDirectly = await page.locator('[data-cell-move="0,3"]').isVisible();
+  if (!a1CanMoveDirectly) {
+    throw new Error('v1.8 Ep2 erosion warning blocked unit selection/movement!');
+  }
+
+  // Verify dismiss button closes bubble cleanly and does NOT reappear on R12
+  await page.locator('[data-action="dismiss-ep2-erosion-warning"]').click();
+  await page.waitForTimeout(120);
+  if (await page.locator('[data-ep2-erosion-warning="1"]').isVisible()) {
+    throw new Error('v1.8 Ep2 erosion warning did not dismiss on click!');
+  }
+
+  // Move already-selected a1 to (0,3) on R11 (dismissing warning preserved selection!) and let B pass -> enters R12
+  await page.locator('[data-cell-move="0,3"]').click();
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    if (window.__TURN_TA__.getState().turnSide === 'B') {
+      window.__TURN_TA__.dispatchForTest({ type: 'PASS', label: '任意パス' });
+    }
+  });
+  await page.waitForTimeout(220);
+  const ep2R12Check = await page.evaluate(() => ({
+    round: window.__TURN_TA__.getState().round,
+    scorchedCount: document.querySelectorAll('.cell.erosion-1').length,
+    warnVisible: Boolean(document.querySelector('[data-ep2-erosion-warning="1"]')),
+    warnShown: window.__TURN_TA__.getStoryState().ep2ErosionWarningShown,
+  }));
+  if (
+    ep2R12Check.round !== 12 ||
+    ep2R12Check.scorchedCount !== 6 ||
+    ep2R12Check.warnVisible ||
+    !ep2R12Check.warnShown
+  ) {
+    throw new Error(`v1.8 Ep2 R12 actual scorch / single-show check failed: ${JSON.stringify(ep2R12Check)}`);
+  }
+  await checkNoScroll(page, 'Mobile v1.8 Ep2 Erosion Scorch R12 (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '75-mobile-v18-ep2-erosion-scorch-r12.png') });
+  console.log('[v1.8 Ep2 Erosion Warning] Verified non-blocking R11 warning, gauge highlight, dismiss, single-show, no early trigger, and R12 actual scorch!');
 
   // ===== FIREFOX (PC 1280x800 + Mobile 390x844) FULL STORY TEXT & EVENT ART VERIFICATION =====
   const ffBrowser = await firefox.launch({ headless: true });
