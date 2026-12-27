@@ -684,21 +684,23 @@ test('v1.8 Story & Tutorial text revisions match story-ep1-tutorial-revision-v1.
 
 // ===== EXP02 カレー編 裁定テスト =====
 
-test('EXP02 has exactly 18 cards with exact v0.1 stats and kikko piece shape', () => {
+test('EXP02 has exactly 18 cards with exact v0.2 stats and kikko piece shape', () => {
   assert.equal(EXP02_CARDS.length, 18);
   assert.equal(EXP02_CARDS.filter((c) => c.threat).length, 3);
   assert.equal(getPieceShapeForCard('turmeric_rice'), 'kikko');
   assert.equal(getPieceShapeForCard('second_day_pot'), 'kikko');
   assert.equal(getCard('turmeric_rice').hp, 4);
   assert.equal(getCard('spicy_thali').hp, 5);
-  assert.equal(getCard('second_day_pot').hp, 6);
+  assert.equal(getCard('second_day_pot').hp, 5);
   assert.equal(getCard('second_day_pot').move, 'none');
-  assert.equal(getCard('big_naan').hp, 6);
+  assert.equal(getCard('big_naan').hp, 5);
+  assert.equal(getCard('garam_masala').hp, 3);
   assert.equal(getCard('garam_masala').move, 'jump');
+  assert.equal(getCard('burnt_onion').hp, 4);
   assert.equal(getCard('burnt_onion').move, 'none');
 });
 
-test('調合 & カレー変身: ターメリックライス transforms on adjacent ally (+2 HP max 6, 3 dmg next turn); with ターメリック full-heals HP 6', () => {
+test('調合 & カレー変身 (v0.2): ターメリックライス transforms with adjacent ally alone (no enemy needed) AND deals 1 dmg when enemy adjacent; with ターメリック full-heals HP 6', () => {
   // Without adjacent ally: deals 1 dmg, does NOT transform
   const stSolo = makeBattleState([
     { uid: 'rice', cardId: 'turmeric_rice', side: 'A', x: 1, y: 2, hp: 2, maxhp: 4 },
@@ -711,11 +713,28 @@ test('調合 & カレー変身: ターメリックライス transforms on adjace
   assert.equal(afterSolo.units.find((u) => u.uid === 'foe')!.hp, 4);
   assert.equal(afterSolo.stats.curryTransformCount, 0);
 
-  // With adjacent normal ally: deals 1 dmg + transforms to カレー (HP 2 -> 4, maxhp 6)
+  // v0.2: With adjacent ally and NO adjacent enemy -> immediate transform on back row!
+  const stBackRow = makeBattleState([
+    { uid: 'rice', cardId: 'turmeric_rice', side: 'A', x: 1, y: 4, hp: 4, maxhp: 4 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 4, hp: 5 },
+    { uid: 'foeFar', cardId: 'big_naan', side: 'B', x: 1, y: 0, hp: 5 },
+  ]);
+  const selfTransformAct = getUnitActions(stBackRow, stBackRow.units[0]).find((a) => a.type === 'ACTIVE')!;
+  assert.ok(selfTransformAct, 'turmeric_rice should be able to transform with adjacent ally and no adjacent enemy');
+  assert.equal(selfTransformAct.type === 'ACTIVE' ? selfTransformAct.targetUid : 'bad', undefined);
+  const afterBackRow = reduceGame(stBackRow, selfTransformAct);
+  const backCurry = afterBackRow.units.find((u) => u.uid === 'rice')!;
+  assert.equal(backCurry.isCurry, true);
+  assert.equal(backCurry.maxhp, 6);
+  assert.equal(backCurry.hp, 6); // 4 + 2 = 6
+  assert.equal(afterBackRow.stats.chougouCount, 1);
+  assert.equal(afterBackRow.stats.curryTransformCount, 1);
+
+  // With adjacent normal ally AND adjacent enemy: deals 1 dmg + transforms to カレー (HP 2 -> 4, maxhp 6)
   let stAlly = makeBattleState([
     { uid: 'rice', cardId: 'turmeric_rice', side: 'A', x: 1, y: 2, hp: 2, maxhp: 4 },
-    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2, hp: 6 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2, hp: 5 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const chougouAct = getUnitActions(stAlly, stAlly.units[0]).find((a) => a.type === 'ACTIVE')!;
   stAlly = reduceGame(stAlly, chougouAct);
@@ -725,19 +744,19 @@ test('調合 & カレー変身: ターメリックライス transforms on adjace
   assert.equal(curryUnit.hp, 4); // 2 + 2 = 4
   assert.equal(stAlly.stats.chougouCount, 1);
   assert.equal(stAlly.stats.curryTransformCount, 1);
-  assert.equal(stAlly.units.find((u) => u.uid === 'foe')!.hp, 5);
+  assert.equal(stAlly.units.find((u) => u.uid === 'foe')!.hp, 4); // 5 - 1
 
   // Next A turn: transformed カレー deals 3 damage even if solo
   stAlly = reduceGame(stAlly, { type: 'PASS', label: '任意パス' }); // B passes
   const curryAtk = getUnitActions(stAlly, stAlly.units.find((u) => u.uid === 'rice')!).find((a) => a.type === 'ACTIVE')!;
   stAlly = reduceGame(stAlly, curryAtk);
-  assert.equal(stAlly.units.find((u) => u.uid === 'foe')!.hp, 2); // 5 - 3 = 2
+  assert.equal(stAlly.units.find((u) => u.uid === 'foe')!.hp, 1); // 4 - 3 = 1
 
   // With adjacent ターメリック: full heals to HP 6 AND deals 1+1=2 dmg via ターメリック passive
   const stTurm = makeBattleState([
     { uid: 'rice', cardId: 'turmeric_rice', side: 'A', x: 1, y: 2, hp: 1, maxhp: 4 },
     { uid: 'turm', cardId: 'turmeric', side: 'A', x: 2, y: 2, hp: 5 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const turmAct = getUnitActions(stTurm, stTurm.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterTurm = reduceGame(stTurm, turmAct);
@@ -745,59 +764,62 @@ test('調合 & カレー変身: ターメリックライス transforms on adjace
   assert.equal(fullCurry.isCurry, true);
   assert.equal(fullCurry.hp, 6);
   assert.equal(fullCurry.maxhp, 6);
-  assert.equal(afterTurm.units.find((u) => u.uid === 'foe')!.hp, 4); // 6 - (1 + 1 turmeric) = 4
+  assert.equal(afterTurm.units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - (1 + 1 turmeric) = 3
 });
 
-test('調合封じ: スプーンが曲がるほど硬い米 blocks adjacent enemy Chougou (until sealed)', () => {
+test('調合封じ & 二日目の鍋 (v0.2): 硬い米 blocks adjacent enemy Chougou; 二日目の鍋 Chougou deals 2 dmg + 1-cell push', () => {
   const stBlocked = makeBattleState([
     { uid: 'pot', cardId: 'second_day_pot', side: 'A', x: 1, y: 2 },
     { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2 },
     { uid: 'hard', cardId: 'hard_rice', side: 'B', x: 2, y: 2 }, // adjacent to pot -> blocks Chougou!
-    { uid: 'target', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'target', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const potAct = getUnitActions(stBlocked, stBlocked.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterBlocked = reduceGame(stBlocked, potAct);
-  assert.equal(afterBlocked.units.find((u) => u.uid === 'target')!.hp, 4); // 6 - 2 (Chougou blocked!)
+  assert.equal(afterBlocked.units.find((u) => u.uid === 'target')!.hp, 3); // 5 - 2
+  assert.equal(afterBlocked.units.find((u) => u.uid === 'target')!.y, 1); // NOT pushed (Chougou blocked!)
   assert.equal(afterBlocked.stats.chougouCount, 0);
 
-  // If hard_rice is buffSealed (or sealed), Chougou succeeds -> 3 dmg!
+  // If hard_rice is buffSealed (or sealed), Chougou succeeds -> 2 dmg + pushed 1 cell (y: 1 -> 0)!
   const stUnblocked = makeBattleState([
     { uid: 'pot', cardId: 'second_day_pot', side: 'A', x: 1, y: 2 },
     { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2 },
     { uid: 'hard', cardId: 'hard_rice', side: 'B', x: 2, y: 2, buffSealed: 1 },
-    { uid: 'target', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'target', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const potAct2 = getUnitActions(stUnblocked, stUnblocked.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterUnblocked = reduceGame(stUnblocked, potAct2);
-  assert.equal(afterUnblocked.units.find((u) => u.uid === 'target')!.hp, 3); // 6 - 3 (Chougou succeeded!)
+  assert.equal(afterUnblocked.units.find((u) => u.uid === 'target')!.hp, 3); // 5 - 2
+  assert.equal(afterUnblocked.units.find((u) => u.uid === 'target')!.y, 0); // pushed 1 cell!
   assert.equal(afterUnblocked.stats.chougouCount, 1);
 });
 
-test('激辛ターリー調合 (横3マス範囲) & 混合相互作用: 宿の結界 blocks AoE in same column', () => {
+test('激辛ターリー調合 (v0.2: 横3マス3ダメ) & 混合相互作用: 宿の結界 blocks AoE in same column', () => {
   const st = makeBattleState([
     { uid: 'thali', cardId: 'spicy_thali', side: 'A', x: 1, y: 2 },
-    { uid: 'ally', cardId: 'turmeric', side: 'A', x: 1, y: 3 }, // adjacent turmeric (+1 Chougou dmg -> 3 dmg AoE!)
-    { uid: 'foeL', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 6 },
-    { uid: 'foeC', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 }, // protected by kekkaiB in col 1!
-    { uid: 'foeR', cardId: 'big_naan', side: 'B', x: 2, y: 1, hp: 6 },
+    { uid: 'ally', cardId: 'turmeric', side: 'A', x: 1, y: 3 }, // adjacent turmeric (+1 Chougou dmg -> 3+1=4 dmg AoE!)
+    { uid: 'foeL', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
+    { uid: 'foeC', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 }, // protected by kekkaiB in col 1!
+    { uid: 'foeR', cardId: 'big_naan', side: 'B', x: 2, y: 1, hp: 5 },
     { uid: 'kekkaiB', cardId: 'kekkai', side: 'B', x: 1, y: 0, hp: 5 },
   ]);
   const aoeAct = getUnitActions(st, st.units[0]).find((a) => a.type === 'ACTIVE')!;
   const after = reduceGame(st, aoeAct);
-  assert.equal(after.units.find((u) => u.uid === 'foeL')!.hp, 3); // 6 - 3
-  assert.equal(after.units.find((u) => u.uid === 'foeC')!.hp, 6); // blocked by 宿の結界!
-  assert.equal(after.units.find((u) => u.uid === 'foeR')!.hp, 3); // 6 - 3
+  assert.equal(after.units.find((u) => u.uid === 'foeL')!.hp, 1); // 5 - 4
+  assert.equal(after.units.find((u) => u.uid === 'foeC')!.hp, 5); // blocked by 宿の結界!
+  assert.equal(after.units.find((u) => u.uid === 'foeR')!.hp, 1); // 5 - 4
   assert.equal(after.stats.chougouCount, 1);
 });
 
-test('らっきょう特効 (カレー or HP6+ -> 4ダメ), 焦げた玉ねぎ (-1被ダメ・侵食除く), 味覚死んだ客 (強化・パッシブ封じ)', () => {
-  // らっきょう deals 4 dmg to transformed カレー even at HP 5 (< 6)
+test('らっきょう特効 (v0.2: 隣接1体・カレー/HP6+ -> 4ダメ), 焦げた玉ねぎ (HP4/-1被ダメ), 味覚死んだ客 (強化・パッシブ封じ)', () => {
+  // らっきょう deals 4 dmg to sideways-adjacent transformed カレー even at HP 5 (< 6)
   const stRak = makeBattleState([
     { uid: 'rak', cardId: 'rakkyo', side: 'A', x: 1, y: 2 },
-    { uid: 'curry', cardId: 'turmeric_rice', side: 'B', x: 1, y: 1, hp: 5, maxhp: 6, isCurry: true },
+    { uid: 'curry', cardId: 'turmeric_rice', side: 'B', x: 2, y: 2, hp: 5, maxhp: 6, isCurry: true },
     { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
   ]);
   const rakAct = getUnitActions(stRak, stRak.units[0]).find((a) => a.type === 'ACTIVE')!;
+  assert.ok(rakAct, 'rakkyo v0.2 should be able to target sideways-adjacent enemy');
   const afterRak = reduceGame(stRak, rakAct);
   assert.equal(afterRak.units.find((u) => u.uid === 'curry')!.hp, 1); // 5 - 4 = 1
 
@@ -805,87 +827,106 @@ test('らっきょう特効 (カレー or HP6+ -> 4ダメ), 焦げた玉ねぎ (
   let stOnion = makeBattleState(
     [
       { uid: 'atk', cardId: 'spice_100', side: 'A', x: 1, y: 3, hp: 2 }, // HP<=2 -> 3 dmg
-      { uid: 'victim', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 6 },
-      { uid: 'onion', cardId: 'burnt_onion', side: 'B', x: 0, y: 2, hp: 5 }, // adjacent to victim
-      { uid: 'backB', cardId: 'big_naan', side: 'B', x: 0, y: 0, hp: 6 },
-      { uid: 'onionBack', cardId: 'burnt_onion', side: 'B', x: 1, y: 0, hp: 5 }, // adjacent to backB on back row
+      { uid: 'victim', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 5 },
+      { uid: 'onion', cardId: 'burnt_onion', side: 'B', x: 0, y: 2, hp: 4 }, // adjacent to victim
+      { uid: 'backB', cardId: 'big_naan', side: 'B', x: 0, y: 0, hp: 5 },
+      { uid: 'onionBack', cardId: 'burnt_onion', side: 'B', x: 1, y: 0, hp: 4 }, // adjacent to backB on back row
     ],
     { round: 12, battleFirst: 'A', turnSide: 'A' },
   );
   const atkAct = getUnitActions(stOnion, stOnion.units[0]).find((a) => a.type === 'ACTIVE')!;
   stOnion = reduceGame(stOnion, atkAct);
-  assert.equal(stOnion.units.find((u) => u.uid === 'victim')!.hp, 4); // 6 - (3 - 1) = 4
+  assert.equal(stOnion.units.find((u) => u.uid === 'victim')!.hp, 3); // 5 - (3 - 1) = 3
   // B passes -> end of R12 erosion hits backB (y=0) for 1 despite adjacent onionBack
   stOnion = reduceGame(stOnion, { type: 'PASS', label: '任意パス' });
-  assert.equal(stOnion.units.find((u) => u.uid === 'backB')!.hp, 5); // 6 - 1 erosion
+  assert.equal(stOnion.units.find((u) => u.uid === 'backB')!.hp, 4); // 5 - 1 erosion
 
   // 水を飲みすぎて味覚が死んだ客 disables Chougou & clears Ham charge
   let stWater = makeBattleState([
     { uid: 'wd', cardId: 'water_drinker', side: 'A', x: 1, y: 3 },
-    { uid: 'pot', cardId: 'second_day_pot', side: 'B', x: 1, y: 1, hp: 6 },
-    { uid: 'allyB', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 6 },
+    { uid: 'pot', cardId: 'second_day_pot', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'allyB', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
   ]);
   const wdAct = getUnitActions(stWater, stWater.units[0]).find((a) => a.type === 'ACTIVE')!;
   stWater = reduceGame(stWater, wdAct);
-  assert.equal(stWater.units.find((u) => u.uid === 'pot')!.hp, 4); // 6 - 2
+  assert.equal(stWater.units.find((u) => u.uid === 'pot')!.hp, 3); // 5 - 2
   assert.equal(stWater.units.find((u) => u.uid === 'pot')!.buffSealed, 1);
-  // B's pot attacks A's wd -> Chougou is sealed, so only 2 dmg instead of 3!
+  // B's pot attacks A's wd -> Chougou is sealed, so 2 dmg and NO push!
   const potAtk = getUnitActions(stWater, stWater.units.find((u) => u.uid === 'pot')!).find((a) => a.type === 'ACTIVE')!;
   stWater = reduceGame(stWater, potAtk);
-  assert.equal(stWater.units.find((u) => u.uid === 'wd')!.hp, 2); // 4 - 2 (not 3!)
+  assert.equal(stWater.units.find((u) => u.uid === 'wd')!.hp, 2); // 4 - 2
+  assert.equal(stWater.units.find((u) => u.uid === 'wd')!.y, 3); // NOT pushed (Chougou sealed!)
 });
 
-test('その他カレー編カード裁定: 具のないレトルト突進調合・コーヒー移動不可・焼きたてナン回復・給食廊下罠・ラッシー回復', () => {
+test('その他カレー編カード裁定 (v0.2): レトルト突進調合・コーヒー移動不可・焼きたてナン1回復・ガラムマサラ3/4ダメ・給食廊下罠・ラッシー回復', () => {
   // 具のないレトルト moves adjacent to ally and strikes enemy -> Chougou 2 dmg
   const stRetort = makeBattleState([
     { uid: 'ret', cardId: 'empty_retort', side: 'A', x: 0, y: 3 },
     { uid: 'ally', cardId: 'big_naan', side: 'A', x: 2, y: 3 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 6 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 5 },
   ]);
   const rushAct = getUnitActions(stRetort, stRetort.units[0]).find(
     (a) => a.type === 'ACTIVE' && a.x === 1 && a.y === 3,
   )!;
   const afterRetort = reduceGame(stRetort, rushAct);
-  assert.equal(afterRetort.units.find((u) => u.uid === 'foe')!.hp, 4); // 6 - 2 (Chougou)
+  assert.equal(afterRetort.units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2 (Chougou)
   assert.equal(afterRetort.stats.chougouCount, 1);
 
   // 隠し味のインスタントコーヒー Chougou -> 2 dmg + moveLock
   let stCoffee = makeBattleState([
     { uid: 'cof', cardId: 'instant_coffee', side: 'A', x: 1, y: 3 },
     { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const cofAct = getUnitActions(stCoffee, stCoffee.units[0]).find((a) => a.type === 'ACTIVE')!;
   stCoffee = reduceGame(stCoffee, cofAct);
-  assert.equal(stCoffee.units.find((u) => u.uid === 'foe')!.hp, 4);
+  assert.equal(stCoffee.units.find((u) => u.uid === 'foe')!.hp, 3);
   assert.equal(stCoffee.units.find((u) => u.uid === 'foe')!.moveLock, 1);
 
   // 給食のカレーのにおいがする廊下 trap -> 2 dmg + push 1 cell back
   let stCorr = makeBattleState([
     { uid: 'cor', cardId: 'school_corridor', side: 'A', x: 0, y: 4 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   stCorr = reduceGame(stCorr, { type: 'ACTIVE', uid: 'cor', x: 1, y: 2, label: '罠設置' });
   stCorr = reduceGame(stCorr, { type: 'MOVE', uid: 'foe', x: 1, y: 2, label: 'move' });
   const foeAfterTrap = stCorr.units.find((u) => u.uid === 'foe')!;
-  assert.equal(foeAfterTrap.hp, 4); // 6 - 2
+  assert.equal(foeAfterTrap.hp, 3); // 5 - 2
   assert.equal(foeAfterTrap.y, 1); // pushed back from y=2 to y=1!
 
-  // 焼きたてのナン Chougou -> 1 dmg + self heal 2
+  // 焼きたてのナン (v0.2: HP5) Chougou -> 1 dmg + self heal 1
   const stNaan = makeBattleState([
-    { uid: 'naan', cardId: 'big_naan', side: 'A', x: 1, y: 2, hp: 3, maxhp: 6 },
+    { uid: 'naan', cardId: 'big_naan', side: 'A', x: 1, y: 2, hp: 3, maxhp: 5 },
     { uid: 'ally', cardId: 'wrong_ratio', side: 'A', x: 0, y: 2 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 6 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const naanAct = getUnitActions(stNaan, stNaan.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterNaan = reduceGame(stNaan, naanAct);
-  assert.equal(afterNaan.units.find((u) => u.uid === 'naan')!.hp, 5); // 3 + 2
-  assert.equal(afterNaan.units.find((u) => u.uid === 'foe')!.hp, 5); // 6 - 1
+  assert.equal(afterNaan.units.find((u) => u.uid === 'naan')!.hp, 4); // 3 + 1
+  assert.equal(afterNaan.units.find((u) => u.uid === 'foe')!.hp, 4); // 5 - 1
+
+  // ガラムマサラ (v0.2: HP3, base 3 dmg / Chougou 4 dmg)
+  const stGaramSolo = makeBattleState([
+    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 2 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
+  ]);
+  const gmSoloAct = getUnitActions(stGaramSolo, stGaramSolo.units[0]).find((a) => a.type === 'ACTIVE')!;
+  assert.equal(reduceGame(stGaramSolo, gmSoloAct).units.find((u) => u.uid === 'foe')!.hp, 2); // 5 - 3 = 2
+
+  const stGaramChougou = makeBattleState([
+    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 2 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
+  ]);
+  const gmChougouAct = getUnitActions(stGaramChougou, stGaramChougou.units[0]).find((a) => a.type === 'ACTIVE')!;
+  assert.equal(reduceGame(stGaramChougou, gmChougouAct).units.find((u) => u.uid === 'foe')!.hp, 1); // 5 - 4 = 1
 
   // ラッシー Chougou -> heals ally 3
   const stLassi = makeBattleState([
     { uid: 'las', cardId: 'sweet_lassi', side: 'A', x: 1, y: 3 },
-    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3, hp: 2, maxhp: 6 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3, hp: 2, maxhp: 5 },
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 0 },
   ]);
   const lasAct = getUnitActions(stLassi, stLassi.units[0]).find((a) => a.type === 'ACTIVE')!;
