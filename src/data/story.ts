@@ -206,7 +206,12 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「まず札を3枚お選びください。お茶はあとでお持ちします」',
+        text: '「札を3枚選んだら、まず2体を盤面へ。残り1体は『控え』として、お好きな手番で出撃させられます」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「……では、どうぞ。お茶はあとでお持ちします」',
       },
     ],
     epilogue: [
