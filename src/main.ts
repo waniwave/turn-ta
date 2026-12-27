@@ -23,6 +23,7 @@ import {
   frontCell,
   frontDir,
   getAllActions,
+  getDeployDestinations,
   getErosionCountdown,
   getErosionGaugePercent,
   getErosionPreviewAt,
@@ -118,9 +119,13 @@ interface UiState {
   placeSelectedCardId: string | null;
   /** Battle: selected own unit UID for actions */
   selectedUnitUid: string | null;
+  /** Battle: true when player tapped own reserve slot to choose back-row deploy cell */
+  deployMode: boolean;
   /** Battle: unit or card being inspected (can be enemy or own!) */
   inspectedUnitUid: string | null;
   inspectedCardId: string | null;
+  /** Battle/Place: if inspecting an open reserve card, tracks which side owns it */
+  inspectedReserveSide: Side | null;
   /** Battle sub-mode for move / active toggling on the selected piece */
   actionSubMode: 'move' | 'active';
   /** Neko rush intermediate destination when 2+ adjacent enemies exist from that square */
@@ -253,8 +258,10 @@ const ui: UiState = {
   placeSlots: [null, null, null],
   placeSelectedCardId: null,
   selectedUnitUid: null,
+  deployMode: false,
   inspectedUnitUid: null,
   inspectedCardId: null,
+  inspectedReserveSide: null,
   actionSubMode: 'move',
   nekoRushDest: null,
   modal: null,
@@ -429,8 +436,10 @@ function startStoryBattle(epId: number): void {
   ui.placeSlots = [null, null, null];
   ui.placeSelectedCardId = null;
   ui.selectedUnitUid = null;
+  ui.deployMode = false;
   ui.inspectedUnitUid = null;
   ui.inspectedCardId = null;
+  ui.inspectedReserveSide = null;
   ui.actionSubMode = 'move';
   ui.nekoRushDest = null;
   ui.modal = null;
@@ -499,8 +508,10 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   ui.placeSlots = [null, null, null];
   ui.placeSelectedCardId = null;
   ui.selectedUnitUid = null;
+  ui.deployMode = false;
   ui.inspectedUnitUid = null;
   ui.inspectedCardId = null;
+  ui.inspectedReserveSide = null;
   ui.actionSubMode = 'move';
   ui.nekoRushDest = null;
   ui.modal = null;
@@ -516,6 +527,7 @@ function estimateActionAnimDuration(events: GameEvent[]): number {
   let dur = 260;
   const hasActive = events.some((e) => e.type === 'active_use');
   const hasMove = events.some((e) => e.type === 'move');
+  const hasDeploy = events.some((e) => e.type === 'deploy');
   const hasPush = events.some((e) => e.type === 'push');
   const hasSwap = events.some((e) => e.type === 'swap');
   const hasDamage = events.some((e) => e.type === 'damage');
@@ -525,6 +537,7 @@ function estimateActionAnimDuration(events: GameEvent[]): number {
   const hasTrapTrig = events.some((e) => e.type === 'trap_trigger');
 
   if (hasMove) dur = Math.max(dur, 460);
+  if (hasDeploy) dur = Math.max(dur, 520);
   if (hasActive) dur = Math.max(dur, 760);
   if (hasPush) dur = Math.max(dur, 800);
   if (hasSwap) dur = Math.max(dur, 780);
@@ -569,6 +582,7 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
   ui.game = next;
   ui.animEvents = next.lastEvents;
   ui.destroyedGhosts = ghosts;
+  ui.deployMode = false;
 
   // Trigger audio cues from structured events
   playEventSounds(next.lastEvents);
@@ -578,6 +592,7 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
     ui.placeSlots = [null, null, null];
     ui.placeSelectedCardId = next.picks.A[0] ?? null;
     ui.inspectedCardId = next.picks.A[0] ?? null;
+    ui.inspectedReserveSide = null;
   }
 
   // When entering battle, focus first alive player unit
@@ -586,6 +601,7 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
     const firstOwn = aliveUnits(next, 'A')[0];
     ui.inspectedUnitUid = firstOwn?.uid ?? null;
     ui.inspectedCardId = firstOwn?.cardId ?? null;
+    ui.inspectedReserveSide = null;
   }
 
   // Handle match end overlay timing so player sees the final blow first
@@ -636,6 +652,8 @@ function playEventSounds(events: GameEvent[]): void {
       else sfx.playWoodClack(560, 0.16);
     } else if (ev.type === 'place_commit') {
       sfx.playWoodClack(460, 0.2);
+    } else if (ev.type === 'deploy') {
+      sfx.playWoodClack(470, 0.24);
     } else if (ev.type === 'damage' && !playedDmg) {
       playedDmg = true;
       const delay = events.some((e) => e.type === 'active_use' && e.kind === 'rush')
@@ -944,6 +962,16 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         stampLabel: '常時',
         kind: 'passive',
       });
+    } else if (ev.type === 'deploy') {
+      cutins.push({
+        side: ev.side,
+        cardId: ev.cardId,
+        cardName: ev.cardName,
+        effectName: '控えから最後列へ出撃！',
+        isThreat: !!ev.isThreat,
+        stampLabel: '出撃',
+        kind: 'rush',
+      });
     } else if (ev.type === 'trap_trigger') {
       const victim = prevUnits.find((u) => u.uid === ev.uid);
       const trapSide: Side = victim ? otherSide(victim.side) : 'A';
@@ -964,7 +992,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     if (cutinHost) {
       const targetYs: number[] = [];
       for (const ev of events) {
-        if (ev.type === 'damage' || ev.type === 'heal') {
+        if (ev.type === 'damage' || ev.type === 'heal' || ev.type === 'deploy') {
           targetYs.push(ev.y);
         }
       }
@@ -1005,6 +1033,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
 
   const activeEv = events.find((e) => e.type === 'active_use');
   const moveEv = events.find((e) => e.type === 'move');
+  const deployEv = events.find((e) => e.type === 'deploy');
   const pushEvents = events.filter((e) => e.type === 'push');
   const swapEv = events.find((e) => e.type === 'swap');
   const dmgEvents = events.filter((e) => e.type === 'damage');
@@ -1156,6 +1185,35 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
           { duration: ms(390), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
         );
       }
+    }
+  }
+
+  // 3b. Reserve deployment slam animation & teal arrival ring
+  if (deployEv && deployEv.type === 'deploy') {
+    const dest = getCellCenter(boardEl, deployEv.x, deployEv.y);
+    const el = boardEl.querySelector(`.piece-wrap[data-uid="${deployEv.uid}"]`) as HTMLElement | null;
+    if (dest) {
+      addSvgEl(svg, 'circle', {
+        cx: dest.cx,
+        cy: dest.cy,
+        r: Math.min(dest.w, dest.h) * 0.42,
+        stroke: deployEv.side === 'A' ? '#6cc8bd' : '#e2553f',
+        class: 'fx-ring',
+      });
+      spawnFxTag(fxLayer, dest.cx, dest.cy - 12, '出撃', deployEv.side === 'A' ? 'heal' : 'push');
+    }
+    if (el) {
+      el.classList.add('anim-moving');
+      scheduleAnimTimer(() => el.classList.remove('anim-moving'), ms(480));
+      trackAnim(
+        el,
+        [
+          { transform: 'translateY(-18px) scale(1.22)', opacity: 0.2 },
+          { transform: 'translateY(3px) scale(0.92)', opacity: 1, offset: 0.68 },
+          { transform: 'translateY(0px) scale(1)', opacity: 1 },
+        ],
+        { duration: ms(360), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
     }
   }
 
@@ -1553,12 +1611,25 @@ function getWinReasonDescription(st: GameState): { short: string; detail: string
       detail: `決着理由：規定撃破数（${st.killsToWin}体破壊戦）に到達`,
     };
   }
+  const loser: Side | null = st.winner === 'A' ? 'B' : st.winner === 'B' ? 'A' : null;
+  const lostWithReserve = loser !== null && st.reserve[loser] !== null;
   return {
-    short: st.winner === 'A' ? '相手ユニット全滅' : '自軍ユニット全滅',
+    short:
+      st.winner === 'A'
+        ? lostWithReserve
+          ? '相手盤面全滅（控え残し）'
+          : '相手ユニット全滅'
+        : lostWithReserve
+          ? '自軍盤面全滅（控え残し）'
+          : '自軍ユニット全滅',
     detail:
       st.winner === 'A'
-        ? '決着理由：敵軍ユニット3体を全滅させた'
-        : '決着理由：自軍ユニットが全滅した',
+        ? lostWithReserve
+          ? '決着理由：相手が控え未出撃のまま盤面の2体を全滅させた'
+          : '決着理由：敵軍ユニットを全滅させた'
+        : lostWithReserve
+          ? '決着理由：控え未出撃のまま自軍盤面の2体が全滅した'
+          : '決着理由：自軍ユニットが全滅した',
   };
 }
 
@@ -1592,19 +1663,26 @@ function renderHeader(st: GameState): string {
         : `決着：${st.winner === 'A' ? 'あなた勝利' : `${oppLabel}勝利`}（${st.turnCount}手）`;
   }
 
-  const enemyPips = [0, 1, 2]
-    .map((i) => {
-      const alive = st.phase === 'draft' ? i < bTotal : i < bAlive;
-      return `<span class="pip enemy ${alive ? 'alive' : 'dead'}"></span>`;
-    })
-    .join('');
+  const renderSidePips = (side: Side) => {
+    const clsSide = side === 'B' ? 'enemy' : 'player';
+    if (st.phase === 'draft') {
+      const picked = st.picks[side].length;
+      return [0, 1, 2]
+        .map((i) => `<span class="pip ${clsSide} ${i < picked ? 'alive' : 'dead'}"></span>`)
+        .join('');
+    }
+    const alive = side === 'B' ? bAlive : aAlive;
+    const hasReserve = st.reserve[side] !== null ? 1 : 0;
+    return [0, 1, 2]
+      .map((i) => {
+        const stateCls = i < alive ? 'alive' : i < alive + hasReserve ? 'reserve' : 'dead';
+        return `<span class="pip ${clsSide} ${stateCls}"></span>`;
+      })
+      .join('');
+  };
 
-  const playerPips = [0, 1, 2]
-    .map((i) => {
-      const alive = st.phase === 'draft' ? i < aTotal : i < aAlive;
-      return `<span class="pip player ${alive ? 'alive' : 'dead'}"></span>`;
-    })
-    .join('');
+  const enemyPips = renderSidePips('B');
+  const playerPips = renderSidePips('A');
 
   return `
     <header class="top-header">
@@ -2381,9 +2459,124 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
   `;
 }
 
+function renderReserveBar(st: GameState, side: Side): string {
+  const isPlacePhase = st.phase === 'place';
+  const reserveId = st.reserve[side];
+  const storyEp = getActiveStoryEpisode();
+  const oppShort = storyEp ? storyEp.opponentShort : 'CPU';
+
+  if (side === 'B') {
+    // Top bar (enemy corner)
+    if (isPlacePhase && !reserveId) {
+      return `
+        <div class="reserve-bar side-B is-place-wait">
+          <span class="reserve-bar-note">敵陣（${escapeHtml(oppShort)}）：初期配置2体＋控え1体</span>
+        </div>
+      `;
+    }
+    const aliveCount = aliveUnits(st, 'B').length;
+    if (!reserveId) {
+      return `
+        <div class="reserve-bar side-B">
+          <span class="reserve-bar-note">敵盤面 ${aliveCount}体</span>
+          <div class="reserve-slot side-B is-empty" data-reserve-side="B" data-reserve-state="deployed">
+            <span class="reserve-slot-tag">敵控え</span>
+            <span class="reserve-empty-text">出撃済</span>
+          </div>
+        </div>
+      `;
+    }
+    const c = getCard(reserveId);
+    const isInspected = ui.inspectedReserveSide === 'B' && ui.inspectedCardId === reserveId;
+    return `
+      <div class="reserve-bar side-B">
+        <span class="reserve-bar-note">${isPlacePhase ? `${escapeHtml(oppShort)} 配置済` : `敵盤面 ${aliveCount}体`}</span>
+        <button type="button"
+                class="reserve-slot side-B ${c.threat ? 'is-threat' : ''} ${isInspected ? 'is-inspected' : ''}"
+                data-action="inspect-reserve"
+                data-side="B"
+                data-card-id="${c.id}"
+                data-reserve-side="B"
+                data-reserve-state="ready"
+                title="タップで敵の控え能力を確認">
+          <span class="reserve-slot-tag">敵控え</span>
+          <img class="reserve-slot-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+          <span class="reserve-slot-name">${escapeHtml(c.name)}</span>
+          <span class="reserve-slot-hp">♥${c.hp}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  // Bottom bar (player A corner) — hidden during placement since tray is below
+  if (isPlacePhase) return '';
+
+  const aliveCount = aliveUnits(st, 'A').length;
+  if (!reserveId) {
+    return `
+      <div class="reserve-bar side-A">
+        <div class="reserve-slot side-A is-empty" data-reserve-side="A" data-reserve-state="deployed">
+          <span class="reserve-slot-tag">自控え</span>
+          <span class="reserve-empty-text">出撃済</span>
+        </div>
+        <span class="reserve-bar-note">自盤面 ${aliveCount}体</span>
+      </div>
+    `;
+  }
+
+  const c = getCard(reserveId);
+  const isMyTurn = st.phase === 'battle' && st.turnSide === 'A';
+  const deployDests = isMyTurn ? getDeployDestinations(st, 'A') : [];
+  const canDeployNow = isMyTurn && deployDests.length > 0;
+  const isBlockedFull = isMyTurn && deployDests.length === 0;
+  const isActiveDeploy = ui.deployMode && canDeployNow;
+  const isInspected = ui.inspectedReserveSide === 'A' && ui.inspectedCardId === reserveId;
+
+  const statusPill = isActiveDeploy
+    ? '<span class="reserve-state-pill is-deploying">出撃先選択</span>'
+    : canDeployNow
+      ? '<span class="reserve-state-pill is-ready">出撃可</span>'
+      : isBlockedFull
+        ? '<span class="reserve-state-pill is-blocked">最後列満員</span>'
+        : '<span class="reserve-state-pill is-idle">控え</span>';
+
+  const noteText =
+    aliveCount === 1 && st.phase === 'battle'
+      ? '⚠盤面1体・全滅で敗北！'
+      : isActiveDeploy
+        ? '青緑マスをタップで出撃'
+        : `自盤面 ${aliveCount}体`;
+
+  return `
+    <div class="reserve-bar side-A">
+      <button type="button"
+              class="reserve-slot side-A ${c.threat ? 'is-threat' : ''} ${canDeployNow ? 'can-deploy' : ''} ${isActiveDeploy ? 'is-deploy-mode' : ''} ${isBlockedFull ? 'is-blocked' : ''} ${isInspected ? 'is-inspected' : ''}"
+              data-action="tap-own-reserve"
+              data-card-id="${c.id}"
+              data-reserve-side="A"
+              data-reserve-state="${canDeployNow ? 'ready' : isBlockedFull ? 'blocked' : 'waiting'}"
+              title="タップで能力確認・自手番なら出撃先を表示">
+        <span class="reserve-slot-tag">自控え</span>
+        <img class="reserve-slot-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+        <span class="reserve-slot-name">${escapeHtml(c.name)}</span>
+        <span class="reserve-slot-hp">♥${c.hp}</span>
+        ${statusPill}
+      </button>
+      <span class="reserve-bar-note ${aliveCount === 1 && st.phase === 'battle' ? 'is-danger' : ''}">${escapeHtml(noteText)}</span>
+    </div>
+  `;
+}
+
 function renderBoard(st: GameState): string {
   const hl = getSelectedUnitHighlights(st);
   const erosionExpanded = ui.animEvents.some((e) => e.type === 'erosion_expand');
+  const deployCells = new Set<string>();
+  if (ui.deployMode && st.phase === 'battle' && st.turnSide === 'A' && st.reserve.A) {
+    for (const d of getDeployDestinations(st, 'A')) {
+      deployCells.add(`${d.x},${d.y}`);
+    }
+  }
+  const placedCount = ui.placeSlots.filter((s) => s !== null).length;
 
   let cellsHtml = '';
   for (let y = 0; y < 5; y++) {
@@ -2426,7 +2619,11 @@ function renderBoard(st: GameState): string {
             animCls: 'anim-slam',
           });
         } else {
-          innerContent = `<div class="place-slot-hint">左中右<br>${x === 0 ? '左' : x === 1 ? '中' : '右'}に配置</div>`;
+          const colLabel = x === 0 ? '左' : x === 1 ? '中' : '右';
+          innerContent =
+            placedCount >= 2
+              ? `<div class="place-slot-hint is-spare">${colLabel}・空き<br>移動先</div>`
+              : `<div class="place-slot-hint">2体配置<br>${colLabel}に置く</div>`;
         }
       } else {
         const isNekoOrigin =
@@ -2439,7 +2636,11 @@ function renderBoard(st: GameState): string {
           classes.push('hl-rush-origin');
         }
 
-        if (hl.moveCells.has(key)) {
+        if (deployCells.has(key)) {
+          classes.push('hl-deploy');
+          cellAction = `data-cell-deploy="${key}"`;
+          targetTagHtml = `<span class="cell-target-tag is-deploy">出撃</span>`;
+        } else if (hl.moveCells.has(key)) {
           classes.push('hl-move');
           cellAction = `data-cell-move="${key}"`;
         } else if (hl.activeCells.has(key)) {
@@ -2562,22 +2763,28 @@ function renderBoard(st: GameState): string {
     (st.phase === 'end' && !ui.resultOverlayReady);
 
   const pieceDockHtml = renderPieceActionDock(hl);
+  const topReserveHtml = renderReserveBar(st, 'B');
+  const bottomReserveHtml = renderReserveBar(st, 'A');
 
   return `
     <div class="board-wrap">
-      <div class="board-frame" id="board-frame">
-        ${cellsHtml}
-        <div class="board-fx-layer" id="board-fx-layer"></div>
-        ${pieceDockHtml}
+      ${topReserveHtml}
+      <div class="board-stage">
+        <div class="board-frame" id="board-frame">
+          ${cellsHtml}
+          <div class="board-fx-layer" id="board-fx-layer"></div>
+          ${pieceDockHtml}
+        </div>
+        <div class="round-toast-host" id="round-toast-host"></div>
+        <div class="cutin-host" id="cutin-host"></div>
+        <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
+        ${
+          showSkipChip
+            ? `<button class="cpu-skip-chip" data-action="skip-anim">演出スキップ ▸▸</button>`
+            : ''
+        }
       </div>
-      <div class="round-toast-host" id="round-toast-host"></div>
-      <div class="cutin-host" id="cutin-host"></div>
-      <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
-      ${
-        showSkipChip
-          ? `<button class="cpu-skip-chip" data-action="skip-anim">演出スキップ ▸▸</button>`
-          : ''
-      }
+      ${bottomReserveHtml}
     </div>
   `;
 }
@@ -2593,11 +2800,17 @@ function renderCardInspector(st: GameState): string {
   } else if (st.phase === 'place') {
     unit = getInspectedUnit();
     cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks.A[0] ?? null;
-    ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? 'B' : 'A';
+    ownerSide =
+      unit?.side ??
+      ui.inspectedReserveSide ??
+      (cardId && st.picks.B.includes(cardId) ? 'B' : 'A');
   } else {
     unit = getInspectedUnit();
     cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, 'A')[0]?.cardId ?? st.picks.A[0] ?? null;
-    ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? 'B' : 'A';
+    ownerSide =
+      unit?.side ??
+      ui.inspectedReserveSide ??
+      (cardId && st.picks.B.includes(cardId) ? 'B' : 'A');
   }
 
   if (!cardId) return '';
@@ -2605,6 +2818,9 @@ function renderCardInspector(st: GameState): string {
   const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
 
   const statusNotes: string[] = [];
+  if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
+    statusNotes.push('控え（未出撃）');
+  }
   if (unit?.charged) statusNotes.push('チャージ中');
   if (unit && unit.sealed > 0) statusNotes.push('効果封じ中');
   if (unit && unit.moveLock > 0) statusNotes.push('移動不可');
@@ -2689,19 +2905,27 @@ function renderActionDeck(st: GameState): string {
     if (st.placeTurn !== 'A') {
       return `<div class="action-deck"><button class="btn" disabled>CPUが配置中…</button></div>`;
     }
-    const allPlaced = ui.placeSlots.every((s) => s !== null);
+    const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+    const readyToCommit = placedCount === 2;
     const trayHtml = st.picks.A.map((cid) => {
       const c = getCard(cid);
       const isPlaced = ui.placeSlots.includes(cid);
+      const isPendingReserve = readyToCommit && !isPlaced;
       const isSel = ui.placeSelectedCardId === cid;
+      const subText = isPlaced
+        ? `♥${c.hp} 配置済`
+        : isPendingReserve
+          ? `♥${c.hp} 控え`
+          : `♥${c.hp} ドラッグ可`;
       return `
-        <div class="tray-card ${c.threat ? 'is-threat' : ''} ${isPlaced ? 'placed' : ''} ${isSel ? 'selected-place' : ''}"
+        <div class="tray-card ${c.threat ? 'is-threat' : ''} ${isPlaced ? 'placed' : ''} ${isPendingReserve ? 'is-reserve-pending' : ''} ${isSel ? 'selected-place' : ''}"
              data-tray-card="${cid}">
           <img class="tray-card-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
           <div class="tray-card-info">
             <span class="tray-card-name">${escapeHtml(c.name)}</span>
-            <span class="tray-card-sub">♥${c.hp} ${isPlaced ? '配置済' : 'ドラッグ可'}</span>
+            <span class="tray-card-sub">${subText}</span>
           </div>
+          ${isPendingReserve ? '<span class="tray-reserve-badge">控え</span>' : ''}
         </div>
       `;
     }).join('');
@@ -2710,8 +2934,8 @@ function renderActionDeck(st: GameState): string {
       <div class="place-tray">${trayHtml}</div>
       <div class="action-deck">
         <button class="btn btn-compact" data-action="auto-fill-place">おまかせ</button>
-        <button class="btn btn-primary" data-action="commit-placement" ${allPlaced ? '' : 'disabled'}>
-          ${allPlaced ? '配置を確定して開始' : '3体を最下段へドラッグ／タップ配置'}
+        <button class="btn btn-primary" data-action="commit-placement" ${readyToCommit ? '' : 'disabled'}>
+          ${readyToCommit ? '配置完了（残り1体は控え）' : 'まず2体を配置（残り1体は控え）'}
         </button>
       </div>
     `;
@@ -2726,14 +2950,30 @@ function renderActionDeck(st: GameState): string {
       `;
     }
 
+    if (ui.deployMode && st.reserve.A) {
+      const resCard = getCard(st.reserve.A);
+      const deployDests = getDeployDestinations(st, 'A');
+      const hintHtml =
+        deployDests.length > 0
+          ? `<span class="deck-hint is-deploy">青緑マスをタップで「${escapeHtml(resCard.name)}」を出撃（1手番消費・出撃ターン行動不可）</span>`
+          : `<span class="deck-hint is-warn">自陣最後列がすべて埋まっているため出撃不可</span>`;
+      return `
+        <div class="action-deck">
+          ${hintHtml}
+          <button class="btn btn-compact" data-action="cancel-deploy">戻る</button>
+        </div>
+      `;
+    }
+
     const hl = getSelectedUnitHighlights(st);
     const u = hl.unit;
 
     const buttons: string[] = [];
 
     if (!u) {
+      const hasRes = Boolean(st.reserve.A);
       buttons.push(
-        `<span class="deck-hint">自軍の駒をタップで移動・発動（敵の駒で効果確認）</span>`,
+        `<span class="deck-hint">${hasRes ? '盤面の駒をタップで移動・発動／下の控え枠で出撃' : '自軍の駒をタップで移動・発動（敵の駒で効果確認）'}</span>`,
       );
     } else if (!hl.canActivate) {
       buttons.push(
@@ -2971,8 +3211,9 @@ function renderDesktopRoster(st: GameState): string {
       .map((cid) => {
         const c = getCard(cid);
         const unit = st.units.find((u) => u.side === side && u.cardId === cid);
+        const isReserve = !unit && st.reserve[side] === cid;
         const dead = unit && unit.hp <= 0;
-        const hpLabel = unit ? (dead ? '破壊' : `♥${unit.hp}`) : `♥${c.hp}`;
+        const hpLabel = unit ? (dead ? '破壊' : `♥${unit.hp}`) : isReserve ? `控え ♥${c.hp}` : `♥${c.hp}`;
         return `
           <div class="pick-slot filled ${c.threat ? 'is-threat' : ''}" style="${dead ? 'opacity:0.45;' : ''}"
                data-action="open-detail" data-card-id="${cid}" ${unit ? `data-uid="${unit.uid}"` : ''}>
@@ -3071,8 +3312,9 @@ function renderModal(st: GameState): string {
         .map((cid) => {
           const c = getCard(cid);
           const u = st.units.find((x) => x.side === side && x.cardId === cid);
+          const isReserve = !u && st.reserve[side] === cid;
           const dead = u && u.hp <= 0;
-          const hp = u ? (dead ? '破壊済' : `HP ${u.hp}/${u.maxhp}`) : `HP ${c.hp}`;
+          const hp = u ? (dead ? '破壊済' : `HP ${u.hp}/${u.maxhp}`) : isReserve ? `控え (HP ${c.hp})` : `HP ${c.hp}`;
           return `
             <div class="roster-item ${c.threat ? 'is-threat' : ''} ${dead ? 'is-dead' : ''}"
                  data-action="open-detail" data-card-id="${cid}" ${u ? `data-uid="${u.uid}"` : ''}>
@@ -3176,7 +3418,7 @@ function renderModal(st: GameState): string {
             <div class="settings-group">
               <label for="opt-kills">勝利条件</label>
               <select id="opt-kills">
-                <option value="3" ${ui.killsToWin === 3 ? 'selected' : ''}>3体全滅（標準v0.8）</option>
+                <option value="3" ${ui.killsToWin === 3 ? 'selected' : ''}>標準（盤面全滅・3体撃破）</option>
                 <option value="2" ${ui.killsToWin === 2 ? 'selected' : ''}>2体破壊戦（特殊ルール）</option>
               </select>
             </div>
@@ -3393,7 +3635,7 @@ function renderMatchSelectScreen(): string {
                   data-value="3"
                 >
                   <span class="seg-main">3体全滅</span>
-                  <span class="seg-sub">標準v0.8ルール</span>
+                  <span class="seg-sub">標準v0.9ルール</span>
                 </button>
                 <button
                   type="button"
@@ -3590,13 +3832,13 @@ function renderSettingsScreen(): string {
     contentHtml = `
       <div class="settings-panel rules-panel">
         <div class="rule-block">
-          <h2 class="rule-block-title">基本の流れ</h2>
-          <p class="rule-block-text">① 3×3の共有プール（9枚）から交互に3枚ずつドラフト。<br>② 初期配置は<strong>バトル後攻が先配置→バトル先攻が後出し</strong>。<br>③ 3×5盤面で1手番に1体の「移動」または「アクティブ効果」を実行（任意パスは1試合2回まで）。</p>
+          <h2 class="rule-block-title">基本の流れ（出撃リザーブ制）</h2>
+          <p class="rule-block-text">① 3×3の共有プール（9枚）から交互に3枚ずつドラフト。<br>② 初期配置は<strong>3枚のうち2体のみ</strong>を最後列へ配置（バトル後攻が先配置→先攻が後出し）。残り1体は完全公開の<strong>「控え」</strong>となる。<br>③ 自手番に1体の「移動」「アクティブ効果」または「控えを自陣最後列の空きマスへ出撃」（1手番消費・出撃ターン行動不可・侵食中でも出撃可・最後列満員時は不可）を実行。</p>
         </div>
 
         <div class="rule-block">
           <h2 class="rule-block-title">勝利条件</h2>
-          <p class="rule-block-text">・<strong>撃破勝利</strong>：相手ユニット3体全滅（2体破壊戦ルール時は2体撃破）。<br>・<strong>特殊勝利</strong>：「佐々木強さ議論スレ」が中央列（3行目）で自分の手番終了を累計3回迎える。</p>
+          <p class="rule-block-text">・<strong>撃破勝利</strong>：相手盤面ユニットを全滅させる（<strong>控え未出撃のまま盤面2体が全滅しても敗北</strong>）。2体破壊戦ルール時は2体撃破。<br>・<strong>特殊勝利</strong>：「佐々木強さ議論スレ」が中央列（3行目）で自分の手番終了を累計3回迎える。</p>
         </div>
 
         <div class="rule-block rule-block-erosion">
@@ -3981,13 +4223,31 @@ function placeCardInSlot(cardId: string, targetSlot: number): void {
   if (existingIdx === targetSlot) return;
 
   if (existingIdx >= 0) {
+    // Moving or swapping an already-placed piece keeps total placed count unchanged (<= 2)
     ui.placeSlots[existingIdx] = occupant;
     ui.placeSlots[targetSlot] = cardId;
   } else {
-    ui.placeSlots[targetSlot] = cardId;
+    const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+    if (occupant !== null) {
+      // Replacing a placed piece swaps the old occupant back to reserve
+      ui.placeSlots[targetSlot] = cardId;
+    } else if (placedCount < 2) {
+      // Room for 2nd starter
+      ui.placeSlots[targetSlot] = cardId;
+    } else {
+      // Already 2 placed and tapped the 3rd empty slot: swap out the farthest placed piece to keep exactly 2
+      const fallbackIdx = ui.placeSlots.findIndex((s) => s !== null);
+      if (fallbackIdx >= 0) ui.placeSlots[fallbackIdx] = null;
+      ui.placeSlots[targetSlot] = cardId;
+    }
   }
   ui.inspectedCardId = cardId;
-  ui.placeSelectedCardId = ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId;
+  ui.inspectedReserveSide = null;
+  const placedNow = ui.placeSlots.filter((s) => s !== null).length;
+  ui.placeSelectedCardId =
+    placedNow < 2
+      ? (ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId)
+      : cardId;
   sfx.playWoodClack(540, 0.16);
   render();
 }
@@ -4356,10 +4616,17 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'auto-fill-place') {
       if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+        const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+        if (placedCount >= 2) {
+          // Reset and auto-place 2 starters freshly
+          ui.placeSlots = [null, null, null];
+        }
         const remaining = ui.game.picks.A.filter((id) => !ui.placeSlots.includes(id));
-        for (let i = 0; i < 3; i++) {
+        let curCount = ui.placeSlots.filter((s) => s !== null).length;
+        for (let i = 0; i < 3 && curCount < 2; i++) {
           if (!ui.placeSlots[i] && remaining.length) {
             ui.placeSlots[i] = remaining.shift()!;
+            curCount++;
           }
         }
         sfx.playWoodClack(500, 0.16);
@@ -4369,17 +4636,65 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'commit-placement') {
-      if (
-        ui.game.phase === 'place' &&
-        ui.game.placeTurn === 'A' &&
-        ui.placeSlots.every((s) => s !== null)
-      ) {
+      const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+      if (ui.game.phase === 'place' && ui.game.placeTurn === 'A' && placedCount === 2) {
         dispatch({
           type: 'COMMIT_PLACEMENT',
           side: 'A',
-          slots: [ui.placeSlots[0]!, ui.placeSlots[1]!, ui.placeSlots[2]!],
+          slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]],
         });
       }
+      return;
+    }
+    if (act === 'inspect-reserve') {
+      const cid = actionEl.dataset.cardId || null;
+      const rSide = actionEl.dataset.side === 'B' ? 'B' : 'A';
+      if (cid) {
+        const alreadyInspected = ui.inspectedReserveSide === rSide && ui.inspectedCardId === cid;
+        ui.selectedUnitUid = null;
+        ui.deployMode = false;
+        ui.nekoRushDest = null;
+        ui.inspectedUnitUid = null;
+        ui.inspectedCardId = cid;
+        ui.inspectedReserveSide = rSide;
+        ui.animEvents = [];
+        sfx.playWoodClack(560, 0.1);
+        if (alreadyInspected) {
+          ui.modal = 'detail';
+          ui.modalCardId = cid;
+          ui.modalUnitUid = null;
+        }
+        render();
+      }
+      return;
+    }
+    if (act === 'tap-own-reserve') {
+      const cid = actionEl.dataset.cardId || null;
+      if (cid) {
+        clearTransientAnimations();
+        ui.animEvents = [];
+        ui.destroyedGhosts = [];
+        ui.inspectedUnitUid = null;
+        ui.inspectedCardId = cid;
+        ui.inspectedReserveSide = 'A';
+        if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && ui.game.reserve.A === cid) {
+          ui.selectedUnitUid = null;
+          ui.nekoRushDest = null;
+          ui.deployMode = !ui.deployMode;
+          sfx.playWoodClack(ui.deployMode ? 600 : 480, 0.14);
+        } else {
+          ui.deployMode = false;
+          sfx.playWoodClack(540, 0.1);
+        }
+        render();
+      }
+      return;
+    }
+    if (act === 'cancel-deploy') {
+      ui.deployMode = false;
+      ui.animEvents = [];
+      sfx.playWoodClack(460, 0.1);
+      render();
       return;
     }
     if (act === 'set-submode') {
@@ -4481,9 +4796,15 @@ rootEl.addEventListener('click', (e) => {
       if (ui.placeSelectedCardId && ui.placeSelectedCardId !== occupant) {
         placeCardInSlot(ui.placeSelectedCardId, slot);
       } else if (occupant) {
+        // Clicking an already-selected placed piece returns it to reserve tray
+        if (ui.placeSelectedCardId === occupant) {
+          ui.placeSlots[slot] = null;
+          sfx.playWoodClack(460, 0.12);
+        }
         ui.placeSelectedCardId = occupant;
         ui.inspectedCardId = occupant;
         ui.inspectedUnitUid = null;
+        ui.inspectedReserveSide = null;
         ui.animEvents = [];
         render();
       }
@@ -4496,8 +4817,26 @@ rootEl.addEventListener('click', (e) => {
     return;
   }
 
-  // Battle cell move / active execution
+  // Battle cell deploy / move / active execution
   if (ui.game.phase === 'battle' && ui.game.turnSide === 'A') {
+    const deployCell = target.closest('[data-cell-deploy]') as HTMLElement | null;
+    if (deployCell && ui.game.reserve.A) {
+      const [dx, dy] = deployCell.dataset.cellDeploy!.split(',').map(Number);
+      const cid = ui.game.reserve.A;
+      const card = getCard(cid);
+      ui.deployMode = false;
+      ui.selectedUnitUid = null;
+      ui.nekoRushDest = null;
+      ui.inspectedReserveSide = null;
+      dispatch({
+        type: 'DEPLOY',
+        cardId: cid,
+        x: dx,
+        y: dy,
+        label: `控え出撃: 「${card.name}」→ (${dx + 1},${dy + 1})`,
+      });
+      return;
+    }
     const moveCell = target.closest('[data-cell-move]') as HTMLElement | null;
     if (moveCell) {
       const hl = getSelectedUnitHighlights(ui.game);
@@ -4568,6 +4907,8 @@ rootEl.addEventListener('click', (e) => {
       ui.destroyedGhosts = [];
       ui.inspectedUnitUid = unit.uid;
       ui.inspectedCardId = unit.cardId;
+      ui.inspectedReserveSide = null;
+      ui.deployMode = false;
       if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && unit.side === 'A') {
         if (ui.selectedUnitUid === unit.uid) {
           ui.selectedUnitUid = null;
@@ -4642,8 +4983,12 @@ window.addEventListener('keydown', (e) => {
     if (opts && 'storyEpisodeId' in opts) {
       ui.activeStoryEpisodeId = opts.storyEpisodeId ?? null;
     }
-    ui.game = next;
+    ui.game = {
+      ...next,
+      reserve: next.reserve ? { ...next.reserve } : { A: null, B: null },
+    };
     ui.selectedUnitUid = null;
+    ui.deployMode = false;
     ui.actionSubMode = 'move';
     ui.nekoRushDest = null;
     ui.destroyedGhosts = [];
@@ -4651,6 +4996,7 @@ window.addEventListener('keydown', (e) => {
     ui.inspectedCardId = ui.inspectedUnitUid
       ? next.units.find((u) => u.uid === ui.inspectedUnitUid)?.cardId ?? null
       : next.initialPool[0] ?? null;
+    ui.inspectedReserveSide = null;
     ui.animEvents = next.lastEvents;
     ui.resultOverlayDismissed = false;
     ui.resultOverlayReady = opts?.showResultOverlay ?? (next.phase === 'end' && !!next.winner);
