@@ -1898,6 +1898,350 @@
   };
   var sfx = new SoundEngine();
 
+  // src/audio/bgm.ts
+  var TRACK_URLS = {
+    battle: "assets/audio/bgm-battle.mp3",
+    story: "assets/audio/bgm-story.mp3"
+  };
+  var TARGET_VOLUME = 0.36;
+  var FADE_IN_SEC = 0.42;
+  var FADE_OUT_SEC = 0.36;
+  var MUTE_FADE_SEC = 0.14;
+  var BgmEngine = class {
+    constructor() {
+      __publicField(this, "desiredTrack", null);
+      __publicField(this, "playingTrack", null);
+      __publicField(this, "muted", false);
+      __publicField(this, "unlocked", false);
+      __publicField(this, "transitionSeq", 0);
+      // Web Audio API path (gapless loop + click-free GainNode fades over HTTP/HTTPS)
+      __publicField(this, "ctx", null);
+      __publicField(this, "buffers", /* @__PURE__ */ new Map());
+      __publicField(this, "inflightLoads", /* @__PURE__ */ new Map());
+      __publicField(this, "failedTracks", /* @__PURE__ */ new Set());
+      __publicField(this, "activeWebNode", null);
+      // HTMLAudioElement fallback path (used for file:// where fetch() is blocked by CORS)
+      __publicField(this, "htmlAudios", /* @__PURE__ */ new Map());
+      __publicField(this, "htmlFadeRaf", null);
+      __publicField(this, "activeHtmlTrack", null);
+      __publicField(this, "listenersBound", false);
+      this.bindLifecycleListeners();
+    }
+    useWebAudio() {
+      if (typeof window === "undefined") return false;
+      if (window.location?.protocol === "file:") return false;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      return typeof AC === "function" && typeof window.fetch === "function";
+    }
+    bindLifecycleListeners() {
+      if (this.listenersBound || typeof window === "undefined") return;
+      this.listenersBound = true;
+      const onFirstGesture = () => {
+        if (this.unlocked) return;
+        this.unlocked = true;
+        window.removeEventListener("pointerdown", onFirstGesture, true);
+        window.removeEventListener("keydown", onFirstGesture, true);
+        window.removeEventListener("touchstart", onFirstGesture, true);
+        window.removeEventListener("click", onFirstGesture, true);
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {
+          });
+        }
+        if (!this.muted && this.desiredTrack) {
+          void this.syncPlayback();
+        }
+      };
+      window.addEventListener("pointerdown", onFirstGesture, { capture: true, passive: true });
+      window.addEventListener("keydown", onFirstGesture, { capture: true, passive: true });
+      window.addEventListener("touchstart", onFirstGesture, { capture: true, passive: true });
+      window.addEventListener("click", onFirstGesture, { capture: true, passive: true });
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+          if (!this.unlocked) return;
+          if (document.hidden) {
+            this.pauseForBackground();
+          } else if (!this.muted) {
+            this.resumeFromBackground();
+          }
+        });
+      }
+    }
+    ensureContext() {
+      if (!this.useWebAudio()) return null;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try {
+          this.ctx = new AC();
+        } catch {
+          return null;
+        }
+      }
+      if (this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {
+        });
+      }
+      return this.ctx;
+    }
+    /** Set muted state (syncs with sfx.muted and persisted settings). */
+    setMuted(muted) {
+      if (this.muted === muted) return;
+      this.muted = muted;
+      if (this.muted) {
+        this.fadeOutAll(MUTE_FADE_SEC);
+      } else if (this.unlocked && this.desiredTrack) {
+        void this.syncPlayback();
+      }
+    }
+    /** Request a track for the current screen ('battle' | 'story' | null). */
+    setTrack(track) {
+      if (this.desiredTrack === track && (track === null || this.playingTrack === track)) {
+        return;
+      }
+      this.desiredTrack = track;
+      if (!this.unlocked) return;
+      if (this.muted) {
+        if (track === null) this.playingTrack = null;
+        return;
+      }
+      void this.syncPlayback();
+    }
+    async loadBuffer(track) {
+      if (this.buffers.has(track)) return this.buffers.get(track);
+      if (this.failedTracks.has(track)) return null;
+      const existing = this.inflightLoads.get(track);
+      if (existing) return existing;
+      const promise = (async () => {
+        const ctx = this.ensureContext();
+        if (!ctx) return null;
+        try {
+          const res = await fetch(TRACK_URLS[track]);
+          if (!res.ok) {
+            this.failedTracks.add(track);
+            return null;
+          }
+          const arr = await res.arrayBuffer();
+          const decoded = await ctx.decodeAudioData(arr.slice(0));
+          this.buffers.set(track, decoded);
+          return decoded;
+        } catch {
+          this.failedTracks.add(track);
+          return null;
+        } finally {
+          this.inflightLoads.delete(track);
+        }
+      })();
+      this.inflightLoads.set(track, promise);
+      return promise;
+    }
+    async syncPlayback() {
+      const seq = ++this.transitionSeq;
+      const target = this.desiredTrack;
+      if (this.muted || !this.unlocked || target === null) {
+        this.fadeOutAll(FADE_OUT_SEC);
+        return;
+      }
+      if (this.playingTrack === target) {
+        return;
+      }
+      if (this.useWebAudio()) {
+        await this.playWebAudioTrack(target, seq);
+      } else {
+        this.playHtmlAudioTrack(target, seq);
+      }
+    }
+    async playWebAudioTrack(track, seq) {
+      const ctx = this.ensureContext();
+      if (!ctx) {
+        this.playHtmlAudioTrack(track, seq);
+        return;
+      }
+      const buffer = await this.loadBuffer(track);
+      if (seq !== this.transitionSeq || this.muted || this.desiredTrack !== track) return;
+      if (!buffer) {
+        this.fadeOutAll(FADE_OUT_SEC);
+        return;
+      }
+      if (ctx.state === "suspended") {
+        try {
+          await ctx.resume();
+        } catch {
+        }
+      }
+      if (seq !== this.transitionSeq || this.muted || this.desiredTrack !== track) return;
+      this.stopWebAudioNode(this.activeWebNode, FADE_OUT_SEC);
+      this.activeWebNode = null;
+      try {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const gain = ctx.createGain();
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(1e-4, now);
+        gain.gain.linearRampToValueAtTime(TARGET_VOLUME, now + FADE_IN_SEC);
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0);
+        this.activeWebNode = { track, source, gain };
+        this.playingTrack = track;
+      } catch {
+        this.playingTrack = null;
+      }
+    }
+    stopWebAudioNode(node, fadeSec) {
+      if (!node || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      try {
+        const currentVal = Math.max(1e-4, node.gain.gain.value);
+        node.gain.gain.cancelScheduledValues(now);
+        node.gain.gain.setValueAtTime(currentVal, now);
+        node.gain.gain.linearRampToValueAtTime(1e-4, now + fadeSec);
+        node.source.stop(now + fadeSec + 0.04);
+        node.source.onended = () => {
+          try {
+            node.source.disconnect();
+            node.gain.disconnect();
+          } catch {
+          }
+        };
+      } catch {
+        try {
+          node.source.stop();
+        } catch {
+        }
+      }
+    }
+    getOrCreateHtmlAudio(track) {
+      let audio = this.htmlAudios.get(track);
+      if (!audio) {
+        audio = new Audio(TRACK_URLS[track]);
+        audio.loop = true;
+        audio.preload = "auto";
+        audio.volume = 0;
+        audio.addEventListener("error", () => {
+          this.failedTracks.add(track);
+          if (this.activeHtmlTrack === track) {
+            this.activeHtmlTrack = null;
+            this.playingTrack = null;
+          }
+        });
+        this.htmlAudios.set(track, audio);
+      }
+      return audio;
+    }
+    cancelHtmlFade() {
+      if (this.htmlFadeRaf !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(this.htmlFadeRaf);
+        this.htmlFadeRaf = null;
+      }
+    }
+    playHtmlAudioTrack(track, seq) {
+      if (this.failedTracks.has(track)) {
+        this.fadeOutAll(FADE_OUT_SEC);
+        return;
+      }
+      const prevTrack = this.activeHtmlTrack;
+      const prevAudio = prevTrack ? this.htmlAudios.get(prevTrack) ?? null : null;
+      const nextAudio = this.getOrCreateHtmlAudio(track);
+      this.cancelHtmlFade();
+      nextAudio.volume = 0;
+      const playPromise = nextAudio.play();
+      if (playPromise) {
+        playPromise.catch(() => {
+          if (this.activeHtmlTrack === track) {
+            this.activeHtmlTrack = null;
+            this.playingTrack = null;
+          }
+        });
+      }
+      this.activeHtmlTrack = track;
+      this.playingTrack = track;
+      const startTime = performance.now();
+      const prevStartVol = prevAudio ? prevAudio.volume : 0;
+      const durMs = FADE_IN_SEC * 1e3;
+      const step = (now) => {
+        if (seq !== this.transitionSeq || this.muted) return;
+        const t = Math.min(1, (now - startTime) / durMs);
+        nextAudio.volume = Math.min(TARGET_VOLUME, TARGET_VOLUME * t);
+        if (prevAudio && prevAudio !== nextAudio) {
+          prevAudio.volume = Math.max(0, prevStartVol * (1 - t));
+          if (t >= 1) {
+            prevAudio.pause();
+            prevAudio.currentTime = 0;
+          }
+        }
+        if (t < 1) {
+          this.htmlFadeRaf = requestAnimationFrame(step);
+        } else {
+          this.htmlFadeRaf = null;
+        }
+      };
+      this.htmlFadeRaf = requestAnimationFrame(step);
+    }
+    fadeOutAll(fadeSec) {
+      this.transitionSeq++;
+      this.playingTrack = null;
+      if (this.activeWebNode) {
+        this.stopWebAudioNode(this.activeWebNode, fadeSec);
+        this.activeWebNode = null;
+      }
+      if (this.activeHtmlTrack) {
+        const audio = this.htmlAudios.get(this.activeHtmlTrack);
+        this.activeHtmlTrack = null;
+        this.cancelHtmlFade();
+        if (audio && !audio.paused) {
+          const startVol = audio.volume;
+          const startTime = performance.now();
+          const durMs = Math.max(60, fadeSec * 1e3);
+          const step = (now) => {
+            const t = Math.min(1, (now - startTime) / durMs);
+            audio.volume = Math.max(0, startVol * (1 - t));
+            if (t < 1) {
+              this.htmlFadeRaf = requestAnimationFrame(step);
+            } else {
+              audio.pause();
+              this.htmlFadeRaf = null;
+            }
+          };
+          this.htmlFadeRaf = requestAnimationFrame(step);
+        }
+      }
+    }
+    pauseForBackground() {
+      if (this.ctx && this.ctx.state === "running") {
+        this.ctx.suspend().catch(() => {
+        });
+      }
+      if (this.activeHtmlTrack) {
+        const audio = this.htmlAudios.get(this.activeHtmlTrack);
+        if (audio && !audio.paused) audio.pause();
+      }
+    }
+    resumeFromBackground() {
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {
+        });
+      }
+      if (this.activeHtmlTrack) {
+        const audio = this.htmlAudios.get(this.activeHtmlTrack);
+        if (audio && audio.paused) audio.play().catch(() => {
+        });
+      }
+    }
+    getDebugState() {
+      return {
+        desiredTrack: this.desiredTrack,
+        playingTrack: this.playingTrack,
+        muted: this.muted,
+        unlocked: this.unlocked,
+        mode: this.useWebAudio() ? "webaudio" : "htmlaudio",
+        loadedTracks: [...this.buffers.keys()],
+        failedTracks: [...this.failedTracks]
+      };
+    }
+  };
+  var bgm = new BgmEngine();
+
   // src/data/glossary.ts
   var GLOSSARY_ENTRIES = [
     {
@@ -1996,7 +2340,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C6\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF086R\u6700\u5F8C\u52171\u21928R2\u5217\u76EE1\u219210R\u516815\u30DE\u30B91\u219212R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.2";
+  var APP_VERSION = "v1.3";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -2712,6 +3056,12 @@
   var rootEl = document.getElementById("app");
   var initialSettings = loadPersistedSettings();
   sfx.muted = initialSettings.muted;
+  bgm.setMuted(initialSettings.muted);
+  function getDesiredBgmTrack(screen) {
+    if (screen === "game") return "battle";
+    if (screen === "story-select" || screen === "story-adv") return "story";
+    return null;
+  }
   function pickTitleShowcaseCards() {
     const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
     const threats = allCards.filter((c) => c.threat);
@@ -2802,6 +3152,7 @@
     inspectedUnitUid: null,
     inspectedCardId: null,
     actionSubMode: "move",
+    nekoRushDest: null,
     modal: null,
     modalCardId: null,
     modalUnitUid: null,
@@ -2945,6 +3296,7 @@
     ui.inspectedUnitUid = null;
     ui.inspectedCardId = null;
     ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
     ui.modal = null;
     ui.animEvents = [];
     ui.destroyedGhosts = [];
@@ -3010,6 +3362,7 @@
     ui.inspectedUnitUid = null;
     ui.inspectedCardId = null;
     ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
     ui.modal = null;
     ui.animEvents = [];
     ui.destroyedGhosts = [];
@@ -3807,7 +4160,7 @@
       <div class="header-actions">
         <button class="icon-btn ${ui.animSpeed === "fast" ? "active" : ""}" data-action="toggle-speed" title="\u6F14\u51FA\u901F\u5EA6\u5207\u66FF">${ui.animSpeed === "fast" ? "\u65E9\u9001" : "\u6A19\u6E96"}</button>
         <button class="icon-btn" data-action="open-roster" title="\u4E21\u8ECD\u306E\u53D6\u5F97\u30AB\u30FC\u30C9\u4E00\u89A7">\u672D\u4E00\u89A7</button>
-        <button class="icon-btn" data-action="toggle-mute" title="\u52B9\u679C\u97F3\u5207\u66FF">${sfx.muted ? "\u97F3\u5207" : "\u97F3\u5165"}</button>
+        <button class="icon-btn" data-action="toggle-mute" title="BGM\u30FB\u52B9\u679C\u97F3\u5207\u66FF">${sfx.muted ? "\u97F3\u5207" : "\u97F3\u5165"}</button>
         <button class="icon-btn" data-action="open-settings" title="\u8A2D\u5B9A\u30FB\u65B0\u3057\u3044\u8A66\u5408">\u8A2D\u5B9A</button>
       </div>
     </header>
@@ -3959,60 +4312,402 @@
     </div>
   `;
   }
+  function getActiveButtonLabel(u) {
+    switch (u.cardId) {
+      case "ham":
+        return u.charged ? "\u767A\u52D5(3)" : "\u30C1\u30E3\u30FC\u30B8\u767A\u52D5";
+      case "ori":
+        return "\u7F60\u8A2D\u7F6E";
+      case "neko":
+        return "\u7A81\u9032";
+      case "doctor":
+        return "\u56DE\u5FA9";
+      case "nafuda":
+        return "\u5165\u66FF";
+      default:
+        return "\u767A\u52D5";
+    }
+  }
+  function getActiveRangeAndReason(st, u, actives) {
+    const rangeCells = /* @__PURE__ */ new Set();
+    const addCell = (x, y) => {
+      if (inBoard(x, y)) rangeCells.add(`${x},${y}`);
+    };
+    if (u.sealed > 0) {
+      return { rangeCells, disabledReason: "\u52B9\u679C\u5C01\u3058\u4E2D\uFF08\u3053\u306E\u624B\u756A\u306F\u767A\u52D5\u4E0D\u53EF\uFF09" };
+    }
+    const foes = aliveUnits(st, otherSide(u.side));
+    const allies = aliveUnits(st, u.side);
+    const fc = frontCell(u);
+    switch (u.cardId) {
+      case "maap":
+      case "soutou":
+      case "kekkai":
+      case "celebu":
+      case "taakaku":
+      case "dangan": {
+        addCell(fc.x, fc.y);
+        if (actives.length === 0) {
+          if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: "\u76E4\u7AEF\u306E\u305F\u3081\u524D\u30DE\u30B9\u306A\u3057" };
+          const frontU = unitAt(st, fc.x, fc.y);
+          if (frontU && frontU.side === u.side) return { rangeCells, disabledReason: "\u524D\u306B\u5473\u65B9\u304C\u3044\u308B\uFF08\u6575\u306A\u3057\uFF09" };
+          return { rangeCells, disabledReason: "\u524D1\u30DE\u30B9\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "sasaki":
+      case "sokudo":
+      case "karaage": {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          addCell(u.x + dx, u.y + dy);
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u96A3\u63A5\u30DE\u30B9\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "ham": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 3 && d <= 4) addCell(x, y);
+          }
+        }
+        if (!u.charged) {
+          return { rangeCells, disabledReason: null };
+        }
+        if (actives.length === 0) {
+          const hasCloseFoe = foes.some((f) => manhattan(u, f) <= 2);
+          return {
+            rangeCells,
+            disabledReason: hasCloseFoe ? "\u5C04\u7A0B\u5916\uFF08\u8DDD\u96E23\u301C4\u306B\u6575\u306A\u3057\u30FB\u81F3\u8FD1\u306F\u6B7B\u89D2\uFF09" : "\u8DDD\u96E23\u301C4\u306B\u6575\u306A\u3057"
+          };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "wani": {
+        for (let y = 0; y < BOARD_H; y++) {
+          if (y !== u.y) addCell(u.x, y);
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u540C\u3058\u7E26\u5217\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "kisei": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 1 && d <= 2) addCell(x, y);
+          }
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "2\u30DE\u30B9\u4EE5\u5185\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "neko": {
+        for (const d of moveDestinations(st, u)) {
+          addCell(d.x, d.y);
+        }
+        if (actives.length === 0) {
+          if (u.moveLock > 0) return { rangeCells, disabledReason: "\u79FB\u52D5\u4E0D\u53EF\uFF08\u7E1B\uFF09\u306E\u305F\u3081\u7A81\u9032\u4E0D\u53EF" };
+          if (moveDestinations(st, u).length === 0) {
+            return { rangeCells, disabledReason: "\u79FB\u52D5\u5148\u304C\u306A\u304F\u7A81\u9032\u4E0D\u53EF" };
+          }
+          return { rangeCells, disabledReason: "\u79FB\u52D5\u5148\u306B\u96A3\u63A5\u3059\u308B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "uyu": {
+        for (const dx of [-2, 2]) {
+          addCell(u.x + dx, u.y + 2 * frontDir(u.side));
+        }
+        if (actives.length === 0) {
+          if (rangeCells.size === 0) return { rangeCells, disabledReason: "\u659C\u3081\u524D2\u30DE\u30B9\u304C\u76E4\u5916" };
+          return { rangeCells, disabledReason: "\u659C\u3081\u524D2\u30DE\u30B9\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "nafuda": {
+        for (const other of aliveUnits(st).filter((o) => o.uid !== u.uid)) {
+          addCell(other.x, other.y);
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u5165\u308C\u66FF\u3048\u308B\u4ED6\u306E\u99D2\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "ori": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            if (!unitAt(st, x, y) && !st.traps.some((t) => t.x === x && t.y === y)) {
+              addCell(x, y);
+            }
+          }
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u7F60\u3092\u7F6E\u3051\u308B\u7A7A\u304D\u30DE\u30B9\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "doctor": {
+        const otherAllies = allies.filter((a) => a.uid !== u.uid);
+        for (const a of otherAllies) addCell(a.x, a.y);
+        if (actives.length === 0) {
+          if (otherAllies.length === 0) return { rangeCells, disabledReason: "\u4ED6\u306B\u56DE\u5FA9\u3067\u304D\u308B\u5473\u65B9\u306A\u3057" };
+          return { rangeCells, disabledReason: "\u5473\u65B9\u306F\u5168\u54E1HP\u6E80\u30BF\u30F3" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      case "ishi": {
+        for (const dist of [1, 2]) {
+          addCell(u.x, u.y + dist * frontDir(u.side));
+        }
+        if (actives.length === 0) {
+          if (rangeCells.size === 0) return { rangeCells, disabledReason: "\u524D\u65B9\u306B\u30DE\u30B9\u306A\u3057" };
+          return { rangeCells, disabledReason: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
+      default:
+        return { rangeCells, disabledReason: actives.length === 0 ? "\u767A\u52D5\u5BFE\u8C61\u306A\u3057" : null };
+    }
+  }
   function getSelectedUnitHighlights(st) {
     const moveCells = /* @__PURE__ */ new Map();
     const activeCells = /* @__PURE__ */ new Map();
     const healCells = /* @__PURE__ */ new Map();
+    const nekoMultiDestCells = /* @__PURE__ */ new Map();
+    const nekoDirectEnemyCells = /* @__PURE__ */ new Map();
     const directActives = [];
+    const empty = {
+      unit: null,
+      moveCells,
+      rangeCells: /* @__PURE__ */ new Set(),
+      activeCells,
+      healCells,
+      nekoMultiDestCells,
+      nekoDirectEnemyCells,
+      selfActive: null,
+      directActives,
+      hasMoveAndEmptyActive: false,
+      canMove: false,
+      moveDisabledReason: null,
+      canActivate: false,
+      activeDisabledReason: null,
+      activeButtonLabel: "\u767A\u52D5",
+      activeGuideText: null
+    };
     if (st.phase !== "battle" || st.turnSide !== "A" || !ui.selectedUnitUid) {
-      return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+      return empty;
     }
     const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === "A");
     if (!u) {
-      return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+      return empty;
     }
+    const card = getCard(u.cardId);
     const acts = getUnitActions(st, u);
     const moves = acts.filter((a) => a.type === "MOVE");
     const actives = acts.filter((a) => a.type === "ACTIVE");
+    const canMove = moves.length > 0;
+    const moveDisabledReason = card.move === "none" ? "\u79FB\u52D5\u306A\u3057" : u.moveLock > 0 ? "\u7E1B\u30FB\u79FB\u52D5\u4E0D\u53EF" : moves.length === 0 ? "\u79FB\u52D5\u5148\u306A\u3057" : null;
+    const canActivate = actives.length > 0;
+    const { rangeCells, disabledReason: activeDisabledReason } = getActiveRangeAndReason(st, u, actives);
     const isDualModeCard = u.cardId === "ori" || u.cardId === "neko";
-    const hasMoveAndEmptyActive = isDualModeCard && actives.length > 0;
-    if (!hasMoveAndEmptyActive || ui.actionSubMode === "move") {
+    const hasMoveAndEmptyActive = isDualModeCard && canActivate;
+    if (ui.actionSubMode === "move") {
       for (const m of moves) {
         if (m.type === "MOVE") moveCells.set(`${m.x},${m.y}`, m);
       }
     }
-    for (const a of actives) {
-      if (a.type !== "ACTIVE") continue;
-      if (u.cardId === "ham" && !u.charged) {
-        directActives.push(a);
-        continue;
-      }
-      if (u.cardId === "ori") {
-        if (ui.actionSubMode === "active" && a.x !== void 0 && a.y !== void 0) {
-          activeCells.set(`${a.x},${a.y}`, a);
+    let selfActive = null;
+    if (u.cardId === "neko") {
+      if (ui.actionSubMode === "active" && canActivate) {
+        if (ui.nekoRushDest) {
+          const dest = ui.nekoRushDest;
+          for (const a of actives) {
+            if (a.type !== "ACTIVE" || a.x !== dest.x || a.y !== dest.y || !a.targetUid) continue;
+            const targetUnit = st.units.find((t) => t.uid === a.targetUid && t.hp > 0);
+            if (targetUnit) {
+              activeCells.set(`${targetUnit.x},${targetUnit.y}`, a);
+              directActives.push(a);
+            }
+          }
+        } else {
+          const byDest = /* @__PURE__ */ new Map();
+          const byEnemy = /* @__PURE__ */ new Map();
+          for (const a of actives) {
+            if (a.type !== "ACTIVE" || a.x === void 0 || a.y === void 0) continue;
+            directActives.push(a);
+            const dk = `${a.x},${a.y}`;
+            if (!byDest.has(dk)) byDest.set(dk, []);
+            byDest.get(dk).push(a);
+            if (a.targetUid) {
+              const enemy = st.units.find((t) => t.uid === a.targetUid && t.hp > 0);
+              if (enemy) {
+                const ek = `${enemy.x},${enemy.y}`;
+                if (!byEnemy.has(ek)) byEnemy.set(ek, []);
+                byEnemy.get(ek).push(a);
+              }
+            }
+          }
+          for (const [dk, list] of byDest.entries()) {
+            if (list.length === 1) {
+              activeCells.set(dk, list[0]);
+            } else {
+              nekoMultiDestCells.set(dk, list);
+            }
+          }
+          for (const [ek, list] of byEnemy.entries()) {
+            if (list.length === 1) {
+              nekoDirectEnemyCells.set(ek, list[0]);
+            }
+          }
         }
-        continue;
       }
-      if (u.cardId === "neko") {
-        if (ui.actionSubMode === "active") {
+    } else {
+      for (const a of actives) {
+        if (a.type !== "ACTIVE") continue;
+        if (u.cardId === "ham" && !u.charged) {
+          selfActive = a;
           directActives.push(a);
-          if (a.x !== void 0 && a.y !== void 0 && !activeCells.has(`${a.x},${a.y}`)) {
+          continue;
+        }
+        if (u.cardId === "ori") {
+          if (ui.actionSubMode === "active" && a.x !== void 0 && a.y !== void 0) {
+            activeCells.set(`${a.x},${a.y}`, a);
+          }
+          continue;
+        }
+        if (a.x !== void 0 && a.y !== void 0) {
+          const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : void 0;
+          if (targetUnit && targetUnit.side === u.side) {
+            healCells.set(`${a.x},${a.y}`, a);
+          } else {
             activeCells.set(`${a.x},${a.y}`, a);
           }
         }
-        continue;
+        directActives.push(a);
       }
-      if (a.x !== void 0 && a.y !== void 0) {
-        const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : void 0;
-        if (targetUnit && targetUnit.side === u.side) {
-          healCells.set(`${a.x},${a.y}`, a);
-        } else {
-          activeCells.set(`${a.x},${a.y}`, a);
-        }
-      }
-      directActives.push(a);
     }
-    return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive };
+    let activeGuideText = null;
+    if (!canActivate) {
+      activeGuideText = activeDisabledReason;
+    } else if (u.cardId === "ham" && !u.charged) {
+      activeGuideText = "\u672A\u30C1\u30E3\u30FC\u30B8\uFF1A\u62BC\u3057\u3066\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09";
+    } else if (ui.actionSubMode === "active") {
+      if (u.cardId === "neko") {
+        activeGuideText = ui.nekoRushDest ? "\u653B\u6483\u3059\u308B\u6575\u3092\u30BF\u30C3\u30D7\u3067\u7A81\u9032\u767A\u52D5" : "\u5149\u308B\u7A81\u9032\u5148\uFF08\u307E\u305F\u306F\u6575\uFF09\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "ori") {
+        activeGuideText = "\u7F60\u3092\u7F6E\u304F\u7A7A\u304D\u30DE\u30B9\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "doctor") {
+        activeGuideText = "\u56DE\u5FA9\u3059\u308B\u5473\u65B9\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "nafuda") {
+        activeGuideText = "\u5165\u308C\u66FF\u3048\u308B\u99D2\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "ham") {
+        activeGuideText = "\u8DDD\u96E23\u301C4\u306E\u6575\u3092\u30BF\u30C3\u30D7\u30673\u30C0\u30E1";
+      } else {
+        activeGuideText = "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\u3067\u767A\u52D5";
+      }
+    }
+    return {
+      unit: u,
+      moveCells,
+      rangeCells,
+      activeCells,
+      healCells,
+      nekoMultiDestCells,
+      nekoDirectEnemyCells,
+      selfActive,
+      directActives,
+      hasMoveAndEmptyActive,
+      canMove,
+      moveDisabledReason,
+      canActivate,
+      activeDisabledReason,
+      activeButtonLabel: getActiveButtonLabel(u),
+      activeGuideText
+    };
+  }
+  function renderPieceActionDock(hl) {
+    const u = hl.unit;
+    if (!u) return "";
+    const aboveKey = `${u.x},${u.y - 1}`;
+    const belowKey = `${u.x},${u.y + 1}`;
+    const isTargetKey = (k) => hl.activeCells.has(k) || hl.healCells.has(k) || hl.nekoMultiDestCells.has(k) || hl.nekoDirectEnemyCells.has(k);
+    const aboveIsTarget = u.y > 0 && isTargetKey(aboveKey);
+    const belowIsTarget = u.y < BOARD_H - 1 && isTargetKey(belowKey);
+    const aboveIsMove = u.y > 0 && hl.moveCells.has(aboveKey);
+    const belowIsMove = u.y < BOARD_H - 1 && hl.moveCells.has(belowKey);
+    let posClass = "pos-above";
+    let posStyle = "";
+    if (u.y === 0) {
+      if (!belowIsTarget) {
+        posClass = "pos-below";
+        posStyle = `top: calc(20% + 4px);`;
+      } else {
+        posClass = "pos-inset-top";
+        posStyle = `top: 3px;`;
+      }
+    } else if (u.y === BOARD_H - 1) {
+      if (!aboveIsTarget) {
+        posClass = "pos-above";
+        posStyle = `bottom: calc(20% + 4px);`;
+      } else {
+        posClass = "pos-inset-bottom";
+        posStyle = `bottom: 3px;`;
+      }
+    } else if (aboveIsTarget && belowIsTarget) {
+      posClass = "pos-inset-bottom";
+      posStyle = `bottom: calc(${(4 - u.y) * 20}% + 2px);`;
+    } else {
+      const aboveScore = (aboveIsTarget ? -100 : 0) + (aboveIsMove ? -20 : 0) + 2;
+      const belowScore = (belowIsTarget ? -100 : 0) + (belowIsMove ? -20 : 0);
+      if (aboveScore >= belowScore) {
+        posClass = "pos-above";
+        posStyle = `bottom: calc(${(5 - u.y) * 20}% + 4px);`;
+      } else {
+        posClass = "pos-below";
+        posStyle = `top: calc(${(u.y + 1) * 20}% + 4px);`;
+      }
+    }
+    const colClass = `dock-col-${u.x}`;
+    const isMoveActive = ui.actionSubMode === "move" && hl.canMove;
+    const isActiveSelected = ui.actionSubMode === "active" && hl.canActivate;
+    const isSelfReady = Boolean(hl.selfActive);
+    const moveLabel = hl.canMove ? "\u79FB\u52D5" : hl.moveDisabledReason || "\u79FB\u52D5\u4E0D\u53EF";
+    const activeBtnCls = [
+      "piece-dock-btn",
+      "btn-dock-active",
+      isActiveSelected || isSelfReady ? "is-on" : "",
+      !hl.canActivate ? "is-disabled" : "is-ready"
+    ].filter(Boolean).join(" ");
+    const moveBtnCls = [
+      "piece-dock-btn",
+      "btn-dock-move",
+      isMoveActive ? "is-on" : "",
+      !hl.canMove ? "is-disabled" : ""
+    ].filter(Boolean).join(" ");
+    const reasonHtml = hl.activeGuideText ? `<div class="piece-dock-reason ${!hl.canActivate ? "is-blocked" : isSelfReady ? "is-charge" : "is-guide"}">${escapeHtml(hl.activeGuideText)}</div>` : "";
+    return `
+    <div class="piece-action-dock ${posClass} ${colClass}" style="${posStyle}" data-stop-prop="1" role="toolbar" aria-label="\u99D2\u306E\u884C\u52D5\u5207\u66FF">
+      <div class="piece-dock-btns">
+        <button type="button" class="${moveBtnCls}" data-action="dock-mode-move" ${hl.canMove ? "" : "disabled"}>
+          ${escapeHtml(moveLabel)}
+        </button>
+        <button type="button" class="${activeBtnCls}" data-action="dock-mode-active" ${hl.canActivate ? "" : "disabled"}>
+          ${escapeHtml(hl.activeButtonLabel)}
+        </button>
+      </div>
+      ${reasonHtml}
+    </div>
+  `;
   }
   function renderBoard(st) {
     const hl = getSelectedUnitHighlights(st);
@@ -4040,6 +4735,7 @@
         const trap = st.traps.find((t) => t.x === x && t.y === y);
         let cellAction = "";
         let innerContent = "";
+        let targetTagHtml = "";
         if (st.phase === "place" && st.placeTurn === "A" && y === backRow("A")) {
           classes.push("hl-place-slot");
           cellAction = `data-place-cell="${x}"`;
@@ -4057,15 +4753,39 @@
             innerContent = `<div class="place-slot-hint">\u5DE6\u4E2D\u53F3<br>${x === 0 ? "\u5DE6" : x === 1 ? "\u4E2D" : "\u53F3"}\u306B\u914D\u7F6E</div>`;
           }
         } else {
+          const isNekoOrigin = ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
+          if (hl.rangeCells.has(key)) {
+            classes.push("hl-range");
+            if (ui.actionSubMode === "active") classes.push("hl-range-focus");
+          }
+          if (isNekoOrigin) {
+            classes.push("hl-rush-origin");
+          }
           if (hl.moveCells.has(key)) {
             classes.push("hl-move");
             cellAction = `data-cell-move="${key}"`;
           } else if (hl.activeCells.has(key)) {
             classes.push("hl-active");
+            if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-active="${key}"`;
+            const tagText = hl.unit?.cardId === "ori" ? "\u7F60\u8A2D\u7F6E" : hl.unit?.cardId === "neko" ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u767A\u52D5";
+            targetTagHtml = `<span class="cell-target-tag is-active">${tagText}</span>`;
+          } else if (hl.nekoMultiDestCells.has(key)) {
+            classes.push("hl-active");
+            if (ui.actionSubMode === "active") classes.push("hl-active-focus");
+            cellAction = `data-cell-neko-dest="${key}"`;
+            targetTagHtml = `<span class="cell-target-tag is-active">\u7A81\u9032\u5148</span>`;
+          } else if (hl.nekoDirectEnemyCells.has(key)) {
+            classes.push("hl-active");
+            if (ui.actionSubMode === "active") classes.push("hl-active-focus");
+            cellAction = `data-cell-neko-enemy="${key}"`;
+            targetTagHtml = `<span class="cell-target-tag is-active">\u7A81\u9032</span>`;
           } else if (hl.healCells.has(key)) {
             classes.push("hl-heal");
+            if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-heal="${key}"`;
+            const tagText = hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u56DE\u5FA9";
+            targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
           }
           if (u) {
             let popHtml = "";
@@ -4107,16 +4827,19 @@
           ${watermark}
           ${innerContent}
           ${trapBadge}
+          ${targetTagHtml}
         </div>
       `;
       }
     }
     const showSkipChip = st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
+    const pieceDockHtml = renderPieceActionDock(hl);
     return `
     <div class="board-wrap">
       <div class="board-frame" id="board-frame">
         ${cellsHtml}
         <div class="board-fx-layer" id="board-fx-layer"></div>
+        ${pieceDockHtml}
       </div>
       <div class="round-toast-host" id="round-toast-host"></div>
       <div class="cutin-host" id="cutin-host"></div>
@@ -4235,33 +4958,27 @@
       `;
       }
       const hl = getSelectedUnitHighlights(st);
-      const u = ui.selectedUnitUid ? st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === "A") : void 0;
+      const u = hl.unit;
       const buttons = [];
-      if (u && hl.hasMoveAndEmptyActive) {
-        const activeName = u.cardId === "ori" ? "\u7F60\u8A2D\u7F6E" : "\u7A81\u9032\u653B\u6483";
-        buttons.push(`
-        <button class="btn ${ui.actionSubMode === "move" ? "btn-teal" : ""}" data-action="set-submode" data-mode="move">\u79FB\u52D5</button>
-        <button class="btn ${ui.actionSubMode === "active" ? "btn-vermilion" : ""}" data-action="set-submode" data-mode="active">${activeName}</button>
-      `);
-      }
-      if (u && u.cardId === "ham" && !u.charged && hl.directActives.length > 0) {
+      if (!u) {
         buttons.push(
-          `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">\u30C1\u30E3\u30FC\u30B8\u3059\u308B\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09</button>`
+          `<span class="deck-hint">\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09</span>`
         );
-      } else if (u && u.cardId === "neko" && ui.actionSubMode === "active") {
-        hl.directActives.slice(0, 3).forEach((act, idx) => {
-          const targetCard = act.targetUid ? getCard(st.units.find((x) => x.uid === act.targetUid).cardId).name : "";
-          buttons.push(
-            `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="${idx}">(${(act.x ?? 0) + 1},${(act.y ?? 0) + 1})\u2192${escapeHtml(targetCard)}</button>`
-          );
-        });
-      } else if (u && hl.directActives.length === 1 && u.cardId !== "ori") {
+      } else if (!hl.canActivate) {
         buttons.push(
-          `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">${escapeHtml(hl.directActives[0].label)}</button>`
+          `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || "\u767A\u52D5\u4E0D\u53EF")}</span>`
         );
-      } else if (!u) {
+      } else if (hl.selfActive) {
         buttons.push(
-          `<span style="font-size:11px;font-weight:700;flex:1 1 auto;">\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3057\u3066\u79FB\u52D5\u30FB\u884C\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09</span>`
+          `<span class="deck-hint">\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u3067\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09</span>`
+        );
+      } else if (ui.actionSubMode === "active") {
+        buttons.push(
+          `<span class="deck-hint is-active">${escapeHtml(hl.activeGuideText || "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\u3067\u767A\u52D5")}</span>`
+        );
+      } else {
+        buttons.push(
+          `<span class="deck-hint">\u9752\u7DD1\u30DE\u30B9\u3067\u79FB\u52D5\uFF0F\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u307E\u305F\u306F\u6731\u67A0\u30BF\u30C3\u30D7\u3067\u767A\u52D5</span>`
         );
       }
       const canPass = st.passes.A < 2;
@@ -4632,34 +5349,6 @@
     }
     return "";
   }
-  function renderTitleShowcasePiece(cardId, slot) {
-    const c = getCard(cardId);
-    const shape = getPieceShapeForCard(cardId);
-    const isCenter = slot === 1;
-    const isFlipped = ui.titleFlippedSlot === slot;
-    return `
-    <button
-      type="button"
-      class="title-piece-btn ${isCenter ? "is-center-piece" : ""} ${isFlipped ? "is-flipping" : ""}"
-      data-action="flip-showcase"
-      data-slot="${slot}"
-      aria-label="${escapeHtml(c.name)}\uFF08\u30BF\u30C3\u30D7\u3067\u5225\u306E\u99D2\u306B\u88CF\u8FD4\u3059\uFF09"
-      title="\u30BF\u30C3\u30D7\u3067\u5225\u306E\u99D2\u306B\u88CF\u8FD4\u3059"
-    >
-      <div class="piece side-A ${c.threat ? "is-threat" : ""} title-piece" data-shape="${shape}">
-        <div class="title-piece-top">
-          <div class="title-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
-          <div class="title-piece-stat">
-            <span class="title-piece-hp"><span class="piece-hp-heart">\u2665</span>${c.hp}</span>
-            ${renderMoveDotsSVG(c.move, "move-dots title-piece-dots")}
-          </div>
-        </div>
-        <div class="title-piece-name">${escapeHtml(c.name)}</div>
-        ${c.threat ? '<span class="title-piece-threat-tag">\u8981\u6CE8\u610F</span>' : ""}
-      </div>
-    </button>
-  `;
-  }
   function renderTitleScreen() {
     const showOnboarding = shouldShowStoryOnboarding();
     const storyDisabled = !STORY_ENABLED;
@@ -4940,8 +5629,8 @@
       <div class="settings-panel">
         <div class="setting-row-card">
           <div class="setting-row-info">
-            <div class="setting-row-title">\u52B9\u679C\u97F3</div>
-            <div class="setting-row-desc">\u6728\u6253\u97F3\u30FB\u767A\u52D5\u30FB\u4FB5\u98DF\u306A\u3069\u306E\u5408\u6210\u52B9\u679C\u97F3</div>
+            <div class="setting-row-title">\u97F3\uFF08BGM\u30FB\u52B9\u679C\u97F3\uFF09</div>
+            <div class="setting-row-desc">\u5BFE\u5C40\u30FB\u30B9\u30C8\u30FC\u30EA\u30FCBGM\u304A\u3088\u3073\u6728\u6253\u97F3\u30FB\u767A\u52D5\u52B9\u679C\u97F3</div>
           </div>
           <div class="seg-group seg-compact">
             <button type="button" class="seg-btn ${!sfx.muted ? "active" : ""}" data-action="set-mute" data-value="on">ON</button>
@@ -5230,6 +5919,7 @@
   }
   function render() {
     rootEl.dataset.screen = ui.screen;
+    bgm.setTrack(getDesiredBgmTrack(ui.screen));
     if (ui.screen === "title") {
       rootEl.innerHTML = `${renderTitleScreen()}${renderModal(ui.game)}`;
       return;
@@ -5542,6 +6232,7 @@
       }
       if (act === "set-mute") {
         sfx.muted = actionEl.dataset.value === "off";
+        bgm.setMuted(sfx.muted);
         persistSettings();
         if (!sfx.muted) sfx.playWoodClack(560, 0.16);
         render();
@@ -5598,6 +6289,7 @@
       }
       if (act === "toggle-mute") {
         sfx.muted = !sfx.muted;
+        bgm.setMuted(sfx.muted);
         persistSettings();
         if (!sfx.muted) sfx.playWoodClack(560, 0.16);
         ui.animEvents = [];
@@ -5672,7 +6364,45 @@
       }
       if (act === "set-submode") {
         ui.actionSubMode = actionEl.dataset.mode === "active" ? "active" : "move";
+        ui.nekoRushDest = null;
         ui.animEvents = [];
+        render();
+        return;
+      }
+      if (act === "dock-mode-move") {
+        const hl = getSelectedUnitHighlights(ui.game);
+        if (hl.canMove) {
+          ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
+          ui.animEvents = [];
+          sfx.playWoodClack(520, 0.1);
+          render();
+        }
+        return;
+      }
+      if (act === "dock-mode-active") {
+        const hl = getSelectedUnitHighlights(ui.game);
+        if (!hl.canActivate) return;
+        if (hl.selfActive) {
+          const battleAct = hl.selfActive;
+          ui.selectedUnitUid = null;
+          ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
+          dispatch(battleAct);
+          return;
+        }
+        if (ui.actionSubMode === "active" && hl.unit && hl.unit.cardId !== "ori" && hl.unit.cardId !== "neko" && hl.directActives.length === 1) {
+          const battleAct = hl.directActives[0];
+          ui.selectedUnitUid = null;
+          ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
+          dispatch(battleAct);
+          return;
+        }
+        ui.actionSubMode = "active";
+        ui.nekoRushDest = null;
+        ui.animEvents = [];
+        sfx.playWoodClack(620, 0.12);
         render();
         return;
       }
@@ -5683,6 +6413,7 @@
         if (battleAct) {
           ui.selectedUnitUid = null;
           ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
           dispatch(battleAct);
         }
         return;
@@ -5691,6 +6422,7 @@
         const forced = actionEl.dataset.forced === "1";
         ui.selectedUnitUid = null;
         ui.actionSubMode = "move";
+        ui.nekoRushDest = null;
         dispatch({
           type: "PASS",
           forced,
@@ -5727,6 +6459,9 @@
         return;
       }
     }
+    if (target.closest(".piece-action-dock")) {
+      return;
+    }
     if (ui.game.phase === "battle" && ui.game.turnSide === "A") {
       const moveCell = target.closest("[data-cell-move]");
       if (moveCell) {
@@ -5735,6 +6470,7 @@
         if (act) {
           ui.selectedUnitUid = null;
           ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
           dispatch(act);
           return;
         }
@@ -5746,6 +6482,28 @@
         if (act) {
           ui.selectedUnitUid = null;
           ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
+          dispatch(act);
+          return;
+        }
+      }
+      const nekoDestCell = target.closest("[data-cell-neko-dest]");
+      if (nekoDestCell) {
+        const [nx, ny] = nekoDestCell.dataset.cellNekoDest.split(",").map(Number);
+        ui.nekoRushDest = { x: nx, y: ny };
+        ui.animEvents = [];
+        sfx.playWoodClack(580, 0.12);
+        render();
+        return;
+      }
+      const nekoEnemyCell = target.closest("[data-cell-neko-enemy]");
+      if (nekoEnemyCell) {
+        const hl = getSelectedUnitHighlights(ui.game);
+        const act = hl.nekoDirectEnemyCells.get(nekoEnemyCell.dataset.cellNekoEnemy);
+        if (act) {
+          ui.selectedUnitUid = null;
+          ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
           dispatch(act);
           return;
         }
@@ -5757,6 +6515,7 @@
         if (act) {
           ui.selectedUnitUid = null;
           ui.actionSubMode = "move";
+          ui.nekoRushDest = null;
           dispatch(act);
           return;
         }
@@ -5775,9 +6534,12 @@
         if (ui.game.phase === "battle" && ui.game.turnSide === "A" && unit.side === "A") {
           if (ui.selectedUnitUid === unit.uid) {
             ui.selectedUnitUid = null;
+            ui.nekoRushDest = null;
           } else {
             ui.selectedUnitUid = unit.uid;
-            ui.actionSubMode = "move";
+            ui.nekoRushDest = null;
+            const moves = moveDestinations(ui.game, unit);
+            ui.actionSubMode = moves.length === 0 ? "active" : "move";
           }
         }
         render();
@@ -5795,6 +6557,7 @@
   window.__TURN_TA__ = {
     getScreen: () => ui.screen,
     getShowcase: () => [...ui.titleShowcase],
+    getBgmState: () => bgm.getDebugState(),
     getSettings: () => ({
       muted: sfx.muted,
       animSpeed: ui.animSpeed,
@@ -5837,6 +6600,8 @@
       }
       ui.game = next;
       ui.selectedUnitUid = null;
+      ui.actionSubMode = "move";
+      ui.nekoRushDest = null;
       ui.destroyedGhosts = [];
       ui.inspectedUnitUid = aliveUnits(next, "A")[0]?.uid ?? aliveUnits(next)[0]?.uid ?? null;
       ui.inspectedCardId = ui.inspectedUnitUid ? next.units.find((u) => u.uid === ui.inspectedUnitUid)?.cardId ?? null : next.initialPool[0] ?? null;
