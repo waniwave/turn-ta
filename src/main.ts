@@ -78,9 +78,14 @@ import {
 } from './data/glossary.ts';
 import {
   EP2_EROSION_WARNING_TEXT,
+  getEpisodeUnlockHint,
+  getStoryArcMeta,
   getStoryEpisode,
+  getStoryEpisodesByArc,
   isEpisodeUnlocked,
+  STORY_ARCS,
   STORY_EPISODES,
+  type StoryArcId,
   type StoryEpisode,
   type StoryLine,
 } from './data/story.ts';
@@ -220,6 +225,8 @@ interface UiState {
   battleSoftGuardSeen: boolean;
   /** Currently active story episode (null when in free CPU match) */
   activeStoryEpisodeId: number | null;
+  /** Selected story arc tab in Story Select screen */
+  storyArcTab: StoryArcId;
   storyAdvPhase: 'intro' | 'epilogue';
   storyAdvIndex: number;
   /** Ep1 fixed tutorial dialogue queue & step guidance */
@@ -374,6 +381,7 @@ const ui: UiState = {
   storyClearedEpisodes: [...initialSettings.storyClearedEpisodes],
   battleSoftGuardSeen: initialSettings.battleSoftGuardSeen,
   activeStoryEpisodeId: null,
+  storyArcTab: 'exp01',
   storyAdvPhase: 'intro',
   storyAdvIndex: 0,
   tutorialLines: [],
@@ -1070,6 +1078,7 @@ function startStoryEpisode(epId: number, phase: 'intro' | 'epilogue' = 'intro', 
   clearTransientAnimations();
   const lines = phase === 'intro' ? ep.intro : ep.epilogue;
   ui.activeStoryEpisodeId = ep.id;
+  ui.storyArcTab = ep.arc;
   ui.storyAdvPhase = phase;
   ui.storyAdvIndex = Math.max(0, Math.min(startIndex, lines.length - 1));
   ui.screen = 'story-adv';
@@ -1208,6 +1217,7 @@ function startStoryBattle(epId: number): void {
   clearResultOverlayTimer();
   clearTransientAnimations();
   ui.activeStoryEpisodeId = ep.id;
+  ui.storyArcTab = ep.arc;
   ui.screen = 'game';
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
@@ -1218,6 +1228,7 @@ function startStoryBattle(epId: number): void {
   if (ep.isFixedTutorial) {
     ui.game = createInitialState({
       mode: 'cpu',
+      expansionIds: [ep.arc],
       lottery: 'competitive',
       killsToWin: 3,
       fixedPool: [...EP1_TUTORIAL_POOL],
@@ -1227,6 +1238,7 @@ function startStoryBattle(epId: number): void {
   } else {
     ui.game = createInitialState({
       mode: 'cpu',
+      expansionIds: [ep.arc],
       lottery: 'competitive',
       killsToWin: 3,
       fixedPool: [...ep.playerDraftPool],
@@ -2644,7 +2656,7 @@ function renderHeader(st: GameState): string {
   const brandSub = isOnlineMode()
     ? `オンライン・${ui.online.role === 'host' ? 'ホスト' : 'ゲスト'} [${ui.online.roomCode}]`
     : storyEp
-      ? `${storyEp.numeral}・${storyEp.opponentShort}戦`
+      ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral}・${storyEp.opponentShort}戦`
       : `宿場番付合戦 ${APP_VERSION}`;
 
   return `
@@ -4549,7 +4561,7 @@ function renderMatchResultOverlay(st: GameState): string {
   const roofLabel = isOnlineMode()
     ? `番付 [${ui.online.roomCode}] ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
     : storyEp
-      ? `${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
+      ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
       : outcome === 'win'
         ? '宿 場 番 付 ・ 勝 負 決 着'
         : outcome === 'lose'
@@ -5716,13 +5728,46 @@ function renderSettingsScreen(): string {
 }
 
 function renderStorySelectScreen(): string {
-  const clearedCount = ui.storyClearedEpisodes.length;
-  const allCleared = clearedCount >= STORY_EPISODES.length;
+  const arcMeta = getStoryArcMeta(ui.storyArcTab);
+  const arcEpisodes = getStoryEpisodesByArc(ui.storyArcTab);
+  const arcClearedCount = arcEpisodes.filter((ep) => ui.storyClearedEpisodes.includes(ep.id)).length;
+  const arcAllCleared = arcClearedCount >= arcEpisodes.length;
 
-  const episodesHtml = STORY_EPISODES.map((ep) => {
+  const arcTabsHtml = STORY_ARCS.map((arc) => {
+    const eps = getStoryEpisodesByArc(arc.id);
+    const clearedCnt = eps.filter((e) => ui.storyClearedEpisodes.includes(e.id)).length;
+    const isAllCleared = clearedCnt >= eps.length;
+    const firstEp = eps[0];
+    const isArcUnlocked = firstEp ? isEpisodeUnlocked(firstEp.id, ui.storyClearedEpisodes) : true;
+    const isNewlyUnlocked = arc.id === 'exp02' && isArcUnlocked && clearedCnt === 0;
+    const active = ui.storyArcTab === arc.id;
+    const badgeHtml = isAllCleared
+      ? '<span class="story-arc-pill is-cleared">済</span>'
+      : isNewlyUnlocked
+        ? '<span class="story-arc-pill is-new">解放</span>'
+        : !isArcUnlocked
+          ? '<span class="story-arc-pill is-locked">未</span>'
+          : '';
+    return `
+      <button
+        type="button"
+        class="exp-tab story-arc-tab ${active ? 'active' : ''} ${!isArcUnlocked ? 'is-arc-locked' : ''}"
+        role="tab"
+        aria-selected="${active ? 'true' : 'false'}"
+        data-action="set-story-arc"
+        data-value="${arc.id}"
+      >
+        <span>${escapeHtml(arc.shortTitle)}</span>
+        ${badgeHtml}
+      </button>
+    `;
+  }).join('');
+
+  const episodesHtml = arcEpisodes.map((ep) => {
     const cleared = ui.storyClearedEpisodes.includes(ep.id);
     const unlocked = isEpisodeUnlocked(ep.id, ui.storyClearedEpisodes);
     const isNext = unlocked && !cleared;
+    const lockHint = getEpisodeUnlockHint(ep);
 
     const statusHtml = cleared
       ? `<div class="story-ep-status">
@@ -5731,12 +5776,12 @@ function renderStorySelectScreen(): string {
          </div>`
       : unlocked
         ? `<div class="story-ep-status">
-             <span class="story-stamp is-next">${ep.id === 1 ? '挑戦' : '解放済'}</span>
+             <span class="story-stamp is-next">${ep.arcEpisodeNum === 1 ? '挑戦' : '解放済'}</span>
              <span class="story-action-hint">開始 ▸</span>
            </div>`
         : `<div class="story-ep-status">
              <span class="story-stamp is-locked">未到達</span>
-             <span class="story-lock-hint">第${ep.id - 1}話クリアで解放</span>
+             <span class="story-lock-hint">${escapeHtml(lockHint)}</span>
            </div>`;
 
     return `
@@ -5753,7 +5798,7 @@ function renderStorySelectScreen(): string {
             <span class="story-ep-opp">対：${escapeHtml(ep.opponentName)}</span>
           </div>
           <div class="story-ep-title">${escapeHtml(ep.title)}</div>
-          <div class="story-ep-theme">${escapeHtml(unlocked ? ep.themeSummary : `第${ep.id - 1}話をクリアすると解放されます`)}</div>
+          <div class="story-ep-theme">${escapeHtml(unlocked ? ep.themeSummary : `${lockHint}されます`)}</div>
         </div>
         ${statusHtml}
       </button>
@@ -5763,11 +5808,13 @@ function renderStorySelectScreen(): string {
   return `
     <div class="sub-screen story-select-screen">
       <div class="sub-screen-inner">
-        ${renderSubScreenHeader('ストーリー', '宿の座学・チュートリアル')}
+        ${renderSubScreenHeader('ストーリー', arcMeta.subtitle)}
         <div class="story-select-bar">
-          ${renderExpansionTabBar()}
-          <span class="story-progress-pill ${allCleared ? 'is-complete' : ''}">
-            ${allCleared ? '全4話クリア済' : `進行 ${clearedCount} / ${STORY_EPISODES.length}話`}
+          <div class="exp-tab-bar story-arc-tabs" role="tablist" aria-label="ストーリー編選択">
+            ${arcTabsHtml}
+          </div>
+          <span class="story-progress-pill ${arcAllCleared ? 'is-complete' : ''}">
+            ${arcAllCleared ? `全${arcEpisodes.length}話クリア済` : `進行 ${arcClearedCount} / ${arcEpisodes.length}話`}
           </span>
         </div>
         <div class="story-ep-list" role="list">
@@ -5780,11 +5827,12 @@ function renderStorySelectScreen(): string {
 
 function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
   if (line.kind === 'finale') {
+    const arcMeta = getStoryArcMeta(ep.arc);
     return `
       <div class="story-vn-finale-card">
         <div class="story-vn-finale-andon">${renderAndonSvg('lit')}</div>
         <div class="story-vn-finale-title">${escapeHtml(line.text)}</div>
-        <div class="story-vn-finale-sub">第1弾：基本セット 全4話 読了</div>
+        <div class="story-vn-finale-sub">${escapeHtml(arcMeta.finaleSub)}</div>
       </div>
     `;
   }
@@ -5844,13 +5892,13 @@ function renderStoryStageVisual(ep: StoryEpisode, line: StoryLine): string {
       <div class="story-vn-emblem kind-okami">
         <div class="story-vn-emblem-icon">${renderAndonSvg('lit')}</div>
         <div class="story-vn-emblem-name">女将</div>
-        <div class="story-vn-emblem-sub">ター宿・案内役</div>
+        <div class="story-vn-emblem-sub">${ep.arc === 'exp02' ? 'まかない場・案内役' : 'ター宿・案内役'}</div>
       </div>
     `;
   }
 
   if (line.kind === 'opponent') {
-    const isAncient = ep.id === 4;
+    const isAncient = ep.id === 4 || ep.id === 8;
     return `
       <div class="story-vn-emblem kind-opponent ${isAncient ? 'is-glowing-guest' : ''}">
         <div class="story-vn-emblem-crest">${escapeHtml(ep.numeral)}</div>
@@ -5885,7 +5933,7 @@ function renderStoryAdvScreen(): string {
   const nextCue = isLast
     ? ui.storyAdvPhase === 'intro'
       ? 'タップで対戦へ ▸'
-      : ep.id === 4
+      : ep.arcEpisodeNum === 4
         ? 'タップで完了 ▸'
         : 'タップで話選択へ ▸'
     : 'タップで次へ ▾';
@@ -5897,7 +5945,15 @@ function renderStoryAdvScreen(): string {
         ? `<div class="story-vn-noren is-bath"><span class="story-vn-noren-panel">ゆ</span><span class="story-vn-noren-panel">タ</span><span class="story-vn-noren-panel">ー</span></div><div class="story-vn-steam" aria-hidden="true"></div>`
         : ep.scene === 'hall'
           ? `<div class="story-vn-pillars" aria-hidden="true"></div>`
-          : `<div class="story-vn-annex-sky" aria-hidden="true"></div><div class="story-vn-annex-fusuma" aria-hidden="true"></div>`;
+          : ep.scene === 'annex'
+            ? `<div class="story-vn-annex-sky" aria-hidden="true"></div><div class="story-vn-annex-fusuma" aria-hidden="true"></div>`
+            : ep.scene === 'curry_corridor'
+              ? `<div class="story-vn-noren is-curry"><span class="story-vn-noren-panel">ま</span><span class="story-vn-noren-panel">か</span><span class="story-vn-noren-panel">な</span><span class="story-vn-noren-panel">い</span></div><div class="story-vn-steam is-curry" aria-hidden="true"></div>`
+              : ep.scene === 'curry_dining'
+                ? `<div class="story-vn-pillars" aria-hidden="true"></div><div class="story-vn-steam is-spicy" aria-hidden="true"></div>`
+                : ep.scene === 'curry_counter'
+                  ? `<div class="story-vn-counter-beam" aria-hidden="true"></div><div class="story-vn-steam is-curry" aria-hidden="true"></div>`
+                  : `<div class="story-vn-steam is-kitchen" aria-hidden="true"></div>`;
 
   const stageClasses = [
     'story-vn-stage',
@@ -5915,7 +5971,7 @@ function renderStoryAdvScreen(): string {
         <header class="story-vn-topbar">
           <button type="button" class="sub-back-btn story-vn-back-btn" data-action="open-story">← 話選択</button>
           <div class="story-vn-meta">
-            <span class="story-vn-ep">${escapeHtml(ep.numeral)}・${phaseLabel}</span>
+            <span class="story-vn-ep">${ep.arc === 'exp02' ? 'カレー編・' : ''}${escapeHtml(ep.numeral)}・${phaseLabel}</span>
             <span class="story-vn-title">${escapeHtml(ep.title)}</span>
           </div>
           <button type="button" class="story-vn-skip-btn" data-action="story-adv-skip">スキップ ▸▸</button>
@@ -6249,6 +6305,15 @@ rootEl.addEventListener('click', (e) => {
       if (!STORY_ENABLED) return;
       sfx.playWoodClack(520, 0.16);
       navigateTo('story-select');
+      return;
+    }
+    if (act === 'set-story-arc') {
+      const val = actionEl.dataset.value;
+      if (val === 'exp01' || val === 'exp02') {
+        ui.storyArcTab = val;
+        sfx.playWoodClack(540, 0.12);
+        render();
+      }
       return;
     }
     if (act === 'select-story-episode') {
@@ -7119,6 +7184,7 @@ window.addEventListener('keydown', (e) => {
   }),
   getStoryState: () => ({
     activeEpisodeId: ui.activeStoryEpisodeId,
+    storyArcTab: ui.storyArcTab,
     advPhase: ui.storyAdvPhase,
     advIndex: ui.storyAdvIndex,
     clearedEpisodes: [...ui.storyClearedEpisodes],
@@ -7127,6 +7193,12 @@ window.addEventListener('keydown', (e) => {
     ep2ErosionWarningShown: ui.ep2ErosionWarningShown,
     ep2ErosionWarningVisible: ui.ep2ErosionWarningVisible,
   }),
+  setStoryArc: (arc: StoryArcId) => {
+    if (arc === 'exp01' || arc === 'exp02') {
+      ui.storyArcTab = arc;
+      render();
+    }
+  },
   getTutorialState: () => ({
     active: isEp1TutorialActive(),
     reading: isTutorialReadingDialogue(),
@@ -7142,7 +7214,7 @@ window.addEventListener('keydown', (e) => {
     startStoryBattle(epId);
   },
   setStoryProgressForTest: (cleared: number[], softGuardSeen?: boolean) => {
-    ui.storyClearedEpisodes = [...new Set(cleared)].filter((n) => n >= 1 && n <= 4).sort((a, b) => a - b);
+    ui.storyClearedEpisodes = [...new Set(cleared)].filter((n) => n >= 1 && n <= 8).sort((a, b) => a - b);
     ui.storyFirstClear = ui.storyClearedEpisodes.includes(1);
     if (typeof softGuardSeen === 'boolean') ui.battleSoftGuardSeen = softGuardSeen;
     persistSettings();
