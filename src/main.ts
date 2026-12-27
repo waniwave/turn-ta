@@ -2498,7 +2498,6 @@ function getActiveRangeAndReason(
     case 'celebu':
     case 'taakaku':
     case 'dangan':
-    case 'rakkyo':
     case 'wrong_ratio':
     case 'big_naan':
     case 'garam_masala': {
@@ -2538,6 +2537,7 @@ function getActiveRangeAndReason(
     case 'sokudo':
     case 'karaage':
     case 'turmeric_rice':
+    case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
     case 'spice_100': {
@@ -2855,7 +2855,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   } else {
     for (const a of actives) {
       if (a.type !== 'ACTIVE') continue;
-      if (u.cardId === 'ham' && !u.charged) {
+      if ((u.cardId === 'ham' && !u.charged) || (u.cardId === 'turmeric_rice' && !u.isCurry && !a.targetUid)) {
         selfActive = a;
         directActives.push(a);
         continue;
@@ -2893,6 +2893,8 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     activeGuideText = activeDisabledReason;
   } else if (u.cardId === 'ham' && !u.charged) {
     activeGuideText = '未チャージ：押して溜め（次手番3ダメ）';
+  } else if (selfActive && u.cardId === 'turmeric_rice') {
+    activeGuideText = '調合可能：押して即『カレー』変身（HP+2・隣接3ダメ）';
   } else if (ui.actionSubMode === 'active') {
     if (isRushCard(u.cardId)) {
       activeGuideText = ui.nekoRushDest
@@ -3726,9 +3728,11 @@ function renderActionDeck(st: GameState): string {
         `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || '発動不可')}</span>`,
       );
     } else if (hl.selfActive) {
-      buttons.push(
-        `<span class="deck-hint">駒上の「${escapeHtml(hl.activeButtonLabel)}」で溜め（次手番3ダメ）</span>`,
-      );
+      const selfHint =
+        u.cardId === 'turmeric_rice'
+          ? `駒上の「${escapeHtml(hl.activeButtonLabel)}」で即『カレー』変身`
+          : `駒上の「${escapeHtml(hl.activeButtonLabel)}」で溜め（次手番3ダメ）`;
+      buttons.push(`<span class="deck-hint">${selfHint}</span>`);
     } else if (ui.actionSubMode === 'active') {
       buttons.push(
         `<span class="deck-hint is-active">${escapeHtml(hl.activeGuideText || '光る対象をタップで発動')}</span>`,
