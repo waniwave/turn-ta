@@ -465,15 +465,74 @@
   }
   registerExpansion(EXP01);
   registerExpansion(EXP02);
+  var EXPANSION_SLOTS = [
+    {
+      id: "exp01",
+      order: 1,
+      badge: "\u7B2C1\u5F3E",
+      shortName: "\u57FA\u672C",
+      title: "\u7B2C1\u5F3E\uFF1A\u57FA\u672C",
+      subtitle: "\u5BBF\u5834\u756A\u4ED8\u30FB\u57FA\u672C\u30BB\u30C3\u30C8",
+      implemented: true,
+      cardCount: EXP01.cards.length,
+      pieceShape: EXP01.pieceShape
+    },
+    {
+      id: "exp02",
+      order: 2,
+      badge: "\u7B2C2\u5F3E",
+      shortName: "\u30AB\u30EC\u30FC\u7DE8",
+      title: "\u30AB\u30EC\u30FC\u7DE8\u300E\u30AB\u30EC\u30FC\u306B\u306A\u308C\u3070\u8A71\u306F\u5225\u300F",
+      subtitle: "\u30AB\u30EC\u30FC\u306B\u306A\u308C\u3070\u8A71\u306F\u5225",
+      implemented: true,
+      cardCount: EXP02.cards.length,
+      pieceShape: EXP02.pieceShape
+    },
+    ...[3, 4, 5, 6, 7, 8, 9].map((n) => ({
+      id: `exp0${n}`,
+      order: n,
+      badge: `\u7B2C${n}\u5F3E`,
+      shortName: "\u4ED5\u8FBC\u307F\u4E2D",
+      title: `\u7B2C${n}\u5F3E\uFF08\u4ED5\u8FBC\u307F\u4E2D\uFF09`,
+      subtitle: "\u4ED5\u8FBC\u307F\u4E2D",
+      implemented: false,
+      cardCount: 0
+    }))
+  ];
+  function getAllExpansions() {
+    return [...expansions.values()];
+  }
+  function normalizeExpansionIds(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return ["exp01"];
+    const validSet = new Set(ids.filter((id) => expansions.has(id)));
+    if (validSet.size === 0) return ["exp01"];
+    const ordered = [];
+    for (const slot of EXPANSION_SLOTS) {
+      if (validSet.has(slot.id)) ordered.push(slot.id);
+    }
+    for (const id of validSet) {
+      if (!ordered.includes(id)) ordered.push(id);
+    }
+    return ordered.length > 0 ? ordered : ["exp01"];
+  }
+  function getTotalCardsForExpansions(ids) {
+    const norm = normalizeExpansionIds(ids);
+    return norm.reduce((sum, id) => sum + getExpansion(id).cards.length, 0);
+  }
+  function formatActiveExpansionsSummary(ids) {
+    const norm = normalizeExpansionIds(ids);
+    const labels = norm.map((id) => {
+      const slot = EXPANSION_SLOTS.find((s) => s.id === id);
+      if (!slot) return getExpansion(id).name;
+      return slot.id === "exp01" ? "\u7B2C1\u5F3E\uFF1A\u57FA\u672C" : slot.shortName;
+    });
+    const total = getTotalCardsForExpansions(norm);
+    return `${labels.join("\uFF0B")}\uFF08${total}\u679A\uFF09`;
+  }
   function expansionIdsForPreset(preset) {
     if (preset === "exp02") return ["exp02"];
     if (preset === "mixed") return ["exp01", "exp02"];
     return ["exp01"];
-  }
-  function expansionPresetLabel(preset) {
-    if (preset === "exp02") return "\u30AB\u30EC\u30FC\u7DE8\u306E\u307F";
-    if (preset === "mixed") return "\u6DF7\u5408\uFF08\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\uFF09";
-    return "\u7B2C1\u5F3E\u306E\u307F";
   }
   function getExpansion(id) {
     const exp = expansions.get(id);
@@ -1421,7 +1480,7 @@
     const mode = opts.mode ?? "cpu";
     const lottery = opts.lottery ?? "competitive";
     const killsToWin = opts.killsToWin ?? 3;
-    const expansionIds = opts.expansionIds ?? ["exp01"];
+    const expansionIds = normalizeExpansionIds(opts.expansionIds);
     let rngState = opts.seed ?? makeSeed();
     const [coin, nextSeed] = nextRandom(rngState);
     rngState = nextSeed;
@@ -1438,8 +1497,13 @@
     const hasFixedCpu = Boolean(opts.fixedCpuPicks && opts.fixedCpuPicks.length === 3);
     const picksB = hasFixedCpu ? [...opts.fixedCpuPicks] : [];
     const pickTurn = hasFixedCpu ? "A" : draftFirst;
-    const firstLabel = draftFirst === "A" ? "\u3042\u306A\u305F" : "CPU";
-    const battleFirstLabel = battleFirst === "A" ? "\u3042\u306A\u305F" : "CPU";
+    const labelOf = (s) => {
+      if (mode === "online") return s === "A" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8";
+      if (mode === "cpu") return s === "A" ? "\u3042\u306A\u305F" : "CPU";
+      return s;
+    };
+    const firstLabel = labelOf(draftFirst);
+    const battleFirstLabel = labelOf(battleFirst);
     return {
       phase: "draft",
       mode,
@@ -1474,6 +1538,7 @@
     };
   }
   function sideName(state, side) {
+    if (state.mode === "online") return side === "A" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8";
     if (state.mode === "cpu") return side === "A" ? "\u3042\u306A\u305F" : "CPU";
     return side;
   }
@@ -2526,8 +2591,50 @@
       return st2;
     }
     if (state.phase !== "battle" || state.winner || !state.turnSide) return state;
+    const currentSide = state.turnSide;
+    if (action.type === "MOVE") {
+      const origUnit = findUnit(state, action.uid);
+      if (!origUnit || origUnit.side !== currentSide) return state;
+      const legalMoves = moveDestinations(state, origUnit);
+      if (!legalMoves.some((d) => d.x === action.x && d.y === action.y)) {
+        return state;
+      }
+    } else if (action.type === "ACTIVE") {
+      const origUnit = findUnit(state, action.uid);
+      if (!origUnit || origUnit.side !== currentSide) return state;
+      const legalActives = getUnitActions(state, origUnit).filter(
+        (a) => a.type === "ACTIVE"
+      );
+      const matchesLegal = legalActives.some((a) => {
+        if (a.uid !== action.uid) return false;
+        if ((a.targetUid ?? void 0) !== (action.targetUid ?? void 0)) return false;
+        if (a.targetUid === void 0) {
+          if (action.x !== void 0 && a.x !== action.x) return false;
+          if (action.y !== void 0 && a.y !== action.y) return false;
+          if (a.x !== void 0 && action.x === void 0 && origUnit.cardId !== "ham" && origUnit.cardId !== "turmeric_rice") {
+            return false;
+          }
+        } else {
+          if (origUnit.cardId === "neko" || origUnit.cardId === "empty_retort") {
+            if (a.x !== action.x || a.y !== action.y) return false;
+          } else {
+            if (action.x !== void 0 && a.x !== void 0 && a.x !== action.x) return false;
+            if (action.y !== void 0 && a.y !== void 0 && a.y !== action.y) return false;
+          }
+        }
+        return true;
+      });
+      if (!matchesLegal) return state;
+    } else if (action.type === "PASS") {
+      if (action.forced) {
+        const allActs = getAllActions(state, currentSide);
+        const isTrulyForced = allActs.length === 1 && allActs[0].type === "PASS" && Boolean(allActs[0].forced);
+        if (!isTrulyForced) return state;
+      } else if (state.passes[currentSide] >= 2) {
+        return state;
+      }
+    }
     const st = cloneState(state);
-    const currentSide = st.turnSide;
     st.log.push(`[R${st.round} ${sideName(st, currentSide)}] ${action.label}`);
     if (action.type === "MOVE") {
       const u = findUnit(st, action.uid);
@@ -2554,8 +2661,10 @@
         maxhp: card.hp,
         charged: false,
         sealed: 0,
+        buffSealed: 0,
         moveLock: 0,
-        centerCount: 0
+        centerCount: 0,
+        isCurry: false
       };
       st.units.push(deployedUnit);
       st.reserve[currentSide] = null;
@@ -2641,6 +2750,25 @@
       st.lastEvents.push({ type: "win", winner: "draw", reason: "draw", detail: "turn_limit" });
     }
     return st;
+  }
+  function reduceGameForSide(state, action, actorSide) {
+    if (state.phase === "draft") {
+      if (action.type !== "DRAFT_PICK" || state.pickTurn !== actorSide) return state;
+      return reduceGame(state, action);
+    }
+    if (state.phase === "place") {
+      if (action.type !== "COMMIT_PLACEMENT" || state.placeTurn !== actorSide || action.side !== actorSide) {
+        return state;
+      }
+      return reduceGame(state, action);
+    }
+    if (state.phase === "battle") {
+      if (state.turnSide !== actorSide || action.type === "DRAFT_PICK" || action.type === "COMMIT_PLACEMENT") {
+        return state;
+      }
+      return reduceGame(state, action);
+    }
+    return state;
   }
 
   // src/engine/cpu.ts
@@ -3034,6 +3162,389 @@
     scored.sort((a, b) => b.noisy - a.noisy);
     return scored[0].act;
   }
+
+  // src/net/peerClient.ts
+  var ROOM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  var PEER_PREFIX = "turnta-room-v1-";
+  var PEERJS_CDN_URLS = [
+    "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js",
+    "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"
+  ];
+  function generateRoomCode(length = 6) {
+    const bytes = new Uint8Array(length);
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    let code = "";
+    for (let i = 0; i < length; i++) {
+      code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length];
+    }
+    return code;
+  }
+  function normalizeRoomCode(raw) {
+    const half = raw.replace(
+      /[Ａ-Ｚａ-ｚ０-９]/g,
+      (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248)
+    );
+    return half.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  }
+  function generateMatchId() {
+    return `m_${Date.now().toString(36)}_${generateRoomCode(4)}`;
+  }
+  function getGlobalPeerCtor() {
+    if (typeof window === "undefined") return null;
+    const ctor = window.Peer;
+    return typeof ctor === "function" ? ctor : null;
+  }
+  var peerLoadPromise = null;
+  function loadScript(url, timeoutMs = 9e3) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = url;
+      script.async = true;
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        script.remove();
+        reject(new Error(`Timeout loading ${url}`));
+      }, timeoutMs);
+      script.onload = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve();
+      };
+      script.onerror = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        script.remove();
+        reject(new Error(`Failed loading ${url}`));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  async function ensurePeerJsLoaded() {
+    const existing = getGlobalPeerCtor();
+    if (existing) return existing;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new Error(
+        "\u30AA\u30D5\u30E9\u30A4\u30F3\u306E\u305F\u3081\u30AA\u30F3\u30E9\u30A4\u30F3\u5BFE\u6226\u3092\u5229\u7528\u3067\u304D\u307E\u305B\u3093\u3002\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3059\u308B\u304B\u3001CPU\u5BFE\u6226\u3078\u304A\u623B\u308A\u304F\u3060\u3055\u3044\u3002"
+      );
+    }
+    if (peerLoadPromise) return peerLoadPromise;
+    peerLoadPromise = (async () => {
+      for (const url of PEERJS_CDN_URLS) {
+        try {
+          await loadScript(url, 9e3);
+          const ctor = getGlobalPeerCtor();
+          if (ctor) return ctor;
+        } catch {
+        }
+      }
+      throw new Error(
+        "PeerJS\u30E9\u30A4\u30D6\u30E9\u30EA\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F\uFF08\u30AA\u30D5\u30E9\u30A4\u30F3\u307E\u305F\u306FCDN\u969C\u5BB3\u306E\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\uFF09\u3002CPU\u5BFE\u6226\u3078\u623B\u3063\u3066\u904A\u3079\u307E\u3059\u3002"
+      );
+    })();
+    try {
+      return await peerLoadPromise;
+    } catch (err) {
+      peerLoadPromise = null;
+      throw err;
+    }
+  }
+  function getPeerOptions() {
+    const custom = typeof window !== "undefined" ? window.__TURN_TA_PEER_OPTIONS__ : void 0;
+    return {
+      debug: 0,
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" }
+        ]
+      },
+      ...custom ?? {}
+    };
+  }
+  function describePeerError(err) {
+    const type = err && typeof err === "object" && "type" in err ? String(err.type) : "";
+    switch (type) {
+      case "peer-unavailable":
+        return "\u6307\u5B9A\u3055\u308C\u305F\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u30B3\u30FC\u30C9\u3092\u78BA\u8A8D\u3057\u3066\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002";
+      case "network":
+      case "socket-error":
+      case "socket-closed":
+      case "server-error":
+        return "\u30B7\u30B0\u30CA\u30EA\u30F3\u30B0\u30B5\u30FC\u30D0\u30FC\u3078\u306E\u63A5\u7D9A\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3059\u308B\u304B\u3001CPU\u5BFE\u6226\u3078\u304A\u623B\u308A\u304F\u3060\u3055\u3044\u3002";
+      case "browser-incompatible":
+        return "\u304A\u4F7F\u3044\u306E\u30D6\u30E9\u30A6\u30B6\u306FWebRTC\uFF08P2P\u901A\u4FE1\uFF09\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093\u3002";
+      case "webrtc":
+        return "\u76F8\u624B\u3068\u306EP2P\u63A5\u7D9A\u3092\u78BA\u7ACB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF08\u30D5\u30A1\u30A4\u30A2\u30A6\u30A9\u30FC\u30EB\u307E\u305F\u306FNAT\u5236\u9650\u306E\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\uFF09\u3002";
+      case "unavailable-id":
+        return "\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\u304C\u91CD\u8907\u3057\u307E\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u30EB\u30FC\u30E0\u3092\u4F5C\u6210\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
+      default:
+        if (err instanceof Error && err.message) return err.message;
+        return "\u901A\u4FE1\u30A8\u30E9\u30FC\u304C\u767A\u751F\u3057\u307E\u3057\u305F\u3002\u6642\u9593\u3092\u304A\u3044\u3066\u518D\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002";
+    }
+  }
+  var PeerRoomClient = class {
+    constructor(role, roomCode, callbacks) {
+      __publicField(this, "peer", null);
+      __publicField(this, "conn", null);
+      __publicField(this, "role");
+      __publicField(this, "roomCode");
+      __publicField(this, "callbacks");
+      __publicField(this, "destroyed", false);
+      __publicField(this, "heartbeatTimer", null);
+      __publicField(this, "connectTimeout", null);
+      __publicField(this, "intentionalLeave", false);
+      this.role = role;
+      this.roomCode = normalizeRoomCode(roomCode);
+      this.callbacks = callbacks;
+    }
+    getRoomCode() {
+      return this.roomCode;
+    }
+    isConnected() {
+      return Boolean(this.conn && this.conn.open && !this.destroyed);
+    }
+    async startHost() {
+      const Peer = await ensurePeerJsLoaded();
+      if (this.destroyed) return;
+      let attempts = 0;
+      const openWithRetry = () => new Promise((resolve, reject) => {
+        if (this.destroyed) {
+          resolve();
+          return;
+        }
+        const peerId = `${PEER_PREFIX}${this.roomCode}`;
+        const peer = new Peer(peerId, getPeerOptions());
+        this.peer = peer;
+        let opened = false;
+        const openTimer = window.setTimeout(() => {
+          if (!opened && !this.destroyed) {
+            try {
+              peer.destroy();
+            } catch {
+            }
+            reject(
+              new Error(
+                "\u30B7\u30B0\u30CA\u30EA\u30F3\u30B0\u30B5\u30FC\u30D0\u30FC\u3078\u306E\u63A5\u7D9A\u304C\u30BF\u30A4\u30E0\u30A2\u30A6\u30C8\u3057\u307E\u3057\u305F\u3002\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3059\u308B\u304B\u3001CPU\u5BFE\u6226\u3078\u304A\u623B\u308A\u304F\u3060\u3055\u3044\u3002"
+              )
+            );
+          }
+        }, 12e3);
+        peer.on("open", () => {
+          opened = true;
+          window.clearTimeout(openTimer);
+          if (this.destroyed) return;
+          this.callbacks.onRoomReady?.(this.roomCode);
+          resolve();
+        });
+        peer.on("connection", (rawConn) => {
+          const incoming = rawConn;
+          if (this.destroyed) {
+            try {
+              incoming.close();
+            } catch {
+            }
+            return;
+          }
+          if (this.conn && this.conn.open) {
+            try {
+              incoming.close();
+            } catch {
+            }
+            return;
+          }
+          this.attachConnection(incoming);
+        });
+        peer.on("error", (err) => {
+          const errType = err && typeof err === "object" && "type" in err ? String(err.type) : "";
+          if (!opened) {
+            window.clearTimeout(openTimer);
+            try {
+              peer.destroy();
+            } catch {
+            }
+            if (errType === "unavailable-id" && attempts < 2) {
+              attempts++;
+              this.roomCode = generateRoomCode(6);
+              openWithRetry().then(resolve, reject);
+              return;
+            }
+            reject(new Error(describePeerError(err)));
+            return;
+          }
+          this.callbacks.onError(describePeerError(err));
+        });
+        peer.on("disconnected", () => {
+          if (!this.destroyed && !peer.destroyed) {
+            try {
+              peer.reconnect();
+            } catch {
+            }
+          }
+        });
+      });
+      await openWithRetry();
+    }
+    async startGuest() {
+      const Peer = await ensurePeerJsLoaded();
+      if (this.destroyed) return;
+      if (this.roomCode.length < 4) {
+        throw new Error("\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF086\u6587\u5B57\u306E\u82F1\u6570\u5B57\uFF09\u3002");
+      }
+      await new Promise((resolve, reject) => {
+        if (this.destroyed) {
+          resolve();
+          return;
+        }
+        const peer = new Peer(void 0, getPeerOptions());
+        this.peer = peer;
+        let settled = false;
+        const failOnce = (msg) => {
+          if (settled) return;
+          settled = true;
+          this.clearConnectTimeout();
+          reject(new Error(msg));
+        };
+        this.connectTimeout = window.setTimeout(() => {
+          failOnce(
+            "\u30EB\u30FC\u30E0\u3078\u306E\u63A5\u7D9A\u304C\u30BF\u30A4\u30E0\u30A2\u30A6\u30C8\u3057\u307E\u3057\u305F\u3002\u30B3\u30FC\u30C9\u304C\u6B63\u3057\u3044\u304B\u3001\u30DB\u30B9\u30C8\u304C\u5F85\u6A5F\u4E2D\u304B\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+          );
+        }, 12e3);
+        peer.on("open", () => {
+          if (this.destroyed) return;
+          const targetId = `${PEER_PREFIX}${this.roomCode}`;
+          const conn = peer.connect(targetId, { reliable: true });
+          this.attachConnection(conn, () => {
+            if (!settled) {
+              settled = true;
+              this.clearConnectTimeout();
+              resolve();
+            }
+          });
+        });
+        peer.on("error", (err) => {
+          const msg = describePeerError(err);
+          if (!settled) {
+            failOnce(msg);
+            return;
+          }
+          this.callbacks.onError(msg);
+        });
+      });
+    }
+    attachConnection(conn, onInitialOpen) {
+      this.conn = conn;
+      let notifiedOpen = false;
+      const handleOpen = () => {
+        if (this.destroyed || notifiedOpen) return;
+        notifiedOpen = true;
+        this.startHeartbeat();
+        onInitialOpen?.();
+        this.callbacks.onPeerConnected();
+      };
+      if (conn.open) {
+        handleOpen();
+      } else {
+        conn.on("open", handleOpen);
+      }
+      conn.on("data", (raw) => {
+        if (this.destroyed || !raw || typeof raw !== "object") return;
+        const msg = raw;
+        if (msg.type === "PING") {
+          this.send({ type: "PONG", ts: msg.ts });
+          return;
+        }
+        if (msg.type === "PONG") {
+          return;
+        }
+        this.callbacks.onMessage(msg);
+      });
+      conn.on("close", () => {
+        this.stopHeartbeat();
+        if (this.conn === conn) {
+          this.conn = null;
+        }
+        if (!this.destroyed && !this.intentionalLeave) {
+          this.callbacks.onPeerDisconnected(
+            this.role === "host" ? "\u30B2\u30B9\u30C8\u3068\u306E\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\u3002" : "\u30DB\u30B9\u30C8\u3068\u306E\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\u3002"
+          );
+        }
+      });
+      conn.on("error", (err) => {
+        if (!this.destroyed) {
+          this.callbacks.onError(describePeerError(err));
+        }
+      });
+    }
+    send(msg) {
+      if (!this.conn || !this.conn.open || this.destroyed) return false;
+      try {
+        this.conn.send(msg);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    leaveAndDestroy() {
+      this.intentionalLeave = true;
+      if (this.conn && this.conn.open) {
+        try {
+          this.conn.send({ type: "LEAVE" });
+        } catch {
+        }
+      }
+      this.destroy();
+    }
+    startHeartbeat() {
+      this.stopHeartbeat();
+      this.heartbeatTimer = window.setInterval(() => {
+        if (this.conn && this.conn.open && !this.destroyed) {
+          this.send({ type: "PING", ts: Date.now() });
+        }
+      }, 1e4);
+    }
+    stopHeartbeat() {
+      if (this.heartbeatTimer !== null) {
+        window.clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+      }
+    }
+    clearConnectTimeout() {
+      if (this.connectTimeout !== null) {
+        window.clearTimeout(this.connectTimeout);
+        this.connectTimeout = null;
+      }
+    }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      this.stopHeartbeat();
+      this.clearConnectTimeout();
+      if (this.conn) {
+        try {
+          this.conn.close();
+        } catch {
+        }
+        this.conn = null;
+      }
+      if (this.peer) {
+        try {
+          this.peer.destroy();
+        } catch {
+        }
+        this.peer = null;
+      }
+    }
+  };
 
   // src/ui/moveDots.ts
   function renderMoveDotsSVG(move, className = "move-dots") {
@@ -4947,7 +5458,8 @@
   var DEFAULT_SETTINGS = {
     muted: false,
     animSpeed: "normal",
-    expansionPreset: "exp01",
+    activeExpansions: ["exp01"],
+    draftFirstPref: "random",
     lottery: "competitive",
     killsToWin: 3,
     storyFirstClear: false,
@@ -4957,10 +5469,20 @@
   function loadPersistedSettings() {
     try {
       if (typeof window === "undefined" || !window.localStorage) {
-        return { ...DEFAULT_SETTINGS, storyClearedEpisodes: [] };
+        return {
+          ...DEFAULT_SETTINGS,
+          activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
+          storyClearedEpisodes: []
+        };
       }
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_SETTINGS, storyClearedEpisodes: [] };
+      if (!raw) {
+        return {
+          ...DEFAULT_SETTINGS,
+          activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
+          storyClearedEpisodes: []
+        };
+      }
       const parsed = JSON.parse(raw);
       const rawCleared = Array.isArray(parsed.storyClearedEpisodes) ? parsed.storyClearedEpisodes.filter(
         (n) => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 4
@@ -4968,11 +5490,20 @@
       const clearedSet = new Set(rawCleared);
       if (parsed.storyFirstClear) clearedSet.add(1);
       const storyClearedEpisodes = [...clearedSet].sort((a, b) => a - b);
-      const expansionPreset = parsed.expansionPreset === "exp02" || parsed.expansionPreset === "mixed" ? parsed.expansionPreset : "exp01";
+      let activeExpansions;
+      if (Array.isArray(parsed.activeExpansions) && parsed.activeExpansions.length > 0) {
+        activeExpansions = normalizeExpansionIds(parsed.activeExpansions);
+      } else if (parsed.expansionPreset === "exp01" || parsed.expansionPreset === "exp02" || parsed.expansionPreset === "mixed") {
+        activeExpansions = expansionIdsForPreset(parsed.expansionPreset);
+      } else {
+        activeExpansions = ["exp01"];
+      }
+      const draftFirstPref = parsed.draftFirstPref === "host" || parsed.draftFirstPref === "guest" ? parsed.draftFirstPref : "random";
       return {
         muted: typeof parsed.muted === "boolean" ? parsed.muted : DEFAULT_SETTINGS.muted,
         animSpeed: parsed.animSpeed === "fast" ? "fast" : "normal",
-        expansionPreset,
+        activeExpansions,
+        draftFirstPref,
         lottery: parsed.lottery === "random" ? "random" : "competitive",
         killsToWin: parsed.killsToWin === 2 ? 2 : 3,
         storyFirstClear: storyClearedEpisodes.includes(1),
@@ -4980,7 +5511,11 @@
         battleSoftGuardSeen: Boolean(parsed.battleSoftGuardSeen)
       };
     } catch {
-      return { ...DEFAULT_SETTINGS, storyClearedEpisodes: [] };
+      return {
+        ...DEFAULT_SETTINGS,
+        activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
+        storyClearedEpisodes: []
+      };
     }
   }
   function savePersistedSettings(settings) {
@@ -4992,6 +5527,27 @@
   }
 
   // src/main.ts
+  function createEmptyOnlineState() {
+    return {
+      active: false,
+      role: null,
+      localSide: "A",
+      lobbyView: "guest-join",
+      roomCode: "",
+      joinInput: "",
+      matchId: null,
+      actionSeq: 0,
+      connected: false,
+      peerDisconnected: false,
+      opponentLeft: false,
+      disconnectMessage: null,
+      errorMessage: null,
+      copiedToast: false,
+      rematchRequestedByPeer: false,
+      rematchWaiting: false,
+      syncedConfig: null
+    };
+  }
   function isRushCard(cardId) {
     return cardId === "neko" || cardId === "empty_retort";
   }
@@ -5058,7 +5614,8 @@
     savePersistedSettings({
       muted: sfx.muted,
       animSpeed: ui.animSpeed,
-      expansionPreset: ui.expansionPreset,
+      activeExpansions: normalizeExpansionIds(ui.activeExpansions),
+      draftFirstPref: ui.draftFirstPref,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
@@ -5101,7 +5658,7 @@
     ep2ErosionWarningVisible: false,
     game: createInitialState({
       mode: "cpu",
-      expansionIds: expansionIdsForPreset(initialSettings.expansionPreset),
+      expansionIds: initialSettings.activeExpansions,
       lottery: initialSettings.lottery,
       killsToWin: initialSettings.killsToWin
     }),
@@ -5125,10 +5682,478 @@
     animSpeed: initialSettings.animSpeed,
     resultOverlayReady: false,
     resultOverlayDismissed: false,
-    expansionPreset: initialSettings.expansionPreset,
+    activeExpansions: [...initialSettings.activeExpansions],
+    draftFirstPref: initialSettings.draftFirstPref,
+    expansionMinWarn: false,
     lottery: initialSettings.lottery,
-    killsToWin: initialSettings.killsToWin
+    killsToWin: initialSettings.killsToWin,
+    online: createEmptyOnlineState()
   };
+  var peerClient = null;
+  var minWarnTimer = null;
+  var copyToastTimer = null;
+  function isOnlineMode() {
+    return ui.online.active && ui.game.mode === "online";
+  }
+  function localSide() {
+    return ui.online.active ? ui.online.localSide : "A";
+  }
+  function remoteSide() {
+    return otherSide(localSide());
+  }
+  function visualSideClass(side) {
+    return side === localSide() ? "side-A" : "side-B";
+  }
+  function opponentShortLabel() {
+    if (ui.online.active) {
+      return ui.online.role === "host" ? "\u30B2\u30B9\u30C8" : "\u30DB\u30B9\u30C8";
+    }
+    const storyEp = getActiveStoryEpisode();
+    return storyEp ? storyEp.opponentShort : "CPU";
+  }
+  function opponentFullLabel() {
+    if (ui.online.active) {
+      return ui.online.role === "host" ? "\u30D5\u30EC\u30F3\u30C9\uFF08\u30B2\u30B9\u30C8\uFF09" : "\u30D5\u30EC\u30F3\u30C9\uFF08\u30DB\u30B9\u30C8\uFF09";
+    }
+    const storyEp = getActiveStoryEpisode();
+    return storyEp ? storyEp.opponentName : "CPU";
+  }
+  function draftFirstPrefLabel(pref) {
+    if (pref === "host") return "\u30DB\u30B9\u30C8\u5148\u624B\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09";
+    if (pref === "guest") return "\u30B2\u30B9\u30C8\u5148\u624B\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09";
+    return "\u30E9\u30F3\u30C0\u30E0\uFF08\u81EA\u52D5\u62BD\u9078\uFF09";
+  }
+  function getCurrentOnlineConfig() {
+    return {
+      expansionIds: normalizeExpansionIds(ui.activeExpansions),
+      lottery: ui.lottery,
+      killsToWin: ui.killsToWin,
+      draftFirstPref: ui.draftFirstPref
+    };
+  }
+  function toggleExpansionId(expId) {
+    const slot = EXPANSION_SLOTS.find((s) => s.id === expId && s.implemented);
+    if (!slot) return;
+    const current = normalizeExpansionIds(ui.activeExpansions);
+    if (current.includes(expId)) {
+      if (current.length <= 1) {
+        ui.expansionMinWarn = true;
+        if (minWarnTimer !== null) window.clearTimeout(minWarnTimer);
+        minWarnTimer = window.setTimeout(() => {
+          minWarnTimer = null;
+          ui.expansionMinWarn = false;
+          render();
+        }, 1800);
+        sfx.playWoodClack(320, 0.14);
+        render();
+        return;
+      }
+      ui.activeExpansions = normalizeExpansionIds(current.filter((id) => id !== expId));
+    } else {
+      ui.activeExpansions = normalizeExpansionIds([...current, expId]);
+    }
+    ui.expansionMinWarn = false;
+    persistSettings();
+    sfx.playWoodClack(560, 0.14);
+    if (ui.online.active && ui.online.role === "host" && ui.online.connected && ui.screen === "online-lobby") {
+      sendOnlineRoomConfig();
+    }
+    render();
+  }
+  function cleanupOnlineSession(sendLeave = true) {
+    if (peerClient) {
+      if (sendLeave) peerClient.leaveAndDestroy();
+      else peerClient.destroy();
+      peerClient = null;
+    }
+    if (copyToastTimer !== null) {
+      window.clearTimeout(copyToastTimer);
+      copyToastTimer = null;
+    }
+    ui.online = createEmptyOnlineState();
+  }
+  function sendOnlineRoomConfig() {
+    if (!peerClient || ui.online.role !== "host") return;
+    const config = getCurrentOnlineConfig();
+    ui.online.syncedConfig = config;
+    peerClient.send({ type: "ROOM_CONFIG", config });
+  }
+  function beginOnlineMatchFromInit(msg) {
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    ui.activeStoryEpisodeId = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
+    ui.online.matchId = msg.matchId;
+    ui.online.actionSeq = 0;
+    ui.online.syncedConfig = msg.config;
+    ui.online.peerDisconnected = false;
+    ui.online.opponentLeft = false;
+    ui.online.disconnectMessage = null;
+    ui.online.rematchRequestedByPeer = false;
+    ui.online.rematchWaiting = false;
+    ui.screen = "game";
+    const derived = createInitialState({
+      mode: "online",
+      expansionIds: msg.config.expansionIds,
+      lottery: msg.config.lottery,
+      killsToWin: msg.config.killsToWin,
+      seed: msg.seed,
+      battleFirst: msg.battleFirst
+    });
+    const poolMatches = derived.initialPool.length === msg.initialPool.length && derived.initialPool.every((id, i) => id === msg.initialPool[i]);
+    ui.game = poolMatches ? derived : createInitialState({
+      mode: "online",
+      expansionIds: msg.config.expansionIds,
+      lottery: msg.config.lottery,
+      killsToWin: msg.config.killsToWin,
+      seed: msg.seed,
+      battleFirst: msg.battleFirst,
+      fixedPool: msg.initialPool
+    });
+    ui.draftFocusId = ui.game.initialPool[0] ?? null;
+    ui.placeSlots = [null, null, null];
+    ui.placeSelectedCardId = null;
+    ui.selectedUnitUid = null;
+    ui.deployMode = false;
+    ui.inspectedUnitUid = null;
+    ui.inspectedCardId = null;
+    ui.inspectedReserveSide = null;
+    ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    ui.resultOverlayReady = false;
+    ui.resultOverlayDismissed = false;
+    sfx.playWoodClack(460, 0.2);
+    render();
+  }
+  function hostStartOnlineMatch() {
+    if (!peerClient || !ui.online.active || ui.online.role !== "host" || !ui.online.connected) return;
+    const config = getCurrentOnlineConfig();
+    const seed = makeSeed();
+    const battleFirst = config.draftFirstPref === "host" ? "B" : config.draftFirstPref === "guest" ? "A" : void 0;
+    const initial = createInitialState({
+      mode: "online",
+      expansionIds: config.expansionIds,
+      lottery: config.lottery,
+      killsToWin: config.killsToWin,
+      seed,
+      battleFirst
+    });
+    const initMsg = {
+      type: "MATCH_INIT",
+      matchId: generateMatchId(),
+      config,
+      seed,
+      battleFirst: initial.battleFirst,
+      initialPool: [...initial.initialPool]
+    };
+    peerClient.send(initMsg);
+    beginOnlineMatchFromInit(initMsg);
+  }
+  function handleOnlineMessage(msg) {
+    if (!ui.online.active) return;
+    if (msg.type === "LEAVE") {
+      ui.online.connected = false;
+      ui.online.peerDisconnected = true;
+      ui.online.opponentLeft = true;
+      ui.online.disconnectMessage = "\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u304B\u3089\u9000\u51FA\u3057\u307E\u3057\u305F\uFF08\u5BFE\u6226\u7D42\u4E86\uFF09\u3002";
+      if (ui.screen === "online-lobby") {
+        if (ui.online.role === "host") {
+          ui.online.lobbyView = "host-waiting";
+        } else {
+          ui.online.lobbyView = "error";
+          ui.online.errorMessage = "\u30DB\u30B9\u30C8\u304C\u30EB\u30FC\u30E0\u3092\u9589\u3058\u307E\u3057\u305F\u3002";
+        }
+      }
+      render();
+      return;
+    }
+    if (msg.type === "HELLO") {
+      if (ui.online.role === "host") {
+        ui.online.connected = true;
+        ui.online.peerDisconnected = false;
+        ui.online.opponentLeft = false;
+        ui.online.disconnectMessage = null;
+        if (ui.screen === "game" && ui.game.mode === "online" && ui.online.matchId && (msg.reconnectMatchId === ui.online.matchId || ui.game.phase !== "end")) {
+          peerClient?.send({
+            type: "STATE_SYNC",
+            matchId: ui.online.matchId,
+            seq: ui.online.actionSeq,
+            state: ui.game,
+            config: ui.online.syncedConfig ?? getCurrentOnlineConfig()
+          });
+        } else {
+          sendOnlineRoomConfig();
+        }
+        render();
+      }
+      return;
+    }
+    if (msg.type === "ROOM_CONFIG") {
+      if (ui.online.role === "guest") {
+        ui.online.syncedConfig = msg.config;
+        ui.online.connected = true;
+        ui.online.peerDisconnected = false;
+        ui.online.opponentLeft = false;
+        if (ui.screen === "online-lobby") {
+          ui.online.lobbyView = "guest-waiting";
+        }
+        render();
+      }
+      return;
+    }
+    if (msg.type === "MATCH_INIT") {
+      if (ui.online.role === "guest") {
+        beginOnlineMatchFromInit(msg);
+      }
+      return;
+    }
+    if (msg.type === "STATE_SYNC") {
+      if (ui.online.role === "guest") {
+        clearCpuTimer();
+        clearResultOverlayTimer();
+        clearTransientAnimations();
+        ui.online.matchId = msg.matchId;
+        ui.online.actionSeq = msg.seq;
+        ui.online.syncedConfig = msg.config;
+        ui.online.connected = true;
+        ui.online.peerDisconnected = false;
+        ui.online.opponentLeft = false;
+        ui.online.disconnectMessage = null;
+        ui.screen = "game";
+        ui.game = {
+          ...msg.state,
+          lastEvents: []
+        };
+        ui.selectedUnitUid = null;
+        ui.deployMode = false;
+        ui.nekoRushDest = null;
+        ui.destroyedGhosts = [];
+        ui.resultOverlayReady = ui.game.phase === "end" && !!ui.game.winner;
+        ui.resultOverlayDismissed = false;
+        render();
+      }
+      return;
+    }
+    if (msg.type === "ACTION") {
+      if (ui.screen !== "game" || ui.game.mode !== "online") return;
+      if (ui.online.matchId && msg.matchId !== ui.online.matchId) return;
+      if (msg.seq <= ui.online.actionSeq) return;
+      ui.online.actionSeq = msg.seq;
+      dispatch(msg.action, { fromRemote: true });
+      return;
+    }
+    if (msg.type === "REMATCH_REQUEST") {
+      if (ui.online.role === "host" && ui.game.phase === "end") {
+        ui.online.rematchRequestedByPeer = true;
+        render();
+      }
+      return;
+    }
+  }
+  async function openOnlineHostLobby() {
+    cleanupOnlineSession(false);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    const code = generateRoomCode(6);
+    ui.screen = "online-lobby";
+    ui.modal = null;
+    ui.online = {
+      ...createEmptyOnlineState(),
+      active: true,
+      role: "host",
+      localSide: "A",
+      lobbyView: "host-creating",
+      roomCode: code,
+      syncedConfig: getCurrentOnlineConfig()
+    };
+    render();
+    const client = new PeerRoomClient("host", code, {
+      onRoomReady: (readyCode) => {
+        if (peerClient !== client) return;
+        ui.online.roomCode = readyCode;
+        ui.online.lobbyView = "host-waiting";
+        render();
+      },
+      onPeerConnected: () => {
+        if (peerClient !== client) return;
+        ui.online.connected = true;
+        ui.online.peerDisconnected = false;
+        ui.online.opponentLeft = false;
+        ui.online.disconnectMessage = null;
+        sfx.playWoodClack(620, 0.16);
+        if (ui.screen === "game" && ui.game.mode === "online" && ui.online.matchId) {
+          client.send({
+            type: "STATE_SYNC",
+            matchId: ui.online.matchId,
+            seq: ui.online.actionSeq,
+            state: ui.game,
+            config: ui.online.syncedConfig ?? getCurrentOnlineConfig()
+          });
+        } else {
+          sendOnlineRoomConfig();
+        }
+        render();
+      },
+      onMessage: (msg) => {
+        if (peerClient !== client) return;
+        handleOnlineMessage(msg);
+      },
+      onPeerDisconnected: (reason) => {
+        if (peerClient !== client) return;
+        ui.online.connected = false;
+        ui.online.peerDisconnected = true;
+        if (!ui.online.opponentLeft) {
+          ui.online.disconnectMessage = reason;
+        }
+        render();
+      },
+      onError: (message) => {
+        if (peerClient !== client) return;
+        if (ui.screen === "online-lobby" && ui.online.lobbyView === "host-creating") {
+          ui.online.lobbyView = "error";
+          ui.online.errorMessage = message;
+        } else if (ui.screen === "game") {
+          ui.online.peerDisconnected = true;
+          ui.online.disconnectMessage = message;
+        } else {
+          ui.online.errorMessage = message;
+        }
+        render();
+      }
+    });
+    peerClient = client;
+    try {
+      await client.startHost();
+    } catch (err) {
+      if (peerClient !== client) return;
+      client.destroy();
+      peerClient = null;
+      ui.online.lobbyView = "error";
+      ui.online.errorMessage = err instanceof Error ? err.message : "\u30EB\u30FC\u30E0\u306E\u4F5C\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002";
+      render();
+    }
+  }
+  function openOnlineGuestLobby() {
+    cleanupOnlineSession(false);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    ui.screen = "online-lobby";
+    ui.modal = null;
+    ui.online = {
+      ...createEmptyOnlineState(),
+      active: true,
+      role: "guest",
+      localSide: "B",
+      lobbyView: "guest-join",
+      joinInput: ""
+    };
+    render();
+  }
+  async function connectGuestToRoom(rawCode, reconnectMatchId) {
+    const code = normalizeRoomCode(rawCode);
+    ui.online.joinInput = code;
+    if (code.length < 4) {
+      ui.online.errorMessage = "6\u6587\u5B57\u306E\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
+      render();
+      return;
+    }
+    if (peerClient) {
+      peerClient.destroy();
+      peerClient = null;
+    }
+    const isReconnect = Boolean(reconnectMatchId && ui.screen === "game");
+    ui.online.active = true;
+    ui.online.role = "guest";
+    ui.online.localSide = "B";
+    ui.online.roomCode = code;
+    ui.online.errorMessage = null;
+    if (!isReconnect) {
+      ui.online.lobbyView = "guest-connecting";
+    } else {
+      ui.online.disconnectMessage = "\u30DB\u30B9\u30C8\u3078\u518D\u63A5\u7D9A\u3057\u3066\u3044\u307E\u3059\u2026";
+    }
+    render();
+    const client = new PeerRoomClient("guest", code, {
+      onPeerConnected: () => {
+        if (peerClient !== client) return;
+        ui.online.connected = true;
+        ui.online.peerDisconnected = false;
+        ui.online.opponentLeft = false;
+        ui.online.disconnectMessage = null;
+        sfx.playWoodClack(620, 0.16);
+        client.send({
+          type: "HELLO",
+          version: APP_VERSION,
+          reconnectMatchId: reconnectMatchId ?? ui.online.matchId
+        });
+        if (!isReconnect) {
+          ui.online.lobbyView = "guest-waiting";
+        }
+        render();
+      },
+      onMessage: (msg) => {
+        if (peerClient !== client) return;
+        handleOnlineMessage(msg);
+      },
+      onPeerDisconnected: (reason) => {
+        if (peerClient !== client) return;
+        ui.online.connected = false;
+        ui.online.peerDisconnected = true;
+        if (!ui.online.opponentLeft) {
+          ui.online.disconnectMessage = reason;
+        }
+        if (ui.screen === "online-lobby") {
+          ui.online.lobbyView = "error";
+          ui.online.errorMessage = ui.online.disconnectMessage || reason;
+        }
+        render();
+      },
+      onError: (message) => {
+        if (peerClient !== client) return;
+        if (ui.screen === "game") {
+          ui.online.peerDisconnected = true;
+          ui.online.disconnectMessage = message;
+        } else {
+          ui.online.lobbyView = "error";
+          ui.online.errorMessage = message;
+        }
+        render();
+      }
+    });
+    peerClient = client;
+    try {
+      await client.startGuest();
+    } catch (err) {
+      if (peerClient !== client) return;
+      client.destroy();
+      peerClient = null;
+      const msg = err instanceof Error ? err.message : "\u30EB\u30FC\u30E0\u3078\u306E\u53C2\u52A0\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002";
+      if (isReconnect && ui.screen === "game") {
+        ui.online.peerDisconnected = true;
+        ui.online.disconnectMessage = msg;
+      } else {
+        ui.online.lobbyView = "error";
+        ui.online.errorMessage = msg;
+      }
+      render();
+    }
+  }
+  window.addEventListener("beforeunload", () => {
+    if (peerClient) {
+      peerClient.leaveAndDestroy();
+      peerClient = null;
+    }
+  });
   var activeAnimations = [];
   var activeTimers = [];
   var resultOverlayTimer = null;
@@ -5216,6 +6241,9 @@
     clearCpuTimer();
     clearResultOverlayTimer();
     clearTransientAnimations();
+    if (screen !== "online-lobby" && screen !== "game") {
+      cleanupOnlineSession(true);
+    }
     ui.screen = screen;
     ui.modal = null;
     ui.animEvents = [];
@@ -5423,10 +6451,15 @@
     }
   }
   function startNewGame(opts) {
+    cleanupOnlineSession(true);
     clearCpuTimer();
     clearResultOverlayTimer();
     clearTransientAnimations();
-    if (opts?.expansionPreset) ui.expansionPreset = opts.expansionPreset;
+    if (opts?.expansionIds) {
+      ui.activeExpansions = normalizeExpansionIds(opts.expansionIds);
+    } else if (opts?.expansionPreset) {
+      ui.activeExpansions = expansionIdsForPreset(opts.expansionPreset);
+    }
     if (opts?.lottery) ui.lottery = opts.lottery;
     if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
     persistSettings();
@@ -5439,7 +6472,7 @@
     ui.screen = "game";
     ui.game = createInitialState({
       mode: "cpu",
-      expansionIds: expansionIdsForPreset(ui.expansionPreset),
+      expansionIds: ui.activeExpansions,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
       seed: opts?.seed
@@ -5497,12 +6530,28 @@
     if (hasExpand) dur += 280;
     return ms(dur);
   }
-  function dispatch(action) {
+  function dispatch(action, opts) {
     const prevState = ui.game;
     const prevPhase = prevState.phase;
     const prevUnits = prevState.units.map((u) => ({ ...u }));
-    const next = reduceGame(prevState, action);
-    if (next === prevState) return;
+    let next;
+    if (isOnlineMode()) {
+      const expectedActor = opts?.fromRemote ? remoteSide() : localSide();
+      next = reduceGameForSide(prevState, action, expectedActor);
+      if (next === prevState) return;
+      if (!opts?.fromRemote) {
+        ui.online.actionSeq++;
+        peerClient?.send({
+          type: "ACTION",
+          matchId: ui.online.matchId ?? "",
+          seq: ui.online.actionSeq,
+          action
+        });
+      }
+    } else {
+      next = reduceGame(prevState, action);
+      if (next === prevState) return;
+    }
     clearTransientAnimations();
     clearResultOverlayTimer();
     const ghosts = [];
@@ -5529,15 +6578,16 @@
     ui.destroyedGhosts = ghosts;
     ui.deployMode = false;
     playEventSounds(next.lastEvents);
+    const me = localSide();
     if (prevPhase === "draft" && next.phase === "place") {
       ui.placeSlots = [null, null, null];
-      ui.placeSelectedCardId = next.picks.A[0] ?? null;
-      ui.inspectedCardId = next.picks.A[0] ?? null;
+      ui.placeSelectedCardId = next.picks[me][0] ?? null;
+      ui.inspectedCardId = next.picks[me][0] ?? null;
       ui.inspectedReserveSide = null;
     }
     if (prevPhase === "place" && next.phase === "battle") {
       ui.placeSelectedCardId = null;
-      const firstOwn = aliveUnits(next, "A")[0];
+      const firstOwn = aliveUnits(next, me)[0];
       ui.inspectedUnitUid = firstOwn?.uid ?? null;
       ui.inspectedCardId = firstOwn?.cardId ?? null;
       ui.inspectedReserveSide = null;
@@ -5624,7 +6674,7 @@
   }
   function playMatchEndSound(winner) {
     if (winner === "draw") sfx.playMatchEnd("draw");
-    else if (winner === "A") sfx.playMatchEnd("win");
+    else if (winner === localSide()) sfx.playMatchEnd("win");
     else sfx.playMatchEnd("lose");
   }
   function playEventSounds(events) {
@@ -5843,12 +6893,13 @@
       const item = items[idx];
       const card = getCard(item.cardId);
       sfx.playActiveCutin(item.isThreat);
+      const cutinSideLabel = item.side === localSide() ? "\u81EA\u8ECD" : isOnlineMode() ? `\u6575\u8ECD ${opponentShortLabel()}` : "\u6575\u8ECD CPU";
       host.innerHTML = `
-      <div class="active-cutin side-${item.side} ${item.isThreat ? "is-threat" : ""} kind-${item.kind}">
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? "is-threat" : ""} kind-${item.kind}">
         <div class="cutin-art"><img src="${card.artPath}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
           <div class="cutin-meta">
-            <span class="cutin-side-pill">${item.side === "A" ? "\u81EA\u8ECD" : "\u6575\u8ECD CPU"}</span>
+            <span class="cutin-side-pill">${escapeHtml(cutinSideLabel)}</span>
             <span>${item.kind === "passive" ? "\u30D1\u30C3\u30B7\u30D6\u767A\u52D5" : "\u52B9\u679C\u767A\u52D5"}</span>
           </div>
           <div class="cutin-card-name">${escapeHtml(item.cardName)}</div>
@@ -5959,7 +7010,8 @@
           }
         }
         const avgY = targetYs.length > 0 ? targetYs.reduce((sum, v) => sum + v, 0) / targetYs.length : 1;
-        cutinHost.classList.toggle("cutin-top", avgY >= 2.5);
+        const visualAvgY = localSide() === "B" ? 4 - avgY : avgY;
+        cutinHost.classList.toggle("cutin-top", visualAvgY >= 2.5);
       }
       playCutinQueue(cutins);
     }
@@ -6093,7 +7145,7 @@
             { duration: ms(300), easing: "cubic-bezier(0.18, 0.9, 0.25, 1)" }
           );
         } else {
-          const strokeColor = ui.game.units.find((u) => u.uid === moveEv.uid)?.side === "A" ? "#6cc8bd" : "#e2553f";
+          const strokeColor = ui.game.units.find((u) => u.uid === moveEv.uid)?.side === localSide() ? "#6cc8bd" : "#e2553f";
           addSvgEl(svg, "circle", {
             cx: from.cx,
             cy: from.cy,
@@ -6132,10 +7184,10 @@
           cx: dest.cx,
           cy: dest.cy,
           r: Math.min(dest.w, dest.h) * 0.42,
-          stroke: deployEv.side === "A" ? "#6cc8bd" : "#e2553f",
+          stroke: deployEv.side === localSide() ? "#6cc8bd" : "#e2553f",
           class: "fx-ring"
         });
-        spawnFxTag(fxLayer, dest.cx, dest.cy - 12, "\u51FA\u6483", deployEv.side === "A" ? "heal" : "push");
+        spawnFxTag(fxLayer, dest.cx, dest.cy - 12, "\u51FA\u6483", deployEv.side === localSide() ? "heal" : "push");
       }
       if (el) {
         el.classList.add("anim-moving");
@@ -6442,6 +7494,7 @@
     return void 0;
   }
   function getWinReasonDescription(st) {
+    const me = localSide();
     const detail = st.winDetail || st.winReason || "annihilation";
     if (st.winner === "draw") {
       if (detail === "erosion") {
@@ -6461,13 +7514,13 @@
     if (detail === "erosion") {
       return {
         short: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u6C7A\u7740",
-        detail: st.winner === "A" ? "\u6C7A\u7740\u7406\u7531\uFF1A\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306B\u3088\u308A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5" : "\u6C7A\u7740\u7406\u7531\uFF1A\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306B\u3088\u308A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5"
+        detail: st.winner === me ? "\u6C7A\u7740\u7406\u7531\uFF1A\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306B\u3088\u308A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5" : "\u6C7A\u7740\u7406\u7531\uFF1A\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306B\u3088\u308A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5"
       };
     }
     if (detail === "trap") {
       return {
         short: "\u7F60\u6483\u7834\u306B\u3088\u308B\u6C7A\u7740",
-        detail: "\u6C7A\u7740\u7406\u7531\uFF1A\u7F60\uFF08\u3086\u8650\u306E\u6ABB\uFF09\u306E\u30C0\u30E1\u30FC\u30B8\u3067\u6700\u7D42\u30E6\u30CB\u30C3\u30C8\u6483\u7834"
+        detail: "\u6C7A\u7740\u7406\u7531\uFF1A\u7F60\u306E\u30C0\u30E1\u30FC\u30B8\u3067\u6700\u7D42\u30E6\u30CB\u30C3\u30C8\u6483\u7834"
       };
     }
     if (detail === "kills") {
@@ -6479,50 +7532,51 @@
     const loser = st.winner === "A" ? "B" : st.winner === "B" ? "A" : null;
     const lostWithReserve = loser !== null && st.reserve[loser] !== null;
     return {
-      short: st.winner === "A" ? lostWithReserve ? "\u76F8\u624B\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u76F8\u624B\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5" : lostWithReserve ? "\u81EA\u8ECD\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5",
-      detail: st.winner === "A" ? lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u76F8\u624B\u304C\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u76E4\u9762\u306E2\u4F53\u3092\u5168\u6EC5\u3055\u305B\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C8\u3092\u5168\u6EC5\u3055\u305B\u305F" : lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u81EA\u8ECD\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3057\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5\u3057\u305F"
+      short: st.winner === me ? lostWithReserve ? "\u76F8\u624B\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u76F8\u624B\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5" : lostWithReserve ? "\u81EA\u8ECD\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5",
+      detail: st.winner === me ? lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u76F8\u624B\u304C\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u76E4\u9762\u306E2\u4F53\u3092\u5168\u6EC5\u3055\u305B\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C8\u3092\u5168\u6EC5\u3055\u305B\u305F" : lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u81EA\u8ECD\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3057\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5\u3057\u305F"
     };
   }
   function renderHeader(st) {
+    const me = localSide();
+    const opp = remoteSide();
     const storyEp = getActiveStoryEpisode();
-    const oppLabel = storyEp ? storyEp.opponentShort : "CPU";
-    const aAlive = aliveUnits(st, "A").length;
-    const bAlive = aliveUnits(st, "B").length;
-    const aTotal = st.phase === "draft" ? st.picks.A.length : 3;
-    const bTotal = st.phase === "draft" ? st.picks.B.length : 3;
+    const oppLabel = opponentShortLabel();
+    const myAlive = aliveUnits(st, me).length;
+    const oppAlive = aliveUnits(st, opp).length;
     let phaseText = "";
     let erosionCls = "";
     if (st.phase === "draft") {
-      phaseText = st.pickTurn === "A" ? "\u30C9\u30E9\u30D5\u30C8\uFF1A\u3042\u306A\u305F" : `\u30C9\u30E9\u30D5\u30C8\uFF1A${oppLabel}\u601D\u8003\u4E2D`;
+      phaseText = st.pickTurn === me ? "\u30C9\u30E9\u30D5\u30C8\uFF1A\u3042\u306A\u305F" : `\u30C9\u30E9\u30D5\u30C8\uFF1A${oppLabel}\u601D\u8003\u4E2D`;
     } else if (st.phase === "place") {
-      phaseText = st.placeTurn === "A" ? `\u521D\u671F\u914D\u7F6E\uFF08${st.battleFirst === "A" ? "\u5F8C\u51FA\u3057" : "\u5148\u914D\u7F6E"}\uFF09` : `\u521D\u671F\u914D\u7F6E\uFF1A${oppLabel}`;
+      phaseText = st.placeTurn === me ? `\u521D\u671F\u914D\u7F6E\uFF08${st.battleFirst === me ? "\u5F8C\u51FA\u3057" : "\u5148\u914D\u7F6E"}\uFF09` : `\u521D\u671F\u914D\u7F6E\uFF1A${oppLabel}`;
     } else if (st.phase === "battle") {
-      const turnTag = st.turnSide === "A" ? "\u3042\u306A\u305F\u306E\u624B\u756A" : `${oppLabel}\u306E\u624B\u756A`;
+      const turnTag = st.turnSide === me ? "\u3042\u306A\u305F\u306E\u624B\u756A" : `${oppLabel}\u306E\u624B\u756A`;
       phaseText = `\u7B2C${st.round}\u5DE1\u30FB${turnTag}`;
       if (st.round >= 12) erosionCls = "erosion-active";
     } else {
-      phaseText = st.winner === "draw" ? `\u6C7A\u7740\uFF1A\u5F15\u304D\u5206\u3051\uFF08${st.turnCount}\u624B\uFF09` : `\u6C7A\u7740\uFF1A${st.winner === "A" ? "\u3042\u306A\u305F\u52DD\u5229" : `${oppLabel}\u52DD\u5229`}\uFF08${st.turnCount}\u624B\uFF09`;
+      phaseText = st.winner === "draw" ? `\u6C7A\u7740\uFF1A\u5F15\u304D\u5206\u3051\uFF08${st.turnCount}\u624B\uFF09` : `\u6C7A\u7740\uFF1A${st.winner === me ? "\u3042\u306A\u305F\u52DD\u5229" : `${oppLabel}\u52DD\u5229`}\uFF08${st.turnCount}\u624B\uFF09`;
     }
     const renderSidePips = (side) => {
-      const clsSide = side === "B" ? "enemy" : "player";
+      const clsSide = side === opp ? "enemy" : "player";
       if (st.phase === "draft") {
         const picked = st.picks[side].length;
         return [0, 1, 2].map((i) => `<span class="pip ${clsSide} ${i < picked ? "alive" : "dead"}"></span>`).join("");
       }
-      const alive = side === "B" ? bAlive : aAlive;
+      const alive = side === opp ? oppAlive : myAlive;
       const hasReserve = st.reserve[side] !== null ? 1 : 0;
       return [0, 1, 2].map((i) => {
         const stateCls = i < alive ? "alive" : i < alive + hasReserve ? "reserve" : "dead";
         return `<span class="pip ${clsSide} ${stateCls}"></span>`;
       }).join("");
     };
-    const enemyPips = renderSidePips("B");
-    const playerPips = renderSidePips("A");
+    const enemyPips = renderSidePips(opp);
+    const playerPips = renderSidePips(me);
+    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]` : storyEp ? `${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
     return `
     <header class="top-header">
       <div class="brand-block">
         <span class="brand-title">\u30BF\u30FC\u30F3\u30BF</span>
-        <span class="brand-sub">${storyEp ? `${escapeHtml(storyEp.numeral)}\u30FB${escapeHtml(storyEp.opponentShort)}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`}</span>
+        <span class="brand-sub">${escapeHtml(brandSub)}</span>
       </div>
       <div class="header-status">
         <span class="phase-pill ${erosionCls}">${escapeHtml(phaseText)}</span>
@@ -6693,6 +7747,8 @@
   `;
   }
   function renderDraftRibbon(st) {
+    const me = localSide();
+    const opp = remoteSide();
     const storyEp = getActiveStoryEpisode();
     const isFixedTut = Boolean(storyEp?.isFixedTutorial);
     const renderSlots = (side) => {
@@ -6704,8 +7760,8 @@
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? "focused" : "";
-        const enemyFixedCls = side === "B" && storyEp && !isFixedTut ? "is-enemy-fixed" : "";
-        const sideCls = side === "B" ? "is-enemy-slot" : "is-player-slot";
+        const enemyFixedCls = side === opp && storyEp && !isFixedTut ? "is-enemy-fixed" : "";
+        const sideCls = side === opp ? "is-enemy-slot" : "is-player-slot";
         return `
           <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? "is-threat" : ""} ${focused}"
                data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}\u306E\u52B9\u679C\u3092\u898B\u308B">
@@ -6715,28 +7771,32 @@
         `;
       }).join("");
     };
-    const enemyLabel = storyEp ? isFixedTut ? `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} \u56FA\u5B9A ${st.picks.B.length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>CPU ${st.picks.B.length}/3</span>`;
-    const playerLabel = `<span class="strip-hanko player">\u81EA\u5206</span><span>\u3042\u306A\u305F ${st.picks.A.length}/3</span>`;
+    const oppShort = opponentShortLabel();
+    const enemyLabel = storyEp ? isFixedTut ? `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks[opp].length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(storyEp.opponentShort)} \u56FA\u5B9A ${st.picks[opp].length}/3</span>` : `<span class="strip-hanko enemy">\u76F8\u624B</span><span>${escapeHtml(oppShort)} ${st.picks[opp].length}/3</span>`;
+    const selfTag = "\u3042\u306A\u305F";
+    const playerLabel = `<span class="strip-hanko player">\u81EA\u5206</span><span>${escapeHtml(selfTag)} ${st.picks[me].length}/3</span>`;
     return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${storyEp && !isFixedTut ? "is-story-fixed" : ""} ${st.pickTurn === "B" ? "active-turn" : ""}">
+      <div class="pick-strip enemy ${storyEp && !isFixedTut ? "is-story-fixed" : ""} ${st.pickTurn === opp ? "active-turn" : ""}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${enemyLabel}</span>
-          <span>${st.battleFirst === "B" ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
+          <span>${st.battleFirst === opp ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
         </div>
-        <div class="pick-slots">${renderSlots("B")}</div>
+        <div class="pick-slots">${renderSlots(opp)}</div>
       </div>
-      <div class="pick-strip player ${st.pickTurn === "A" ? "active-turn" : ""}">
+      <div class="pick-strip player ${st.pickTurn === me ? "active-turn" : ""}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${playerLabel}</span>
-          <span>${st.battleFirst === "A" ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
+          <span>${st.battleFirst === me ? "\u5148\u653B" : "\u5F8C\u653B"}</span>
         </div>
-        <div class="pick-slots">${renderSlots("A")}</div>
+        <div class="pick-slots">${renderSlots(me)}</div>
       </div>
     </div>
   `;
   }
   function renderDraftPool(st) {
+    const me = localSide();
+    const opp = remoteSide();
     const justPicked = ui.animEvents.find((e) => e.type === "draft_pick");
     const storyEp = getActiveStoryEpisode();
     const isFixedTut = isEp1TutorialActive();
@@ -6753,9 +7813,9 @@
       const isRecommended = !isFixedTut && !owner && !!storyEp?.recommendedCards.includes(cid);
       const isJustStamped = justPicked && justPicked.type === "draft_pick" && justPicked.cardId === cid;
       const stampAnim = isJustStamped ? c.threat ? "threat-stamped" : "just-stamped" : "";
-      const ownerCls = owner === "A" ? "picked picked-player" : owner === "B" ? "picked picked-enemy" : isStoryEnemyFixed ? "is-story-enemy-fixed" : "";
-      const stampHtml = owner ? `<div class="picked-stamp side-${owner} ${stampAnim}">
-             <span class="picked-stamp-mark">${owner === "A" ? "\u81EA\u5206" : "\u76F8\u624B"}</span>
+      const ownerCls = owner === me ? "picked picked-player" : owner === opp ? "picked picked-enemy" : isStoryEnemyFixed ? "is-story-enemy-fixed" : "";
+      const stampHtml = owner ? `<div class="picked-stamp ${visualSideClass(owner)} ${stampAnim}">
+             <span class="picked-stamp-mark">${owner === me ? "\u81EA\u5206" : "\u76F8\u624B"}</span>
            </div>` : isStoryEnemyFixed ? `<div class="picked-stamp side-B is-story-fixed-stamp">
                <span class="picked-stamp-mark">\u76F8\u624B</span>
              </div>` : "";
@@ -6805,7 +7865,7 @@
     ].filter(Boolean).join(" ");
     return `
     <div class="piece-wrap ${opts.selected ? "selected" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
-      <div class="piece side-${side} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""}" data-shape="${shape}">
+      <div class="piece ${visualSideClass(side)} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""}" data-shape="${shape}">
         <div class="piece-top-row">
           <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
           <div class="piece-stat-col">
@@ -7062,10 +8122,11 @@
       activeButtonLabel: "\u767A\u52D5",
       activeGuideText: null
     };
-    if (st.phase !== "battle" || st.turnSide !== "A" || !ui.selectedUnitUid) {
+    const me = localSide();
+    if (st.phase !== "battle" || st.turnSide !== me || !ui.selectedUnitUid) {
       return empty;
     }
-    const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === "A");
+    const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === me);
     if (!u) {
       return empty;
     }
@@ -7265,16 +8326,21 @@
   function renderPieceActionDock(hl) {
     const u = hl.unit;
     if (!u) return "";
-    const aboveKey = `${u.x},${u.y - 1}`;
-    const belowKey = `${u.x},${u.y + 1}`;
+    const flipped = localSide() === "B";
+    const vx = flipped ? BOARD_W - 1 - u.x : u.x;
+    const vy = flipped ? BOARD_H - 1 - u.y : u.y;
+    const aboveDy = flipped ? 1 : -1;
+    const belowDy = flipped ? -1 : 1;
+    const aboveKey = `${u.x},${u.y + aboveDy}`;
+    const belowKey = `${u.x},${u.y + belowDy}`;
     const isTargetKey = (k) => hl.activeCells.has(k) || hl.healCells.has(k) || hl.nekoMultiDestCells.has(k) || hl.nekoDirectEnemyCells.has(k);
-    const aboveIsTarget = u.y > 0 && isTargetKey(aboveKey);
-    const belowIsTarget = u.y < BOARD_H - 1 && isTargetKey(belowKey);
-    const aboveIsMove = u.y > 0 && hl.moveCells.has(aboveKey);
-    const belowIsMove = u.y < BOARD_H - 1 && hl.moveCells.has(belowKey);
+    const aboveIsTarget = vy > 0 && isTargetKey(aboveKey);
+    const belowIsTarget = vy < BOARD_H - 1 && isTargetKey(belowKey);
+    const aboveIsMove = vy > 0 && hl.moveCells.has(aboveKey);
+    const belowIsMove = vy < BOARD_H - 1 && hl.moveCells.has(belowKey);
     let posClass = "pos-above";
     let posStyle = "";
-    if (u.y === 0) {
+    if (vy === 0) {
       if (!belowIsTarget && !belowIsMove) {
         posClass = "pos-below";
         posStyle = `top: calc(20% + 4px);`;
@@ -7282,7 +8348,7 @@
         posClass = "pos-inset-top";
         posStyle = `top: 3px;`;
       }
-    } else if (u.y === BOARD_H - 1) {
+    } else if (vy === BOARD_H - 1) {
       if (!aboveIsTarget && !aboveIsMove) {
         posClass = "pos-above";
         posStyle = `bottom: calc(20% + 4px);`;
@@ -7292,19 +8358,19 @@
       }
     } else if (aboveIsTarget && belowIsTarget) {
       posClass = "pos-inset-bottom";
-      posStyle = `bottom: calc(${(4 - u.y) * 20}% + 2px);`;
+      posStyle = `bottom: calc(${(4 - vy) * 20}% + 2px);`;
     } else {
       const aboveScore = (aboveIsTarget ? -100 : 0) + (aboveIsMove ? -20 : 0) + 2;
       const belowScore = (belowIsTarget ? -100 : 0) + (belowIsMove ? -20 : 0);
       if (aboveScore >= belowScore) {
         posClass = "pos-above";
-        posStyle = `bottom: calc(${(5 - u.y) * 20}% + 4px);`;
+        posStyle = `bottom: calc(${(5 - vy) * 20}% + 4px);`;
       } else {
         posClass = "pos-below";
-        posStyle = `top: calc(${(u.y + 1) * 20}% + 4px);`;
+        posStyle = `top: calc(${(vy + 1) * 20}% + 4px);`;
       }
     }
-    const colClass = `dock-col-${u.x}`;
+    const colClass = `dock-col-${vx}`;
     const isMoveActive = ui.actionSubMode === "move" && hl.canMove;
     const isActiveSelected = ui.actionSubMode === "active" && hl.canActivate;
     const isSelfReady = Boolean(hl.selfActive);
@@ -7337,11 +8403,12 @@
   `;
   }
   function renderReserveBar(st, side) {
+    const me = localSide();
+    const isOpponent = side !== me;
     const isPlacePhase = st.phase === "place";
     const reserveId = st.reserve[side];
-    const storyEp = getActiveStoryEpisode();
-    const oppShort = storyEp ? storyEp.opponentShort : "CPU";
-    if (side === "B") {
+    const oppShort = opponentShortLabel();
+    if (isOpponent) {
       if (isPlacePhase && !reserveId) {
         return `
         <div class="reserve-bar side-B is-place-wait">
@@ -7349,12 +8416,12 @@
         </div>
       `;
       }
-      const aliveCount2 = aliveUnits(st, "B").length;
+      const aliveCount2 = aliveUnits(st, side).length;
       if (!reserveId) {
         return `
         <div class="reserve-bar side-B">
           <span class="reserve-bar-note">\u6575\u76E4\u9762 ${aliveCount2}\u4F53</span>
-          <div class="reserve-slot side-B is-empty" data-reserve-side="B" data-reserve-state="deployed">
+          <div class="reserve-slot side-B is-empty" data-reserve-side="${side}" data-reserve-state="deployed">
             <span class="reserve-slot-tag">\u6575\u63A7\u3048</span>
             <span class="reserve-empty-text">\u51FA\u6483\u6E08</span>
           </div>
@@ -7362,16 +8429,16 @@
       `;
       }
       const c2 = getCard(reserveId);
-      const isInspected2 = ui.inspectedReserveSide === "B" && ui.inspectedCardId === reserveId;
+      const isInspected2 = ui.inspectedReserveSide === side && ui.inspectedCardId === reserveId;
       return `
       <div class="reserve-bar side-B">
         <span class="reserve-bar-note">${isPlacePhase ? `${escapeHtml(oppShort)} \u914D\u7F6E\u6E08` : `\u6575\u76E4\u9762 ${aliveCount2}\u4F53`}</span>
         <button type="button"
                 class="reserve-slot side-B ${c2.threat ? "is-threat" : ""} ${isInspected2 ? "is-inspected" : ""}"
                 data-action="inspect-reserve"
-                data-side="B"
+                data-side="${side}"
                 data-card-id="${c2.id}"
-                data-reserve-side="B"
+                data-reserve-side="${side}"
                 data-reserve-state="ready"
                 title="\u30BF\u30C3\u30D7\u3067\u6575\u306E\u63A7\u3048\u80FD\u529B\u3092\u78BA\u8A8D">
           <span class="reserve-slot-tag">\u6575\u63A7\u3048</span>
@@ -7383,11 +8450,11 @@
     `;
     }
     if (isPlacePhase) return "";
-    const aliveCount = aliveUnits(st, "A").length;
+    const aliveCount = aliveUnits(st, me).length;
     if (!reserveId) {
       return `
       <div class="reserve-bar side-A">
-        <div class="reserve-slot side-A is-empty" data-reserve-side="A" data-reserve-state="deployed">
+        <div class="reserve-slot side-A is-empty" data-reserve-side="${me}" data-reserve-state="deployed">
           <span class="reserve-slot-tag">\u81EA\u63A7\u3048</span>
           <span class="reserve-empty-text">\u51FA\u6483\u6E08</span>
         </div>
@@ -7396,12 +8463,12 @@
     `;
     }
     const c = getCard(reserveId);
-    const isMyTurn = st.phase === "battle" && st.turnSide === "A";
-    const deployDests = isMyTurn ? getDeployDestinations(st, "A") : [];
+    const isMyTurn = st.phase === "battle" && st.turnSide === me;
+    const deployDests = isMyTurn ? getDeployDestinations(st, me) : [];
     const canDeployNow = isMyTurn && deployDests.length > 0;
     const isBlockedFull = isMyTurn && deployDests.length === 0;
     const isActiveDeploy = ui.deployMode && canDeployNow;
-    const isInspected = ui.inspectedReserveSide === "A" && ui.inspectedCardId === reserveId;
+    const isInspected = ui.inspectedReserveSide === me && ui.inspectedCardId === reserveId;
     const isFixedTut = isEp1TutorialActive();
     const tutGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
     const isTutReserveTarget = Boolean(
@@ -7418,7 +8485,7 @@
               class="reserve-slot side-A ${c.threat ? "is-threat" : ""} ${canDeployNow ? "can-deploy" : ""} ${isActiveDeploy ? "is-deploy-mode" : ""} ${isBlockedFull ? "is-blocked" : ""} ${isInspected ? "is-inspected" : ""} ${isTutReserveTarget ? "tut-target-reserve" : ""} ${isTutReserveMasked ? "tut-masked" : ""}"
               data-action="tap-own-reserve"
               data-card-id="${c.id}"
-              data-reserve-side="A"
+              data-reserve-side="${me}"
               data-reserve-state="${canDeployNow ? "ready" : isBlockedFull ? "blocked" : "waiting"}"
               title="\u30BF\u30C3\u30D7\u3067\u80FD\u529B\u78BA\u8A8D\u30FB\u81EA\u624B\u756A\u306A\u3089\u51FA\u6483\u5148\u3092\u8868\u793A">
         <span class="reserve-slot-tag">\u81EA\u63A7\u3048</span>
@@ -7432,6 +8499,9 @@
   `;
   }
   function renderBoard(st) {
+    const me = localSide();
+    const opp = remoteSide();
+    const flipped = me === "B";
     const hl = getSelectedUnitHighlights(st);
     const erosionExpanded = ui.animEvents.some((e) => e.type === "erosion_expand");
     const isFixedTut = isEp1TutorialActive();
@@ -7439,21 +8509,23 @@
     const tutPlaceSub = isFixedTut ? getTutorialPlacementSubstep() : null;
     const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
     const deployCells = /* @__PURE__ */ new Set();
-    if (ui.deployMode && st.phase === "battle" && st.turnSide === "A" && st.reserve.A) {
+    if (ui.deployMode && st.phase === "battle" && st.turnSide === me && st.reserve[me]) {
       if (isFixedTut) {
         if (tutBattleGuide && tutBattleGuide.step.kind === "DEPLOY") {
           deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
         }
       } else {
-        for (const d of getDeployDestinations(st, "A")) {
+        for (const d of getDeployDestinations(st, me)) {
           deployCells.add(`${d.x},${d.y}`);
         }
       }
     }
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+    const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
+    const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
     let cellsHtml = "";
-    for (let y = 0; y < 5; y++) {
-      for (let x = 0; x < 3; x++) {
+    for (const y of rowOrder) {
+      for (const x of colOrder) {
         const key = `${x},${y}`;
         const ero = st.phase === "battle" || st.phase === "end" ? erosionDamageAt(st.round, x, y) : 0;
         const preview = st.phase === "battle" ? getErosionPreviewAt(st.round, x, y) : null;
@@ -7475,7 +8547,7 @@
         let cellAction = "";
         let innerContent = "";
         let targetTagHtml = "";
-        if (st.phase === "place" && st.placeTurn === "A" && y === backRow("A")) {
+        if (st.phase === "place" && st.placeTurn === me && y === backRow(me)) {
           const isTutTargetPlaceSlot = Boolean(
             isFixedTut && tutPlaceSub && tutPlaceSub.slot === x
           );
@@ -7494,7 +8566,7 @@
           const stagedCardId = ui.placeSlots[x];
           if (stagedCardId) {
             const c = getCard(stagedCardId);
-            innerContent = renderPieceHtml(stagedCardId, "A", {
+            innerContent = renderPieceHtml(stagedCardId, me, {
               hp: c.hp,
               maxhp: c.hp,
               selected: !isFixedTut && ui.placeSelectedCardId === stagedCardId,
@@ -7502,7 +8574,8 @@
               animCls: "anim-slam"
             });
           } else {
-            const colLabel = x === 0 ? "\u5DE6" : x === 1 ? "\u4E2D" : "\u53F3";
+            const visualCol = flipped ? BOARD_W - 1 - x : x;
+            const colLabel = visualCol === 0 ? "\u5DE6" : visualCol === 1 ? "\u4E2D" : "\u53F3";
             if (isTutTargetPlaceSlot && tutPlaceSub?.cardId) {
               const targetCardName = tutPlaceSub.cardId === "wani" ? "\u30EF\u30CB" : "\u30BF\u30FC\u30DE\u30FC";
               innerContent = `<div class="place-slot-hint tut-place-hint">\u3053\u3053\u3092\u30BF\u30C3\u30D7<br>${targetCardName}</div>`;
@@ -7626,7 +8699,7 @@
           <span class="erosion-preview-badge ${preview.imminent ? "is-imminent" : ""} ${preview.isEscalation ? "is-lv2" : ""}">${badgeText}</span>
         `;
         }
-        const trapBadge = trap ? `<span class="trap-badge ${trap.side === "A" ? "own-trap" : ""}">\u7F60</span>` : "";
+        const trapBadge = trap ? `<span class="trap-badge ${trap.side === me ? "own-trap" : ""}">\u7F60</span>` : "";
         cellsHtml += `
         <div class="${classes.join(" ")}" data-x="${x}" data-y="${y}" ${cellAction}>
           ${watermark}
@@ -7638,10 +8711,10 @@
       `;
       }
     }
-    const showSkipChip = st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
+    const showSkipChip = !isOnlineMode() && st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
     const pieceDockHtml = renderPieceActionDock(hl);
-    const topReserveHtml = renderReserveBar(st, "B");
-    const bottomReserveHtml = renderReserveBar(st, "A");
+    const topReserveHtml = renderReserveBar(st, opp);
+    const bottomReserveHtml = renderReserveBar(st, me);
     return `
     <div class="board-wrap">
       ${topReserveHtml}
@@ -7661,6 +8734,8 @@
   `;
   }
   function renderCardInspector(st) {
+    const me = localSide();
+    const opp = remoteSide();
     let cardId = null;
     let unit;
     let ownerSide = null;
@@ -7669,12 +8744,12 @@
       if (cardId) ownerSide = sidePickedOwner(st, cardId);
     } else if (st.phase === "place") {
       unit = getInspectedUnit();
-      cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks.A[0] ?? null;
-      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks.B.includes(cardId) ? "B" : "A");
+      cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks[me][0] ?? null;
+      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks[opp].includes(cardId) ? opp : me);
     } else {
       unit = getInspectedUnit();
-      cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, "A")[0]?.cardId ?? st.picks.A[0] ?? null;
-      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks.B.includes(cardId) ? "B" : "A");
+      cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, me)[0]?.cardId ?? st.picks[me][0] ?? null;
+      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks[opp].includes(cardId) ? opp : me);
     }
     if (!cardId) return "";
     const c = getCard(cardId);
@@ -7700,7 +8775,7 @@
     }
     const storyEp = getActiveStoryEpisode();
     const isStoryFixedEnemyFocus = st.phase === "draft" && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
-    const sideTag = ownerSide === "A" ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : ownerSide === "B" ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : isStoryFixedEnemyFocus ? '<span class="inspector-tag tag-B">\u76F8\u624B\u56FA\u5B9A</span>' : "";
+    const sideTag = ownerSide === me ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : ownerSide === opp ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : isStoryFixedEnemyFocus ? '<span class="inspector-tag tag-B">\u76F8\u624B\u56FA\u5B9A</span>' : "";
     return `
     <div class="banzuke-card ${c.threat ? "is-threat" : ""}">
       <div class="inspector-row">
@@ -7729,6 +8804,9 @@
   `;
   }
   function renderActionDeck(st) {
+    const me = localSide();
+    const opp = remoteSide();
+    const oppShort = opponentShortLabel();
     const isFixedTut = isEp1TutorialActive();
     const tutReading = isTutorialReadingDialogue();
     if (st.phase === "draft") {
@@ -7756,10 +8834,10 @@
       `;
       }
       const focusId = ui.draftFocusId;
-      const isPickable = st.pickTurn === "A" && focusId !== null && st.pool.includes(focusId);
+      const isPickable = st.pickTurn === me && focusId !== null && st.pool.includes(focusId);
       const focusName = focusId ? getCard(focusId).name : "";
       const focusOwner = focusId ? sidePickedOwner(st, focusId) : null;
-      const statusMsg = st.pickTurn === "B" ? "CPU\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026" : isPickable ? `\u300C${focusName}\u300D\u3092\u9078\u629E\u4E2D` : focusOwner === "B" ? `\u76F8\u624B\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : focusOwner === "A" ? `\u81EA\u5206\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : "\u672A\u53D6\u5F97\u306E\u672D\u3092\u30BF\u30C3\u30D7\u3057\u3066\u9078\u629E";
+      const statusMsg = st.pickTurn === opp ? `${oppShort}\u304C\u672D\u3092\u9078\u3093\u3067\u3044\u307E\u3059\u2026` : isPickable ? `\u300C${focusName}\u300D\u3092\u9078\u629E\u4E2D` : focusOwner === opp ? `\u76F8\u624B\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : focusOwner === me ? `\u81EA\u5206\u53D6\u5F97\u6E08\u307F\uFF08${focusName}\uFF09` : "\u672A\u53D6\u5F97\u306E\u672D\u3092\u30BF\u30C3\u30D7\u3057\u3066\u9078\u629E";
       return `
       <div class="action-deck">
         <button class="btn btn-primary" data-action="confirm-draft-pick" ${isPickable ? "" : "disabled"}>
@@ -7770,13 +8848,13 @@
     `;
     }
     if (st.phase === "place") {
-      if (st.placeTurn !== "A") {
-        return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? "\u30BF\u30CA\u30AB\u304C\u914D\u7F6E\u4E2D\u2026" : "CPU\u304C\u914D\u7F6E\u4E2D\u2026"}</button></div>`;
+      if (st.placeTurn !== me) {
+        return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? "\u30BF\u30CA\u30AB\u304C\u914D\u7F6E\u4E2D\u2026" : `${escapeHtml(oppShort)}\u304C\u914D\u7F6E\u4E2D\u2026`}</button></div>`;
       }
       const tutSub = isFixedTut ? getTutorialPlacementSubstep() : null;
       const placedCount = ui.placeSlots.filter((s) => s !== null).length;
       const readyToCommit = isFixedTut ? tutSub?.stage === "commit" : placedCount === 2;
-      const trayHtml = st.picks.A.map((cid) => {
+      const trayHtml = st.picks[me].map((cid) => {
         const c = getCard(cid);
         const isPlaced = ui.placeSlots.includes(cid);
         const isPendingReserve = placedCount === 2 && !isPlaced;
@@ -7819,7 +8897,14 @@
     `;
     }
     if (st.phase === "battle") {
-      if (st.turnSide !== "A") {
+      if (st.turnSide !== me) {
+        if (isOnlineMode()) {
+          return `
+          <div class="action-deck">
+            <span class="deck-hint">${escapeHtml(oppShort)}\u306E\u624B\u756A\u3067\u3059\uFF08\u76F8\u624B\u306E\u64CD\u4F5C\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026\uFF09</span>
+          </div>
+        `;
+        }
         return `
         <div class="action-deck">
           <button class="btn" data-action="skip-anim">${isFixedTut ? "\u30BF\u30CA\u30AB\u306E\u624B\u756A\u4E2D\u2026\uFF08\u30BF\u30C3\u30D7\u3067\u65E9\u9001\u308A\uFF09" : "CPU\u306E\u624B\u756A\u4E2D\u2026\uFF08\u30BF\u30C3\u30D7\u3067\u30B9\u30AD\u30C3\u30D7\uFF09"}</button>
@@ -7835,9 +8920,9 @@
         </div>
       `;
       }
-      if (ui.deployMode && st.reserve.A) {
-        const resCard = getCard(st.reserve.A);
-        const deployDests = getDeployDestinations(st, "A");
+      if (ui.deployMode && st.reserve[me]) {
+        const resCard = getCard(st.reserve[me]);
+        const deployDests = getDeployDestinations(st, me);
         const hintHtml = deployDests.length > 0 ? `<span class="deck-hint is-deploy">\u9752\u7DD1\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3067\u300C${escapeHtml(resCard.name)}\u300D\u3092\u51FA\u6483\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09</span>` : `<span class="deck-hint is-warn">\u81EA\u9663\u6700\u5F8C\u5217\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u305F\u3081\u51FA\u6483\u4E0D\u53EF</span>`;
         return `
         <div class="action-deck">
@@ -7857,7 +8942,7 @@
         return `<div class="action-deck">${buttons.join("")}</div>`;
       }
       if (!u) {
-        const hasRes = Boolean(st.reserve.A);
+        const hasRes = Boolean(st.reserve[me]);
         buttons.push(
           `<span class="deck-hint">${hasRes ? "\u76E4\u9762\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF0F\u4E0B\u306E\u63A7\u3048\u67A0\u3067\u51FA\u6483" : "\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09"}</span>`
         );
@@ -7877,8 +8962,8 @@
           `<span class="deck-hint">\u9752\u7DD1\u30DE\u30B9\u3067\u79FB\u52D5\uFF0F\u99D2\u4E0A\u306E\u300C${escapeHtml(hl.activeButtonLabel)}\u300D\u307E\u305F\u306F\u6731\u67A0\u30BF\u30C3\u30D7\u3067\u767A\u52D5</span>`
         );
       }
-      const canPass = st.passes.A < 2;
-      const allActs = getAllActions(st, "A");
+      const canPass = st.passes[me] < 2;
+      const allActs = getAllActions(st, me);
       const isForcedPass = allActs.length === 1 && allActs[0].type === "PASS" && allActs[0].forced;
       if (isForcedPass) {
         buttons.push(
@@ -7886,14 +8971,31 @@
         );
       } else {
         buttons.push(
-          `<button class="btn btn-compact" data-action="pass-turn" ${canPass ? "" : "disabled"}>\u4F11\u6B62(\u6B8B${2 - st.passes.A})</button>`
+          `<button class="btn btn-compact" data-action="pass-turn" ${canPass ? "" : "disabled"}>\u4F11\u6B62(\u6B8B${2 - st.passes[me]})</button>`
         );
       }
       return `<div class="action-deck">${buttons.join("")}</div>`;
     }
     const storyEp = getActiveStoryEpisode();
     const reason = getWinReasonDescription(st);
-    const winText = st.winner === "draw" ? "\u5F15\u304D\u5206\u3051" : st.winner === "A" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : "\u3042\u306A\u305F\u306E\u52DD\u5229\uFF01" : `${storyEp ? storyEp.opponentShort : "CPU"}\u306E\u52DD\u5229`;
+    const winText = st.winner === "draw" ? "\u5F15\u304D\u5206\u3051" : st.winner === me ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : "\u3042\u306A\u305F\u306E\u52DD\u5229\uFF01" : `${oppShort}\u306E\u52DD\u5229`;
+    if (isOnlineMode()) {
+      const canRematch = ui.online.connected && !ui.online.opponentLeft;
+      const rematchBtn = ui.online.role === "host" ? `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch ? "" : "disabled"}>\u3082\u3046\u4E00\u6226</button>` : `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u8981\u8ACB\u6E08" : "\u518D\u6226\u8981\u8ACB"}</button>`;
+      return `
+      <div class="result-banner">
+        <div style="min-width:0;">
+          <div class="result-title">${escapeHtml(winText)}</div>
+          <div style="font-size:10.5px;font-weight:700;">${escapeHtml(reason.short)}\uFF08\u7B2C${st.round}\u5DE1\u30FB${st.turnCount}\u624B\uFF09</div>
+        </div>
+        <div class="result-banner-actions">
+          <button class="btn btn-compact" data-action="show-result-overlay">\u7D50\u679C</button>
+          <button class="btn btn-compact" data-action="online-leave">\u9000\u51FA</button>
+          ${rematchBtn}
+        </div>
+      </div>
+    `;
+    }
     if (storyEp) {
       const won = st.winner === "A";
       return `
@@ -7947,19 +9049,37 @@
     if (st.phase !== "end" || !st.winner || !ui.resultOverlayReady || ui.resultOverlayDismissed) {
       return "";
     }
+    const me = localSide();
+    const opp = remoteSide();
     const storyEp = getActiveStoryEpisode();
-    const outcome = st.winner === "A" ? "win" : st.winner === "B" ? "lose" : "draw";
+    const outcome = st.winner === me ? "win" : st.winner === opp ? "lose" : "draw";
     const reason = getWinReasonDescription(st);
-    const aAlive = aliveUnits(st, "A").length;
-    const bAlive = aliveUnits(st, "B").length;
-    const roofLabel = storyEp ? `${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
+    const myAlive = aliveUnits(st, me).length;
+    const oppAlive = aliveUnits(st, opp).length;
+    const roofLabel = isOnlineMode() ? `\u756A\u4ED8 [${ui.online.roomCode}] \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : storyEp ? `${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
     const hankoMain = outcome === "win" ? "\u52DD" : outcome === "lose" ? "\u6557" : "\u5F15";
     const hankoSub = outcome === "win" ? "\u767D\u661F" : outcome === "lose" ? "\u9ED2\u661F" : "\u5F15\u5206";
     const mainTitle = outcome === "win" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : "\u3042\u306A\u305F\u306E\u52DD\u5229" : outcome === "lose" ? "\u6557\u5317" : "\u5F15\u304D\u5206\u3051";
-    const subtitle = storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
+    const subtitle = isOnlineMode() ? outcome === "win" ? `${opponentShortLabel()}\u306B\u52DD\u5229\uFF01\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : outcome === "lose" ? `${opponentShortLabel()}\u306E\u52DD\u5229\u3002\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u5F15\u304D\u5206\u3051\u3068\u306A\u308A\u307E\u3057\u305F\u3002" : storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
     const leftAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "dim");
     const rightAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "out");
-    const ctaHtml = storyEp ? outcome === "win" ? `
+    let ctaHtml = "";
+    if (isOnlineMode()) {
+      const canRematch = ui.online.connected && !ui.online.opponentLeft;
+      const peerNote = ui.online.opponentLeft ? '<div class="online-rematch-note is-warn">\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u3092\u9000\u51FA\u3057\u307E\u3057\u305F</div>' : ui.online.rematchRequestedByPeer ? '<div class="online-rematch-note is-ready">\u76F8\u624B\u304C\u518D\u6226\u3092\u5E0C\u671B\u3057\u3066\u3044\u307E\u3059\uFF01</div>' : ui.online.rematchWaiting ? '<div class="online-rematch-note">\u30DB\u30B9\u30C8\u306E\u518D\u6226\u958B\u59CB\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>' : "";
+      const mainBtn = ui.online.role === "host" ? `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch ? "" : "disabled"}>\u3082\u3046\u4E00\u6226\uFF08\u518D\u6226\u3092\u958B\u59CB\uFF09</button>` : `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u518D\u6226\u30EA\u30AF\u30A8\u30B9\u30C8\u9001\u4FE1\u6E08\u307F\u2026" : "\u518D\u6226\u3092\u30EA\u30AF\u30A8\u30B9\u30C8"}</button>`;
+      ctaHtml = `
+      <div class="result-cta-stack">
+        ${peerNote}
+        ${mainBtn}
+        <div class="result-cta-row">
+          <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">\u76E4\u9762\u3092\u78BA\u8A8D</button>
+          <button class="btn btn-secondary-result" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9000\u51FA</button>
+        </div>
+      </div>
+    `;
+    } else if (storyEp) {
+      ctaHtml = outcome === "win" ? `
           <div class="result-cta-stack">
             <button class="btn btn-primary result-cta-main" data-action="story-to-epilogue">\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3080 \u25B8</button>
             <div class="result-cta-row">
@@ -7976,15 +9096,18 @@
               <button class="btn btn-secondary-result" data-action="open-story">\u8A71\u9078\u629E\u3078</button>
             </div>
           </div>
-        ` : `
-        <div class="result-cta-stack">
-          <button class="btn btn-primary result-cta-main" data-action="new-game">\u3082\u3046\u4E00\u6226\uFF08\u518D\u6226\uFF09</button>
-          <div class="result-cta-row">
-            <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">\u76E4\u9762\u3092\u78BA\u8A8D</button>
-            <button class="btn btn-secondary-result" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u3078</button>
-          </div>
+        `;
+    } else {
+      ctaHtml = `
+      <div class="result-cta-stack">
+        <button class="btn btn-primary result-cta-main" data-action="new-game">\u3082\u3046\u4E00\u6226\uFF08\u518D\u6226\uFF09</button>
+        <div class="result-cta-row">
+          <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">\u76E4\u9762\u3092\u78BA\u8A8D</button>
+          <button class="btn btn-secondary-result" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u3078</button>
         </div>
-      `;
+      </div>
+    `;
+    }
     return `
     <div class="match-result-overlay outcome-${outcome}" data-result-overlay="1">
       <div class="result-plaque">
@@ -8018,7 +9141,7 @@
             </div>
             <div class="result-stat-chip">
               <span class="result-stat-label">\u6B8B\u5B58\uFF08\u5DF1 / \u6575\uFF09</span>
-              <span class="result-stat-val">${aAlive} / ${bAlive}</span>
+              <span class="result-stat-val">${myAlive} / ${oppAlive}</span>
             </div>
           </div>
 
@@ -8028,7 +9151,31 @@
     </div>
   `;
   }
+  function renderOnlineDisconnectOverlay(st) {
+    if (!isOnlineMode() || !ui.online.peerDisconnected || st.phase === "end") return "";
+    const isLeft = ui.online.opponentLeft;
+    const isHost = ui.online.role === "host";
+    const title = isLeft ? "\u76F8\u624B\u304C\u9000\u51FA\u3057\u307E\u3057\u305F" : "\u76F8\u624B\u3068\u306E\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F";
+    const body = isLeft ? "\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u304B\u3089\u9000\u51FA\u3057\u305F\u305F\u3081\u3001\u3053\u306E\u5BFE\u5C40\u306F\u7D42\u4E86\u3068\u306A\u308A\u307E\u3059\u3002" : isHost ? `\u30B2\u30B9\u30C8\u304C\u540C\u3058\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\uFF08${ui.online.roomCode}\uFF09\u3067\u518D\u63A5\u7D9A\u3059\u308B\u3068\u3001\u73FE\u5728\u306E\u76E4\u9762\u304B\u3089\u9014\u4E2D\u5FA9\u5E30\u3067\u304D\u307E\u3059\u3002\u305D\u306E\u307E\u307E\u7D42\u4E86\u3059\u308B\u3053\u3068\u3082\u53EF\u80FD\u3067\u3059\u3002` : "\u30DB\u30B9\u30C8\u306E\u30EB\u30FC\u30E0\u304C\u958B\u3044\u3066\u3044\u308C\u3070\u300C\u518D\u63A5\u7D9A\u3092\u8A66\u3059\u300D\u3067\u73FE\u5728\u306E\u76E4\u9762\u3078\u9014\u4E2D\u5FA9\u5E30\u3067\u304D\u307E\u3059\u3002";
+    return `
+    <div class="modal-backdrop online-disconnect-backdrop" data-online-disconnect="1">
+      <div class="modal-sheet online-disconnect-sheet" data-stop-prop="1">
+        <div class="modal-head">
+          <span class="modal-title">${escapeHtml(title)}</span>
+        </div>
+        <div class="modal-body">
+          <div class="detail-effect-box">${escapeHtml(ui.online.disconnectMessage || body)}</div>
+          ${!isLeft ? `<p class="online-disconnect-hint">${escapeHtml(body)}</p>` : ""}
+          ${!isLeft && !isHost ? '<button class="btn btn-primary" data-action="online-guest-reconnect">\u518D\u63A5\u7D9A\u3092\u8A66\u3059</button>' : ""}
+          <button class="btn ${isLeft || isHost ? "btn-primary" : ""}" data-action="online-leave">\u5BFE\u6226\u3092\u7D42\u4E86\u3057\u3066\u5BFE\u6226\u9078\u629E\u3078</button>
+        </div>
+      </div>
+    </div>
+  `;
+  }
   function renderDesktopRoster(st) {
+    const me = localSide();
+    const opp = remoteSide();
     const renderMini = (side) => {
       const picks = st.picks[side];
       if (!picks.length) return `<div style="font-size:11px;color:var(--ink-muted);">\u672A\u30D4\u30C3\u30AF</div>`;
@@ -8047,18 +9194,17 @@
         `;
       }).join("");
     };
-    const storyEp = getActiveStoryEpisode();
-    const enemyHeading = storyEp ? `\u6575\u8ECD(${escapeHtml(storyEp.opponentShort)})` : "\u6575\u8ECD(CPU)";
+    const enemyHeading = `\u6575\u8ECD(${escapeHtml(opponentShortLabel())})`;
     return `
     <div class="desktop-roster">
       <div class="desktop-roster-grid">
         <div>
           <div style="font-size:10px;font-weight:700;color:var(--accent-vermilion);margin-bottom:3px;">${enemyHeading}</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini("B")}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(opp)}</div>
         </div>
         <div>
           <div style="font-size:10px;font-weight:700;color:var(--bg-night);margin-bottom:3px;">\u81EA\u8ECD(\u3042\u306A\u305F)</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini("A")}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(me)}</div>
         </div>
       </div>
     </div>
@@ -8140,8 +9286,9 @@
           `;
         }).join("");
       };
-      const storyEp = getActiveStoryEpisode();
-      const enemyTitle = storyEp ? `\u6575\u8ECD\uFF08${escapeHtml(storyEp.opponentName)}\uFF09` : "\u6575\u8ECD\uFF08CPU\uFF09";
+      const me = localSide();
+      const opp = remoteSide();
+      const enemyTitle = `\u6575\u8ECD\uFF08${escapeHtml(opponentFullLabel())}\uFF09`;
       return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet" data-stop-prop="1">
@@ -8150,10 +9297,10 @@
             <button class="icon-btn" data-action="close-modal">\u9589\u3058\u308B</button>
           </div>
           <div class="modal-body">
-            <div class="roster-section-title enemy">${enemyTitle} ${st.picks.B.length}/3</div>
-            <div class="roster-list">${renderList("B")}</div>
-            <div class="roster-section-title player">\u81EA\u8ECD\uFF08\u3042\u306A\u305F\uFF09 ${st.picks.A.length}/3</div>
-            <div class="roster-list">${renderList("A")}</div>
+            <div class="roster-section-title enemy">${enemyTitle} ${st.picks[opp].length}/3</div>
+            <div class="roster-list">${renderList(opp)}</div>
+            <div class="roster-section-title player">\u81EA\u8ECD\uFF08\u3042\u306A\u305F\uFF09 ${st.picks[me].length}/3</div>
+            <div class="roster-list">${renderList(me)}</div>
           </div>
         </div>
       </div>
@@ -8174,6 +9321,28 @@
     `;
     }
     if (ui.modal === "settings") {
+      if (isOnlineMode()) {
+        const cfg = ui.online.syncedConfig ?? getCurrentOnlineConfig();
+        return `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-sheet" data-stop-prop="1">
+            <div class="modal-head">
+              <span class="modal-title">\u30AA\u30F3\u30E9\u30A4\u30F3\u5BFE\u5C40\u30E1\u30CB\u30E5\u30FC</span>
+              <button class="icon-btn" data-action="close-modal">\u9589\u3058\u308B</button>
+            </div>
+            <div class="modal-body">
+              <div class="detail-effect-box">
+                <strong>\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\uFF1A${escapeHtml(ui.online.roomCode)}</strong>\uFF08${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"}\uFF09<br>
+                \u4F7F\u7528\u5F3E\uFF1A${escapeHtml(formatActiveExpansionsSummary(cfg.expansionIds))}<br>
+                \u62BD\u9078\u65B9\u5F0F\uFF1A${cfg.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078" : "\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0"} \uFF0F \u52DD\u5229\u6761\u4EF6\uFF1A${cfg.killsToWin === 3 ? "3\u4F53\u5168\u6EC5" : "2\u4F53\u7834\u58CA\u6226"}
+              </div>
+              <button class="btn btn-primary" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9000\u51FA\u3057\u3066\u5BFE\u6226\u9078\u629E\u3078</button>
+              <button class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u753B\u9762\u3078\u623B\u308B</button>
+            </div>
+          </div>
+        </div>
+      `;
+      }
       const storyEp = getActiveStoryEpisode();
       if (storyEp) {
         return `
@@ -8199,6 +9368,21 @@
         </div>
       `;
       }
+      const modalExpChips = EXPANSION_SLOTS.filter((s) => s.implemented).map((slot) => {
+        const isOn = ui.activeExpansions.includes(slot.id);
+        return `
+          <button
+            type="button"
+            class="modal-exp-chip ${isOn ? "is-on" : "is-off"}"
+            data-action="toggle-expansion"
+            data-exp-id="${slot.id}"
+            aria-pressed="${isOn}"
+          >
+            <span>${escapeHtml(slot.badge)} ${escapeHtml(slot.shortName)}</span>
+            <span class="modal-exp-state">${isOn ? "ON" : "OFF"}</span>
+          </button>
+        `;
+      }).join("");
       return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet" data-stop-prop="1">
@@ -8208,18 +9392,15 @@
           </div>
           <div class="modal-body">
             <div class="settings-group">
-              <label for="opt-expansion">\u4F7F\u7528\u30BB\u30C3\u30C8</label>
-              <select id="opt-expansion">
-                <option value="exp01" ${ui.expansionPreset === "exp01" ? "selected" : ""}>\u7B2C1\u5F3E\u306E\u307F\uFF08\u57FA\u672C\u30BB\u30C3\u30C8\u30FB18\u679A\uFF09</option>
-                <option value="exp02" ${ui.expansionPreset === "exp02" ? "selected" : ""}>\u30AB\u30EC\u30FC\u7DE8\u306E\u307F\uFF08\u5BBF\u306E\u307E\u304B\u306A\u3044\u5834\u30FB18\u679A\uFF09</option>
-                <option value="mixed" ${ui.expansionPreset === "mixed" ? "selected" : ""}>\u6DF7\u5408\uFF08\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\u30FB\u516836\u679A\uFF09</option>
-              </select>
+              <label>\u4F7F\u7528\u5F3E\uFF08${escapeHtml(formatActiveExpansionsSummary(ui.activeExpansions))}\uFF09</label>
+              <div class="modal-exp-chip-row">${modalExpChips}</div>
+              ${ui.expansionMinWarn ? '<div class="exp-min-warn">\u203B\u6700\u4F4E1\u5F3E\u306FON\u5FC5\u9808\u3067\u3059</div>' : ""}
             </div>
             <div class="settings-group">
               <label for="opt-lottery">\u62BD\u9078\u65B9\u5F0F</label>
               <select id="opt-lottery">
                 <option value="competitive" ${ui.lottery === "competitive" ? "selected" : ""}>\u7AF6\u6280\u62BD\u9078\uFF08\u8981\u6CE8\u610F\u6700\u59272\u30FB\u5BFE\u7B56\u4FDD\u8A3C\uFF09</option>
-                <option value="random" ${ui.lottery === "random" ? "selected" : ""}>\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0\u62BD\u9078</option>
+                <option value="random" ${ui.lottery === "random" ? "selected" : ""}>\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0\u62BD\u9078\uFF08\u5168${getTotalCardsForExpansions(ui.activeExpansions)}\u679A\uFF09</option>
               </select>
             </div>
             <div class="settings-group">
@@ -8344,42 +9525,79 @@
     </div>
   `;
   }
-  function renderMatchExpansionTabBar() {
+  function renderMatchExpansionGrid() {
+    const activeSet = new Set(ui.activeExpansions);
+    const poolTotal = getTotalCardsForExpansions(ui.activeExpansions);
+    const slotsHtml = EXPANSION_SLOTS.map((slot) => {
+      if (!slot.implemented) {
+        return `
+        <div class="exp-slot-tile is-future" data-exp-slot="${slot.id}" aria-disabled="true">
+          <div class="exp-slot-top">
+            <span class="exp-slot-badge">${escapeHtml(slot.badge)}</span>
+            <span class="exp-slot-status is-future">\u4ED5\u8FBC\u307F\u4E2D</span>
+          </div>
+          <div class="exp-slot-name">\u672A\u958B\u653E</div>
+        </div>
+      `;
+      }
+      const isOn = activeSet.has(slot.id);
+      const isLockedLast = isOn && activeSet.size === 1;
+      return `
+      <button
+        type="button"
+        class="exp-slot-tile ${isOn ? "is-on" : "is-off"} ${isLockedLast ? "is-last-on" : ""}"
+        data-action="toggle-expansion"
+        data-exp-id="${slot.id}"
+        data-exp-slot="${slot.id}"
+        aria-pressed="${isOn}"
+        title="${escapeHtml(slot.title)}\uFF08${slot.cardCount}\u679A\uFF09"
+      >
+        <div class="exp-slot-top">
+          <span class="exp-slot-badge">${escapeHtml(slot.badge)}</span>
+          <span class="exp-slot-status ${isOn ? "is-on" : "is-off"}">${isOn ? "ON" : "OFF"}</span>
+        </div>
+        <div class="exp-slot-name">${escapeHtml(slot.shortName)}<span class="exp-slot-count">${slot.cardCount}</span></div>
+      </button>
+    `;
+    }).join("");
     return `
-    <div class="exp-tab-bar" role="tablist" aria-label="\u4F7F\u7528\u30A8\u30AD\u30B9\u30D1\u30F3\u30B7\u30E7\u30F3">
-      <button type="button" class="exp-tab ${ui.expansionPreset === "exp01" ? "active" : ""}" role="tab" aria-selected="${ui.expansionPreset === "exp01"}" data-action="set-expansion-preset" data-value="exp01">\u7B2C1\u5F3E\u306E\u307F</button>
-      <button type="button" class="exp-tab ${ui.expansionPreset === "exp02" ? "active" : ""}" role="tab" aria-selected="${ui.expansionPreset === "exp02"}" data-action="set-expansion-preset" data-value="exp02">\u30AB\u30EC\u30FC\u7DE8\u306E\u307F</button>
-      <button type="button" class="exp-tab ${ui.expansionPreset === "mixed" ? "active" : ""}" role="tab" aria-selected="${ui.expansionPreset === "mixed"}" data-action="set-expansion-preset" data-value="mixed">\u6DF7\u5408 (1+2)</button>
-    </div>
+    <section class="exp-board-card" aria-label="\u4F7F\u7528\u30A8\u30AD\u30B9\u30D1\u30F3\u30B7\u30E7\u30F3\u9078\u629E">
+      <div class="exp-board-head">
+        <span class="exp-board-title">\u53CE\u9332\u5F3E\uFF08\u30BF\u30C3\u30D7\u3067ON/OFF\uFF09</span>
+        <span class="exp-board-pool-pill" data-pool-total="${poolTotal}">${ui.activeExpansions.length}\u5F3E\u30FB\u5168${poolTotal}\u679A</span>
+      </div>
+      <div class="exp-grid-9">${slotsHtml}</div>
+      ${ui.expansionMinWarn ? '<div class="exp-min-warn" role="status">\u6700\u4F4E1\u5F3E\u306FON\u5FC5\u9808\u3067\u3059\uFF08\u3059\u3079\u3066OFF\u306B\u306F\u3067\u304D\u307E\u305B\u3093\uFF09</div>' : ""}
+    </section>
   `;
   }
   function renderDexExpansionTabBar() {
+    const registered = getAllExpansions();
+    const totalAll = registered.reduce((sum, e) => sum + e.cards.length, 0);
+    const expTabs = registered.map((exp) => {
+      const slot = EXPANSION_SLOTS.find((s) => s.id === exp.id);
+      const label = slot ? `${slot.badge}\uFF1A${slot.shortName}` : exp.name;
+      const active = ui.dexExpansion === exp.id;
+      return `<button type="button" class="exp-tab ${active ? "active" : ""}" role="tab" aria-selected="${active}" data-action="set-dex-expansion" data-value="${exp.id}">${escapeHtml(label)} (${exp.cards.length})</button>`;
+    }).join("");
     return `
     <div class="exp-tab-bar" role="tablist" aria-label="\u53CE\u9332\u5F3E\u30D5\u30A3\u30EB\u30BF">
-      <button type="button" class="exp-tab ${ui.dexExpansion === "exp01" ? "active" : ""}" role="tab" aria-selected="${ui.dexExpansion === "exp01"}" data-action="set-dex-expansion" data-value="exp01">\u7B2C1\u5F3E\uFF1A\u57FA\u672C</button>
-      <button type="button" class="exp-tab ${ui.dexExpansion === "exp02" ? "active" : ""}" role="tab" aria-selected="${ui.dexExpansion === "exp02"}" data-action="set-dex-expansion" data-value="exp02">\u7B2C2\u5F3E\uFF1A\u30AB\u30EC\u30FC\u7DE8</button>
-      <button type="button" class="exp-tab ${ui.dexExpansion === "all" ? "active" : ""}" role="tab" aria-selected="${ui.dexExpansion === "all"}" data-action="set-dex-expansion" data-value="all">\u5168\u5F3E (36\u679A)</button>
+      ${expTabs}
+      <button type="button" class="exp-tab ${ui.dexExpansion === "all" ? "active" : ""}" role="tab" aria-selected="${ui.dexExpansion === "all"}" data-action="set-dex-expansion" data-value="all">\u5168\u5F3E (${totalAll}\u679A)</button>
     </div>
   `;
   }
   function renderMatchSelectScreen() {
-    const poolTotal = expansionIdsForPreset(ui.expansionPreset).length * 18;
+    const poolTotal = getTotalCardsForExpansions(ui.activeExpansions);
+    const summaryLabel = formatActiveExpansionsSummary(ui.activeExpansions);
     return `
     <div class="sub-screen match-select-screen">
       <div class="sub-screen-inner">
         ${renderSubScreenHeader("\u5BFE\u6226", "CPU\u6226\u30FB\u30D5\u30EC\u30F3\u30C9\u6226")}
-        ${renderMatchExpansionTabBar()}
+        ${renderMatchExpansionGrid()}
 
-        <div class="match-mode-stack">
-          <section class="mode-card mode-card-cpu">
-            <div class="mode-card-head">
-              <div>
-                <h2 class="mode-card-title">CPU\u5BFE\u6226</h2>
-                <p class="mode-card-desc">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}\uFF0F3\xD73\u30C9\u30E9\u30D5\u30C8\u2192\u914D\u7F6E\u21923\xD75\u76E4\u9762</p>
-              </div>
-              <span class="mode-ready-tag">\u5BFE\u5C40\u53EF</span>
-            </div>
-
+        <section class="mode-card mode-card-rules" aria-label="\u5171\u901A\u5BFE\u5C40\u30EB\u30FC\u30EB">
+          <div class="mode-rules-grid">
             <div class="mode-option-group">
               <div class="mode-option-label">\u62BD\u9078\u65B9\u5F0F</div>
               <div class="seg-group" role="radiogroup" aria-label="\u62BD\u9078\u65B9\u5F0F">
@@ -8427,22 +9645,194 @@
                 </button>
               </div>
             </div>
+          </div>
+        </section>
 
+        <div class="match-mode-stack">
+          <section class="mode-card mode-card-cpu">
+            <div class="mode-card-head">
+              <div>
+                <h2 class="mode-card-title">CPU\u5BFE\u6226</h2>
+                <p class="mode-card-desc">${escapeHtml(summaryLabel)}\uFF0F\u5168${poolTotal}\u679A\u30D7\u30FC\u30EB</p>
+              </div>
+              <span class="mode-ready-tag">\u5BFE\u5C40\u53EF</span>
+            </div>
             <button type="button" class="btn btn-primary mode-start-btn" data-action="start-cpu-match">
-              \u5BFE\u5C40\u3092\u59CB\u3081\u308B
+              CPU\u5BFE\u6226\u3092\u59CB\u3081\u308B
             </button>
           </section>
 
-          <section class="mode-card mode-card-disabled" aria-disabled="true">
+          <section class="mode-card mode-card-online">
             <div class="mode-card-head">
               <div>
                 <h2 class="mode-card-title">\u30D5\u30EC\u30F3\u30C9\u5BFE\u6226</h2>
-                <p class="mode-card-desc">\u5408\u8A00\u8449\u3067\u53CB\u9054\u30681\u5BFE1\u306E\u756A\u4ED8\u5BFE\u5C40</p>
+                <p class="mode-card-desc">\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\u30671\u5BFE1\uFF08PeerJS P2P\u30FB\u767B\u9332\u4E0D\u8981\uFF09</p>
               </div>
-              <span class="shikomi-stamp">\u4ED5\u8FBC\u307F\u4E2D</span>
+              <span class="mode-ready-tag is-online">\u30AA\u30F3\u30E9\u30A4\u30F3</span>
+            </div>
+            <div class="online-entry-row">
+              <button type="button" class="btn btn-primary online-entry-btn" data-action="open-online-host">
+                \u30EB\u30FC\u30E0\u3092\u4F5C\u308B
+              </button>
+              <button type="button" class="btn online-entry-btn" data-action="open-online-guest">
+                \u30B3\u30FC\u30C9\u3067\u53C2\u52A0
+              </button>
             </div>
           </section>
         </div>
+      </div>
+    </div>
+  `;
+  }
+  function renderOnlineLobbyScreen() {
+    const on = ui.online;
+    const cfg = on.syncedConfig ?? getCurrentOnlineConfig();
+    const poolTotal = getTotalCardsForExpansions(cfg.expansionIds);
+    const expSummary = formatActiveExpansionsSummary(cfg.expansionIds);
+    const lotteryLabel = cfg.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078\uFF08\u5BFE\u7B56\u4FDD\u8A3C\uFF09" : `\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0\uFF08\u5168${poolTotal}\u679A\uFF09`;
+    const killsLabel = cfg.killsToWin === 3 ? "3\u4F53\u5168\u6EC5\uFF08\u6A19\u6E96\uFF09" : "2\u4F53\u7834\u58CA\u6226";
+    const orderLabel = draftFirstPrefLabel(cfg.draftFirstPref);
+    let bodyHtml = "";
+    if (on.lobbyView === "host-creating") {
+      bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-status-banner is-loading">PeerJS\u30B7\u30B0\u30CA\u30EA\u30F3\u30B0\u3078\u63A5\u7D9A\u3057\u3001\u30EB\u30FC\u30E0\u3092\u4F5C\u6210\u3057\u3066\u3044\u307E\u3059\u2026</div>
+        <p class="online-lobby-note">\u521D\u56DE\u306FPeerJS\u30E9\u30A4\u30D6\u30E9\u30EA\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u6570\u79D2\u304B\u304B\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002</p>
+        <button type="button" class="btn" data-action="online-leave">\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u3066\u623B\u308B</button>
+      </section>
+    `;
+    } else if (on.lobbyView === "host-waiting") {
+      bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-room-code-box">
+          <div class="online-room-code-label">\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\uFF08\u76F8\u624B\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044\uFF09</div>
+          <div class="online-room-code-row">
+            <span class="online-room-code-val" data-room-code="${escapeHtml(on.roomCode)}">${escapeHtml(on.roomCode)}</span>
+            <button type="button" class="btn btn-compact online-copy-btn" data-action="online-copy-code">
+              ${on.copiedToast ? "\u30B3\u30D4\u30FC\u6E08 \u2713" : "\u30B3\u30D4\u30FC"}
+            </button>
+          </div>
+          <div class="online-status-pill ${on.connected ? "is-connected" : "is-waiting"}" data-online-status="${on.connected ? "connected" : "waiting"}">
+            ${on.connected ? "\u30B2\u30B9\u30C8\u304C\u53C2\u52A0\u3057\u307E\u3057\u305F\uFF01\u5BFE\u5C40\u3092\u958B\u59CB\u3067\u304D\u307E\u3059" : "\u30B2\u30B9\u30C8\u306E\u53C2\u52A0\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026"}
+          </div>
+        </div>
+
+        <div class="online-config-summary">
+          <div class="online-config-row"><span class="online-cfg-key">\u4F7F\u7528\u5F3E</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u62BD\u9078\u65B9\u5F0F</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u52DD\u5229\u6761\u4EF6</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
+        </div>
+
+        <div class="mode-option-group">
+          <div class="mode-option-label">\u30C9\u30E9\u30D5\u30C8\u5148\u624B\uFF08\u30DB\u30B9\u30C8\u6C7A\u5B9A\u30FB\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09</div>
+          <div class="seg-group seg-group-3" role="radiogroup" aria-label="\u30C9\u30E9\u30D5\u30C8\u5148\u624B">
+            <button type="button" class="seg-btn ${ui.draftFirstPref === "random" ? "active" : ""}" data-action="set-draft-first-pref" data-value="random">
+              <span class="seg-main">\u30E9\u30F3\u30C0\u30E0</span>
+            </button>
+            <button type="button" class="seg-btn ${ui.draftFirstPref === "host" ? "active" : ""}" data-action="set-draft-first-pref" data-value="host">
+              <span class="seg-main">\u30DB\u30B9\u30C8\u5148\u624B</span>
+            </button>
+            <button type="button" class="seg-btn ${ui.draftFirstPref === "guest" ? "active" : ""}" data-action="set-draft-first-pref" data-value="guest">
+              <span class="seg-main">\u30B2\u30B9\u30C8\u5148\u624B</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary mode-start-btn" data-action="online-host-start" ${on.connected ? "" : "disabled"}>
+          ${on.connected ? "\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B" : "\u30B2\u30B9\u30C8\u53C2\u52A0\u5F85\u3061\u2026"}
+        </button>
+        <button type="button" class="btn" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9589\u3058\u3066\u5BFE\u6226\u9078\u629E\u3078</button>
+      </section>
+    `;
+    } else if (on.lobbyView === "guest-join" || on.lobbyView === "guest-connecting") {
+      const isConnecting = on.lobbyView === "guest-connecting";
+      bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="mode-card-head">
+          <div>
+            <h2 class="mode-card-title">\u30EB\u30FC\u30E0\u306B\u53C2\u52A0</h2>
+            <p class="mode-card-desc">\u30DB\u30B9\u30C8\u304B\u3089\u53D7\u3051\u53D6\u3063\u305F6\u6587\u5B57\u306E\u82F1\u6570\u5B57\u30B3\u30FC\u30C9\u3092\u5165\u529B</p>
+          </div>
+          <span class="mode-ready-tag is-online">\u30B2\u30B9\u30C8</span>
+        </div>
+
+        <div class="online-join-form">
+          <input
+            type="text"
+            id="online-code-input"
+            class="room-code-input"
+            maxlength="6"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="\u4F8B: K7M4XP"
+            value="${escapeHtml(on.joinInput)}"
+            ${isConnecting ? "disabled" : ""}
+          >
+          ${on.errorMessage ? `<div class="online-inline-error" role="alert">${escapeHtml(on.errorMessage)}</div>` : ""}
+          <button
+            type="button"
+            class="btn btn-primary mode-start-btn"
+            data-action="online-guest-connect"
+            ${isConnecting ? "disabled" : ""}
+          >
+            ${isConnecting ? "\u63A5\u7D9A\u3057\u3066\u3044\u307E\u3059\u2026" : "\u3053\u306E\u30B3\u30FC\u30C9\u3067\u53C2\u52A0\u3059\u308B"}
+          </button>
+        </div>
+
+        <p class="online-lobby-note">\u5BFE\u6226\u8A2D\u5B9A\uFF08\u4F7F\u7528\u5F3E\u30FB\u62BD\u9078\u65B9\u5F0F\u30FB\u52DD\u5229\u6761\u4EF6\u30FB\u5148\u624B\uFF09\u306F\u30DB\u30B9\u30C8\u306E\u8A2D\u5B9A\u304C\u81EA\u52D5\u540C\u671F\u3055\u308C\u307E\u3059\u3002</p>
+        <button type="button" class="btn" data-action="online-leave">\u5BFE\u6226\u9078\u629E\u3078\u623B\u308B</button>
+      </section>
+    `;
+    } else if (on.lobbyView === "guest-waiting") {
+      bodyHtml = `
+      <section class="mode-card online-lobby-card">
+        <div class="online-status-pill is-connected" data-online-status="connected">
+          \u30EB\u30FC\u30E0 [${escapeHtml(on.roomCode)}] \u306B\u63A5\u7D9A\u3057\u307E\u3057\u305F\uFF01
+        </div>
+
+        <div class="online-config-summary" data-guest-synced-config="1">
+          <div class="online-config-head">\u30DB\u30B9\u30C8\u306E\u5BFE\u6226\u8A2D\u5B9A\uFF08\u540C\u671F\u6E08\uFF09</div>
+          <div class="online-config-row"><span class="online-cfg-key">\u4F7F\u7528\u5F3E</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u62BD\u9078\u65B9\u5F0F</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u52DD\u5229\u6761\u4EF6</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u30C9\u30E9\u30D5\u30C8\u5148\u624B</span><span class="online-cfg-val">${escapeHtml(orderLabel)}</span></div>
+        </div>
+
+        <div class="online-status-banner is-loading">\u30DB\u30B9\u30C8\u304C\u300C\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B\u300D\u3092\u62BC\u3059\u306E\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>
+        <button type="button" class="btn" data-action="online-leave">\u9000\u51FA\u3057\u3066\u5BFE\u6226\u9078\u629E\u3078\u623B\u308B</button>
+      </section>
+    `;
+    } else {
+      bodyHtml = `
+      <section class="mode-card online-lobby-card is-error-card" data-online-error="1">
+        <div class="mode-card-head">
+          <div>
+            <h2 class="mode-card-title">\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F</h2>
+            <p class="mode-card-desc">\u30AA\u30D5\u30E9\u30A4\u30F3\u74B0\u5883\u307E\u305F\u306F\u901A\u4FE1\u969C\u5BB3\u306E\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059</p>
+          </div>
+          <span class="shikomi-stamp">\u901A\u4FE1\u30A8\u30E9\u30FC</span>
+        </div>
+        <div class="online-error-box" role="alert">${escapeHtml(on.errorMessage || "\u30AA\u30F3\u30E9\u30A4\u30F3\u63A5\u7D9A\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002")}</div>
+        <div class="online-entry-row">
+          <button type="button" class="btn online-entry-btn" data-action="online-retry">\u3082\u3046\u4E00\u5EA6\u8A66\u3059</button>
+          <button type="button" class="btn btn-primary online-entry-btn" data-action="online-back-cpu">CPU\u5BFE\u6226\u3078\u623B\u308B</button>
+        </div>
+      </section>
+    `;
+    }
+    return `
+    <div class="sub-screen online-lobby-screen">
+      <div class="sub-screen-inner">
+        <header class="sub-header">
+          <button type="button" class="sub-back-btn" data-action="online-leave">\u2190 \u5BFE\u6226\u9078\u629E</button>
+          <div class="sub-header-title-wrap">
+            <h1 class="sub-header-title">\u30D5\u30EC\u30F3\u30C9\u5BFE\u6226</h1>
+            <span class="sub-header-sub">PeerJS P2P \u30AA\u30F3\u30E9\u30A4\u30F3\u5BFE\u5C40</span>
+          </div>
+          <span class="sub-header-spacer" aria-hidden="true"></span>
+        </header>
+        ${bodyHtml}
       </div>
     </div>
   `;
@@ -8486,7 +9876,8 @@
   `;
   }
   function renderDexScreen() {
-    const dexIds = ui.dexExpansion === "all" ? ["exp01", "exp02"] : [ui.dexExpansion];
+    const registeredIds = getAllExpansions().map((e) => e.id);
+    const dexIds = ui.dexExpansion === "all" ? registeredIds : registeredIds.includes(ui.dexExpansion) ? [ui.dexExpansion] : ["exp01"];
     const allCards = getCardsForExpansions(dexIds);
     const threatCards = allCards.filter((c) => getCardCategory(c) === "threat");
     const counterCards = allCards.filter((c) => getCardCategory(c) === "counter");
@@ -8588,7 +9979,7 @@
             <div class="setting-row-desc">\u5BFE\u6226\u9078\u629E\u753B\u9762\u3068\u9023\u52D5\u3057\u3066\u4FDD\u5B58\u3055\u308C\u307E\u3059</div>
           </div>
           <div class="setting-summary-pills">
-            <span class="summary-pill">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}</span>
+            <span class="summary-pill">${escapeHtml(formatActiveExpansionsSummary(ui.activeExpansions))}</span>
             <span class="summary-pill">${ui.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078" : "\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0"}</span>
             <span class="summary-pill">${ui.killsToWin === 3 ? "3\u4F53\u5168\u6EC5" : "2\u4F53\u7834\u58CA\u6226"}</span>
           </div>
@@ -8870,6 +10261,10 @@
       rootEl.innerHTML = `${renderMatchSelectScreen()}${renderModal(ui.game)}`;
       return;
     }
+    if (ui.screen === "online-lobby") {
+      rootEl.innerHTML = `${renderOnlineLobbyScreen()}${renderModal(ui.game)}`;
+      return;
+    }
     if (ui.screen === "dex") {
       rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
       return;
@@ -8907,6 +10302,7 @@
       </aside>
     </main>
     ${renderMatchResultOverlay(st)}
+    ${renderOnlineDisconnectOverlay(st)}
     ${renderModal(st)}
   `;
   }
@@ -8933,7 +10329,8 @@
     ui.inspectedCardId = cardId;
     ui.inspectedReserveSide = null;
     const placedNow = ui.placeSlots.filter((s) => s !== null).length;
-    ui.placeSelectedCardId = placedNow < 2 ? ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId : cardId;
+    const me = localSide();
+    ui.placeSelectedCardId = placedNow < 2 ? ui.game.picks[me].find((id) => !ui.placeSlots.includes(id)) ?? cardId : cardId;
     sfx.playWoodClack(540, 0.16);
     render();
   }
@@ -8952,7 +10349,7 @@
     rootEl.querySelectorAll(".hl-drop-hover").forEach((el) => el.classList.remove("hl-drop-hover"));
   }
   rootEl.addEventListener("pointerdown", (e) => {
-    if (ui.screen !== "game" || ui.game.phase !== "place" || ui.game.placeTurn !== "A") return;
+    if (ui.screen !== "game" || ui.game.phase !== "place" || ui.game.placeTurn !== localSide()) return;
     const target = e.target;
     if (isEp1TutorialActive()) {
       const sub = getTutorialPlacementSubstep();
@@ -9006,7 +10403,7 @@
       const c = getCard(drag.cardId);
       const ghost = document.createElement("div");
       ghost.className = "drag-ghost";
-      ghost.innerHTML = renderPieceHtml(drag.cardId, "A", { hp: c.hp, maxhp: c.hp });
+      ghost.innerHTML = renderPieceHtml(drag.cardId, localSide(), { hp: c.hp, maxhp: c.hp });
       document.body.appendChild(ghost);
       drag.ghostEl = ghost;
     }
@@ -9163,11 +10560,102 @@
         navigateTo("settings");
         return;
       }
-      if (act === "set-expansion-preset") {
+      if (act === "toggle-expansion") {
+        const expId = actionEl.dataset.expId;
+        if (expId) toggleExpansionId(expId);
+        return;
+      }
+      if (act === "set-draft-first-pref") {
         const v = actionEl.dataset.value;
-        if (v === "exp01" || v === "exp02" || v === "mixed") {
-          ui.expansionPreset = v;
+        if (v === "random" || v === "host" || v === "guest") {
+          ui.draftFirstPref = v;
           persistSettings();
+          sfx.playWoodClack(560, 0.14);
+          if (ui.online.active && ui.online.role === "host") {
+            ui.online.syncedConfig = getCurrentOnlineConfig();
+            if (ui.online.connected) sendOnlineRoomConfig();
+          }
+          render();
+        }
+        return;
+      }
+      if (act === "open-online-host") {
+        sfx.playWoodClack(520, 0.18);
+        void openOnlineHostLobby();
+        return;
+      }
+      if (act === "open-online-guest") {
+        sfx.playWoodClack(520, 0.18);
+        openOnlineGuestLobby();
+        return;
+      }
+      if (act === "online-copy-code") {
+        const code = ui.online.roomCode;
+        if (code) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).catch(() => {
+            });
+          }
+          ui.online.copiedToast = true;
+          sfx.playWoodClack(620, 0.12);
+          if (copyToastTimer !== null) window.clearTimeout(copyToastTimer);
+          copyToastTimer = window.setTimeout(() => {
+            copyToastTimer = null;
+            ui.online.copiedToast = false;
+            render();
+          }, 1600);
+          render();
+        }
+        return;
+      }
+      if (act === "online-host-start") {
+        sfx.playWoodClack(460, 0.2);
+        hostStartOnlineMatch();
+        return;
+      }
+      if (act === "online-guest-connect") {
+        const inputEl = document.getElementById("online-code-input");
+        const raw = inputEl ? inputEl.value : ui.online.joinInput;
+        sfx.playWoodClack(520, 0.18);
+        void connectGuestToRoom(raw);
+        return;
+      }
+      if (act === "online-guest-reconnect") {
+        sfx.playWoodClack(520, 0.18);
+        void connectGuestToRoom(ui.online.roomCode, ui.online.matchId);
+        return;
+      }
+      if (act === "online-leave") {
+        sfx.playWoodClack(460, 0.16);
+        cleanupOnlineSession(true);
+        navigateTo("match-select");
+        return;
+      }
+      if (act === "online-retry") {
+        sfx.playWoodClack(520, 0.16);
+        if (ui.online.role === "host") {
+          void openOnlineHostLobby();
+        } else {
+          openOnlineGuestLobby();
+        }
+        return;
+      }
+      if (act === "online-back-cpu") {
+        sfx.playWoodClack(480, 0.16);
+        cleanupOnlineSession(true);
+        navigateTo("match-select");
+        return;
+      }
+      if (act === "online-rematch") {
+        if (!isOnlineMode() || !ui.online.connected || ui.online.opponentLeft) return;
+        if (ui.online.role === "host") {
+          hostStartOnlineMatch();
+        } else {
+          ui.online.rematchWaiting = true;
+          peerClient?.send({
+            type: "REMATCH_REQUEST",
+            matchId: ui.online.matchId ?? ""
+          });
           sfx.playWoodClack(560, 0.14);
           render();
         }
@@ -9175,7 +10663,8 @@
       }
       if (act === "set-dex-expansion") {
         const v = actionEl.dataset.value;
-        if (v === "exp01" || v === "exp02" || v === "all") {
+        const validIds = getAllExpansions().map((e2) => e2.id);
+        if (v && (v === "all" || validIds.includes(v))) {
           ui.dexExpansion = v;
           sfx.playWoodClack(560, 0.12);
           render();
@@ -9317,11 +10806,10 @@
         return;
       }
       if (act === "apply-settings") {
-        const exp = document.getElementById("opt-expansion")?.value;
         const lot = document.getElementById("opt-lottery")?.value;
         const kills = Number(document.getElementById("opt-kills")?.value);
         startNewGame({
-          expansionPreset: exp === "exp02" || exp === "mixed" ? exp : "exp01",
+          expansionIds: ui.activeExpansions,
           lottery: lot || "competitive",
           killsToWin: kills === 2 ? 2 : 3
         });
@@ -9379,19 +10867,20 @@
           }
           return;
         }
-        if (ui.game.phase === "draft" && ui.game.pickTurn === "A" && ui.draftFocusId) {
+        if (ui.game.phase === "draft" && ui.game.pickTurn === localSide() && ui.draftFocusId) {
           const cid = ui.draftFocusId;
           dispatch({ type: "DRAFT_PICK", cardId: cid });
         }
         return;
       }
       if (act === "auto-fill-place") {
-        if (ui.game.phase === "place" && ui.game.placeTurn === "A") {
+        const me2 = localSide();
+        if (ui.game.phase === "place" && ui.game.placeTurn === me2) {
           const placedCount = ui.placeSlots.filter((s) => s !== null).length;
           if (placedCount >= 2) {
             ui.placeSlots = [null, null, null];
           }
-          const remaining = ui.game.picks.A.filter((id) => !ui.placeSlots.includes(id));
+          const remaining = ui.game.picks[me2].filter((id) => !ui.placeSlots.includes(id));
           let curCount = ui.placeSlots.filter((s) => s !== null).length;
           for (let i = 0; i < 3 && curCount < 2; i++) {
             if (!ui.placeSlots[i] && remaining.length) {
@@ -9417,11 +10906,12 @@
           }
           return;
         }
+        const me2 = localSide();
         const placedCount = ui.placeSlots.filter((s) => s !== null).length;
-        if (ui.game.phase === "place" && ui.game.placeTurn === "A" && placedCount === 2) {
+        if (ui.game.phase === "place" && ui.game.placeTurn === me2 && placedCount === 2) {
           dispatch({
             type: "COMMIT_PLACEMENT",
-            side: "A",
+            side: me2,
             slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]]
           });
         }
@@ -9458,6 +10948,7 @@
           const guide = getTutorialPlayerBattleGuide(ui.game);
           if (!guide || guide.step.kind !== "DEPLOY") return;
         }
+        const me2 = localSide();
         const cid = actionEl.dataset.cardId || null;
         if (cid) {
           clearTransientAnimations();
@@ -9465,8 +10956,8 @@
           ui.destroyedGhosts = [];
           ui.inspectedUnitUid = null;
           ui.inspectedCardId = cid;
-          ui.inspectedReserveSide = "A";
-          if (ui.game.phase === "battle" && ui.game.turnSide === "A" && ui.game.reserve.A === cid) {
+          ui.inspectedReserveSide = me2;
+          if (ui.game.phase === "battle" && ui.game.turnSide === me2 && ui.game.reserve[me2] === cid) {
             ui.selectedUnitUid = null;
             ui.nekoRushDest = null;
             ui.deployMode = !ui.deployMode;
@@ -9563,7 +11054,8 @@
         return;
       }
     }
-    if (ui.game.phase === "place" && ui.game.placeTurn === "A") {
+    const me = localSide();
+    if (ui.game.phase === "place" && ui.game.placeTurn === me) {
       if (isEp1TutorialActive()) {
         const sub = getTutorialPlacementSubstep();
         if (!sub || !sub.cardId || sub.slot === null) return;
@@ -9623,9 +11115,9 @@
     if (target.closest(".piece-action-dock")) {
       return;
     }
-    if (ui.game.phase === "battle" && ui.game.turnSide === "A") {
+    if (ui.game.phase === "battle" && ui.game.turnSide === me) {
       const deployCell = target.closest("[data-cell-deploy]");
-      if (deployCell && ui.game.reserve.A) {
+      if (deployCell && ui.game.reserve[me]) {
         const [dx, dy] = deployCell.dataset.cellDeploy.split(",").map(Number);
         if (isEp1TutorialActive()) {
           const guide = getTutorialPlayerBattleGuide(ui.game);
@@ -9633,7 +11125,7 @@
             return;
           }
         }
-        const cid = ui.game.reserve.A;
+        const cid = ui.game.reserve[me];
         const card = getCard(cid);
         ui.deployMode = false;
         ui.selectedUnitUid = null;
@@ -9737,7 +11229,7 @@
         ui.inspectedCardId = unit.cardId;
         ui.inspectedReserveSide = null;
         ui.deployMode = false;
-        if (ui.game.phase === "battle" && ui.game.turnSide === "A" && unit.side === "A") {
+        if (ui.game.phase === "battle" && ui.game.turnSide === me && unit.side === me) {
           if (ui.selectedUnitUid === unit.uid) {
             ui.selectedUnitUid = null;
             ui.nekoRushDest = null;
@@ -9751,6 +11243,30 @@
         render();
         return;
       }
+    }
+  });
+  rootEl.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el && el.id === "online-code-input") {
+      const input = el;
+      const normalized = normalizeRoomCode(input.value);
+      if (input.value !== normalized) {
+        input.value = normalized;
+      }
+      ui.online.joinInput = normalized;
+      if (ui.online.errorMessage) {
+        ui.online.errorMessage = null;
+        const errEl = rootEl.querySelector(".online-inline-error");
+        errEl?.remove();
+      }
+    }
+  });
+  rootEl.addEventListener("keydown", (e) => {
+    const el = e.target;
+    if (el && el.id === "online-code-input" && e.key === "Enter") {
+      e.preventDefault();
+      const input = el;
+      void connectGuestToRoom(input.value);
     }
   });
   window.addEventListener("keydown", (e) => {
@@ -9772,12 +11288,27 @@
     getSettings: () => ({
       muted: sfx.muted,
       animSpeed: ui.animSpeed,
-      expansionPreset: ui.expansionPreset,
+      activeExpansions: [...ui.activeExpansions],
+      draftFirstPref: ui.draftFirstPref,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
       storyClearedEpisodes: [...ui.storyClearedEpisodes],
       battleSoftGuardSeen: ui.battleSoftGuardSeen
+    }),
+    getOnlineState: () => ({
+      active: ui.online.active,
+      role: ui.online.role,
+      localSide: ui.online.localSide,
+      lobbyView: ui.online.lobbyView,
+      roomCode: ui.online.roomCode,
+      connected: ui.online.connected,
+      peerDisconnected: ui.online.peerDisconnected,
+      opponentLeft: ui.online.opponentLeft,
+      matchId: ui.online.matchId,
+      actionSeq: ui.online.actionSeq,
+      syncedConfig: ui.online.syncedConfig,
+      errorMessage: ui.online.errorMessage
     }),
     getStoryState: () => ({
       activeEpisodeId: ui.activeStoryEpisodeId,
