@@ -1,5 +1,6 @@
-import type { CardDef, ExpansionDef, PieceShape } from '../types.ts';
+import type { CardDef, ExpansionDef, ExpansionPreset, PieceShape } from '../types.ts';
 import { EXP01 } from './exp01/index.ts';
+import { EXP02 } from './exp02/index.ts';
 
 const expansions = new Map<string, ExpansionDef>();
 const cardIndex = new Map<string, CardDef>();
@@ -12,6 +13,23 @@ export function registerExpansion(exp: ExpansionDef): void {
 }
 
 registerExpansion(EXP01);
+registerExpansion(EXP02);
+
+export function getAllExpansions(): ExpansionDef[] {
+  return [...expansions.values()];
+}
+
+export function expansionIdsForPreset(preset: ExpansionPreset): string[] {
+  if (preset === 'exp02') return ['exp02'];
+  if (preset === 'mixed') return ['exp01', 'exp02'];
+  return ['exp01'];
+}
+
+export function expansionPresetLabel(preset: ExpansionPreset): string {
+  if (preset === 'exp02') return 'カレー編のみ';
+  if (preset === 'mixed') return '混合（第1弾＋カレー編）';
+  return '第1弾のみ';
+}
 
 export function getExpansion(id: string): ExpansionDef {
   const exp = expansions.get(id);
