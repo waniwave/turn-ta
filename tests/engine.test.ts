@@ -17,12 +17,14 @@ import {
   EP1_TUTORIAL_BATTLE_STEPS,
   EP1_TUTORIAL_CPU_PLACEMENT,
   EP1_TUTORIAL_DRAFT_STEPS,
+  EP1_TUTORIAL_PLACE_LINES,
   EP1_TUTORIAL_PLAYER_PLACEMENT,
   EP1_TUTORIAL_POOL,
   getTutorialBattleStep,
   getTutorialDraftStep,
   resolveTutorialBattleAction,
 } from '../src/data/tutorialEp1.ts';
+import { EP2_EROSION_WARNING_TEXT, getStoryEpisode } from '../src/data/story.ts';
 
 function makeBattleState(
   units: Array<Partial<UnitState> & { cardId: string; side: 'A' | 'B'; x: number; y: number }>,
@@ -584,4 +586,95 @@ test('Story Ep1 Complete Fixed Tutorial: draft D1-D6, placement, and all 19 turn
       assert.ok(unitOf('B', 'ham')!.hp <= 0);
     }
   }
+});
+
+test('v1.8 Story & Tutorial text revisions match story-ep1-tutorial-revision-v1.8.md exactly', () => {
+  const ep1 = getStoryEpisode(1)!;
+  const ep2 = getStoryEpisode(2)!;
+
+  // Ep1 Intro: last 6 lines after Tanaka's challenge
+  assert.equal(ep1.intro.length, 23);
+  assert.equal(
+    ep1.intro[17].text,
+    '「タナカ様、お客様はまだお着きになったばかりでございます。まずは当館の『基本の型』を一局、なぞっていただきます」',
+  );
+  assert.equal(
+    ep1.intro[18].text,
+    '「あ？　またアレかよ。俺は唐揚げと猫パンチで殴り合いたいんだが」',
+  );
+  assert.equal(
+    ep1.intro[19].text,
+    '「お手が空いておりましたので、いつもの稽古役をお願いできますでしょうか」',
+  );
+  assert.equal(
+    ep1.intro[20].text,
+    '「……チッ、分かったよ。台本どおり『生ハーム』側をやればいいんだろ」',
+  );
+  assert.equal(
+    ep1.intro[21].text,
+    '「実際の対局では、札選びも配置もすべてお客様の自由でございますが、初回のみ練習用の型として手順をご案内いたします。お茶はあとでお持ちします」',
+  );
+  assert.equal(ep1.intro[22].text, '「わかりました」');
+
+  // Ep1 Tutorial in-battle diff spots (D1, D2, D3, D5, Place, Turn 2)
+  assert.equal(
+    EP1_TUTORIAL_DRAFT_STEPS[0].lines[0].text,
+    '「えーと、最初は『宝石をちりばめた生ハーム』だな。遠くから3ダメで終わりだ、と」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_DRAFT_STEPS[0].lines[1].text,
+    '「実際の対局でも、お相手のピックはすべて見えております。朱色の『要注意』札が選ばれましたね」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_DRAFT_STEPS[1].lines[0].text,
+    '「生ハーム様は遠くから3ダメージを放ちますが、近くが死角です。今回は型どおり、引き寄せられる対策札『ワニ（本物）』をお取りください」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_DRAFT_STEPS[2].lines[0].text,
+    '「次はワープの『秒速5タームメートル』。……これ普段使わねえんだよな」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_DRAFT_STEPS[4].lines[0].text,
+    '「最後は『佐々木の名札』。よし、台本どおりだ」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_PLACE_LINES[1].text,
+    '「バトル先攻のお客様は、お相手の配置を見てから後出しできます。本番ではお好きなマスに置けますが、今回は生ハーム様と同じ左列に『ワニ（本物）』、中央に『ターマー』をお置きください」',
+  );
+  assert.equal(
+    EP1_TUTORIAL_BATTLE_STEPS[1].lines[0].text,
+    '「よし、射程3。型どおりチャージ完了だ」',
+  );
+
+  // Ep1 Epilogue (8 lines)
+  assert.equal(ep1.epilogue.length, 8);
+  assert.equal(ep1.epilogue[0].text, '「……マジかよ。稽古役なのに普通に負けると腹立つな」');
+  assert.equal(
+    ep1.epilogue[2].text,
+    '「チッ、生ハームは俺の本職じゃねえんだ。次は唐揚げと猫パンチで相手してやるからな」',
+  );
+  assert.equal(ep1.epilogue[4].text, '「お疲れさまでございました。基本の型は以上でございます」');
+  assert.equal(
+    ep1.epilogue[5].text,
+    '「この先の対局は、ドラフトも配置もすべてお客様の自由でございます。お好きなようにお打ちください」',
+  );
+
+  // Ep2 Intro (13 lines)
+  assert.equal(ep2.intro.length, 13);
+  assert.equal(ep2.intro[2].text, '「おい兄ちゃん。さっきタナカの稽古台をボコった新入りだろ」');
+  assert.equal(
+    ep2.intro[7].text,
+    '「壁の『石』と回復の『ドクターム』で固めたガチ編成だ。ここからは自由ドラフトだからな、都合よくワニが取れると思うなよ」',
+  );
+  assert.equal(
+    ep2.intro[9].text,
+    '「ここからは型ではなく実戦でございます。お好きな札を選び、ご自由に配置なさってください」',
+  );
+  assert.equal(ep2.intro[12].text, '「わかりました。考えて選びます」');
+
+  // Ep2 Erosion warning text
+  assert.match(EP2_EROSION_WARNING_TEXT, /12ラウンド目/);
+  assert.match(EP2_EROSION_WARNING_TEXT, /侵食/);
+  assert.match(EP2_EROSION_WARNING_TEXT, /ゲージ/);
+  assert.match(EP2_EROSION_WARNING_TEXT, /斜線/);
 });
