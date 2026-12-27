@@ -60,6 +60,18 @@ import {
   type StoryEpisode,
   type StoryLine,
 } from './data/story.ts';
+import {
+  EP1_TUTORIAL_BATTLE_STEPS,
+  EP1_TUTORIAL_CPU_PLACEMENT,
+  EP1_TUTORIAL_DRAFT_STEPS,
+  EP1_TUTORIAL_PLACE_LINES,
+  EP1_TUTORIAL_POOL,
+  getTutorialBattleStep,
+  getTutorialDraftStep,
+  resolveTutorialBattleAction,
+  type TutorialBattleStep,
+  type TutorialLine,
+} from './data/tutorialEp1.ts';
 import { loadPersistedSettings, savePersistedSettings } from './storage/settings.ts';
 
 interface DefeatedGhost {
@@ -110,6 +122,10 @@ interface UiState {
   activeStoryEpisodeId: number | null;
   storyAdvPhase: 'intro' | 'epilogue';
   storyAdvIndex: number;
+  /** Ep1 fixed tutorial dialogue queue & step guidance */
+  tutorialLines: TutorialLine[];
+  tutorialLineIndex: number;
+  tutorialActionHint: string | null;
   game: GameState;
   /** Draft: currently focused card in pool or pick ribbon */
   draftFocusId: string | null;
@@ -249,6 +265,9 @@ const ui: UiState = {
   activeStoryEpisodeId: null,
   storyAdvPhase: 'intro',
   storyAdvIndex: 0,
+  tutorialLines: [],
+  tutorialLineIndex: 0,
+  tutorialActionHint: null,
   game: createInitialState({
     mode: 'cpu',
     lottery: initialSettings.lottery,
@@ -391,6 +410,9 @@ function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
   ui.destroyedGhosts = [];
   if (screen === 'title' || screen === 'match-select' || screen === 'story-select') {
     ui.activeStoryEpisodeId = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
   }
   if (screen === 'title' && opts?.reshuffleTitle !== false) {
     ui.titleShowcase = pickTitleShowcaseCards();
@@ -416,6 +438,128 @@ function startStoryEpisode(epId: number, phase: 'intro' | 'epilogue' = 'intro', 
   render();
 }
 
+function isEp1TutorialActive(): boolean {
+  return ui.screen === 'game' && getActiveStoryEpisode()?.isFixedTutorial === true;
+}
+
+function isTutorialReadingDialogue(): boolean {
+  return (
+    isEp1TutorialActive() &&
+    ui.tutorialLines.length > 0 &&
+    ui.tutorialLineIndex < ui.tutorialLines.length - 1
+  );
+}
+
+function getCurrentTutorialLine(): TutorialLine | null {
+  if (!isEp1TutorialActive() || ui.tutorialLines.length === 0) return null;
+  return ui.tutorialLines[Math.min(ui.tutorialLineIndex, ui.tutorialLines.length - 1)] ?? null;
+}
+
+function setTutorialQueue(lines: TutorialLine[], actionHint: string | null): void {
+  ui.tutorialLines = [...lines];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = actionHint;
+  const firstLine = ui.tutorialLines[0];
+  if (firstLine?.focusCardId && ui.game.phase === 'draft') {
+    ui.draftFocusId = firstLine.focusCardId;
+  }
+}
+
+function advanceTutorialDialogue(): boolean {
+  if (!isTutorialReadingDialogue()) return false;
+  ui.tutorialLineIndex++;
+  const line = getCurrentTutorialLine();
+  if (line?.focusCardId && ui.game.phase === 'draft') {
+    ui.draftFocusId = line.focusCardId;
+  }
+  if (!isTutorialReadingDialogue() && ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+    const sub = getTutorialPlacementSubstep();
+    if (sub?.cardId) {
+      ui.placeSelectedCardId = sub.cardId;
+      ui.inspectedCardId = sub.cardId;
+    }
+  }
+  ui.animEvents = [];
+  sfx.playWoodClack(540, 0.1);
+  render();
+  return true;
+}
+
+function skipEp1Tutorial(): void {
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  markEpisodeCleared(1);
+  sfx.playWoodClack(460, 0.16);
+  startStoryEpisode(1, 'epilogue', 0);
+}
+
+interface TutorialPlacementSubstep {
+  stage: 'place-wani' | 'place-celebu' | 'commit';
+  cardId: string | null;
+  slot: number | null;
+  hint: string;
+}
+
+function getTutorialPlacementSubstep(): TutorialPlacementSubstep | null {
+  if (
+    !isEp1TutorialActive() ||
+    ui.game.phase !== 'place' ||
+    ui.game.placeTurn !== 'A' ||
+    isTutorialReadingDialogue()
+  ) {
+    return null;
+  }
+  if (ui.placeSlots[0] !== 'wani') {
+    return {
+      stage: 'place-wani',
+      cardId: 'wani',
+      slot: 0,
+      hint: '左端(A5)に『ワニ（本物）』を配置',
+    };
+  }
+  if (ui.placeSlots[1] !== 'celebu') {
+    return {
+      stage: 'place-celebu',
+      cardId: 'celebu',
+      slot: 1,
+      hint: '中央(B5)に『ターマー』を配置',
+    };
+  }
+  return {
+    stage: 'commit',
+    cardId: null,
+    slot: null,
+    hint: '「配置完了」を押してバトル開始',
+  };
+}
+
+interface TutorialBattleGuide {
+  step: TutorialBattleStep;
+  action: BattleAction;
+  actorUid: string | null;
+}
+
+function getTutorialPlayerBattleGuide(st: GameState): TutorialBattleGuide | null {
+  if (
+    !isEp1TutorialActive() ||
+    st.phase !== 'battle' ||
+    st.turnSide !== 'A' ||
+    isTutorialReadingDialogue()
+  ) {
+    return null;
+  }
+  const step = getTutorialBattleStep(st);
+  if (!step || step.side !== 'A') return null;
+  const action = resolveTutorialBattleAction(st, step);
+  if (!action) return null;
+  const actorUid = action.type === 'MOVE' || action.type === 'ACTIVE' ? action.uid : null;
+  return { step, action, actorUid };
+}
+
 function startStoryBattle(epId: number): void {
   const ep = getStoryEpisode(epId);
   if (!ep) return;
@@ -424,15 +568,30 @@ function startStoryBattle(epId: number): void {
   clearTransientAnimations();
   ui.activeStoryEpisodeId = ep.id;
   ui.screen = 'game';
-  ui.game = createInitialState({
-    mode: 'cpu',
-    lottery: 'competitive',
-    killsToWin: 3,
-    fixedPool: [...ep.playerDraftPool],
-    fixedCpuPicks: [...ep.cpuPicks],
-    battleFirst: ep.battleFirst,
-  });
-  ui.draftFocusId = ep.recommendedCards[0] ?? ui.game.initialPool[0] ?? null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+
+  if (ep.isFixedTutorial) {
+    ui.game = createInitialState({
+      mode: 'cpu',
+      lottery: 'competitive',
+      killsToWin: 3,
+      fixedPool: [...EP1_TUTORIAL_POOL],
+      battleFirst: 'A',
+    });
+    ui.draftFocusId = EP1_TUTORIAL_POOL[0] ?? null;
+  } else {
+    ui.game = createInitialState({
+      mode: 'cpu',
+      lottery: 'competitive',
+      killsToWin: 3,
+      fixedPool: [...ep.playerDraftPool],
+      fixedCpuPicks: [...ep.cpuPicks],
+      battleFirst: ep.battleFirst,
+    });
+    ui.draftFocusId = ep.recommendedCards[0] ?? ui.game.initialPool[0] ?? null;
+  }
   ui.placeSlots = [null, null, null];
   ui.placeSelectedCardId = null;
   ui.selectedUnitUid = null;
@@ -497,6 +656,9 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
   persistSettings();
   ui.activeStoryEpisodeId = null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
   ui.screen = 'game';
   ui.game = createInitialState({
     mode: 'cpu',
@@ -604,6 +766,61 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
     ui.inspectedReserveSide = null;
   }
 
+  // Ep1 fixed tutorial: queue dialogue lines cleanly at each transition
+  if (isEp1TutorialActive()) {
+    if (next.phase === 'draft') {
+      if (next.pickTurn === 'A') {
+        const prevPickIdx = prevState.picks.A.length + prevState.picks.B.length;
+        const enemyStep = EP1_TUTORIAL_DRAFT_STEPS[prevPickIdx];
+        const playerStep = getTutorialDraftStep(next);
+        setTutorialQueue(
+          [...(enemyStep?.lines ?? []), ...(playerStep?.lines ?? [])],
+          playerStep?.actionHint ?? null,
+        );
+      } else {
+        ui.tutorialLines = [];
+        ui.tutorialLineIndex = 0;
+        ui.tutorialActionHint = null;
+      }
+    } else if (next.phase === 'place') {
+      if (next.placeTurn === 'A') {
+        ui.placeSlots = [null, null, null];
+        ui.placeSelectedCardId = 'wani';
+        ui.inspectedCardId = 'wani';
+        ui.inspectedReserveSide = null;
+        setTutorialQueue(
+          [...EP1_TUTORIAL_PLACE_LINES],
+          '左端(A5)にワニ、中央(B5)にターマーを配置',
+        );
+      } else {
+        ui.tutorialLines = [];
+        ui.tutorialLineIndex = 0;
+        ui.tutorialActionHint = null;
+      }
+    } else if (next.phase === 'battle') {
+      if (prevPhase === 'place' && next.turnSide === 'A') {
+        const step1 = getTutorialBattleStep(next);
+        setTutorialQueue([...(step1?.lines ?? [])], step1?.actionHint ?? null);
+      } else if (next.turnSide === 'A') {
+        const enemyStep = EP1_TUTORIAL_BATTLE_STEPS[prevState.turnCount];
+        const playerStep = getTutorialBattleStep(next);
+        setTutorialQueue(
+          [...(enemyStep?.lines ?? []), ...(playerStep?.lines ?? [])],
+          playerStep?.actionHint ?? null,
+        );
+      } else {
+        ui.tutorialLines = [];
+        ui.tutorialLineIndex = 0;
+        ui.tutorialActionHint = null;
+      }
+    } else if (next.phase === 'end') {
+      const lastStep = EP1_TUTORIAL_BATTLE_STEPS[prevState.turnCount];
+      if (lastStep?.postLine) {
+        setTutorialQueue([lastStep.postLine], null);
+      }
+    }
+  }
+
   // Handle match end overlay timing so player sees the final blow first
   const animDuration = estimateActionAnimDuration(next.lastEvents);
   if (next.phase === 'end' && next.winner) {
@@ -685,6 +902,33 @@ function getActiveCpuDifficulty() {
 function runPendingCpuStepNow(): void {
   const st = ui.game;
   if (st.winner || st.mode !== 'cpu') return;
+  if (isEp1TutorialActive()) {
+    if (st.phase === 'draft' && st.pickTurn === 'B') {
+      const step = getTutorialDraftStep(st);
+      if (step && step.side === 'B') {
+        ui.draftFocusId = step.cardId;
+        dispatch({ type: 'DRAFT_PICK', cardId: step.cardId });
+      }
+      return;
+    }
+    if (st.phase === 'place' && st.placeTurn === 'B') {
+      dispatch({
+        type: 'COMMIT_PLACEMENT',
+        side: 'B',
+        slots: [...EP1_TUTORIAL_CPU_PLACEMENT],
+      });
+      return;
+    }
+    if (st.phase === 'battle' && st.turnSide === 'B') {
+      const step = getTutorialBattleStep(st);
+      const act = step ? resolveTutorialBattleAction(st, step) : null;
+      if (act) {
+        dispatch(act);
+      }
+      return;
+    }
+    return;
+  }
   const cpuDiff = getActiveCpuDifficulty();
   if (st.phase === 'draft' && st.pickTurn === 'B') {
     const pick = chooseCpuDraftPick(ui.game);
@@ -1742,11 +1986,13 @@ function renderErosionHud(st: GameState): string {
     .join('');
 
   const isImminent = cd.urgent && cd.nextRound !== null;
+  const tutHighlightEro = Boolean(getCurrentTutorialLine()?.highlightErosion);
   const hudCls = [
     'erosion-hud',
     cd.currentLevel === 1 ? 'lv-1' : cd.currentLevel === 2 ? 'lv-2' : '',
     isImminent ? 'is-imminent' : '',
     cd.urgent && cd.currentLevel === 0 ? 'urgent' : '',
+    tutHighlightEro ? 'is-tut-highlight' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -1806,8 +2052,97 @@ function renderErosionHud(st: GameState): string {
   `;
 }
 
+function renderTutorialGuideBar(st: GameState): string {
+  if (!isEp1TutorialActive()) return '';
+
+  const line = getCurrentTutorialLine();
+  const isReading = isTutorialReadingDialogue();
+  const totalLines = ui.tutorialLines.length;
+
+  let stepLabel = '座学';
+  if (st.phase === 'draft') {
+    const pickNum = Math.min(6, st.picks.A.length + st.picks.B.length + 1);
+    stepLabel = `ドラフト ${pickNum}/6`;
+  } else if (st.phase === 'place') {
+    stepLabel = '初期配置';
+  } else if (st.phase === 'battle') {
+    stepLabel = `手番 ${Math.min(19, st.turnCount + 1)}/19`;
+  } else {
+    stepLabel = '勝利！';
+  }
+
+  let goalHint: string | null = null;
+  if (!isReading) {
+    if (st.phase === 'place') {
+      goalHint = getTutorialPlacementSubstep()?.hint ?? ui.tutorialActionHint;
+    } else if (st.phase === 'battle' && st.turnSide === 'A') {
+      const guide = getTutorialPlayerBattleGuide(st);
+      if (guide) {
+        if (guide.step.kind === 'DEPLOY') {
+          goalHint = ui.deployMode
+            ? '青緑に光る右端(C5)をタップで出撃'
+            : guide.step.actionHint ?? '自控えをタップ';
+        } else if (ui.selectedUnitUid === guide.actorUid) {
+          goalHint =
+            guide.step.kind === 'MOVE'
+              ? '光る移動先マスをタップ'
+              : '光る対象をタップ（または発動）';
+        } else {
+          goalHint = guide.step.actionHint ?? ui.tutorialActionHint;
+        }
+      }
+    } else {
+      goalHint = ui.tutorialActionHint;
+    }
+  }
+
+  const speaker = line ? line.speaker : '案内';
+  const kindCls = line ? `kind-${line.kind}` : 'kind-okami';
+  const bodyText = line
+    ? line.text
+    : st.phase === 'draft'
+      ? 'タナカが札を選んでいます…'
+      : st.phase === 'place'
+        ? 'タナカが初期配置を行っています…'
+        : 'タナカの手番です…';
+
+  const statusCueHtml = isReading
+    ? `<span class="tut-next-pill" data-action="tut-next-line">次へ ${ui.tutorialLineIndex + 1}/${totalLines} ▾</span>`
+    : goalHint
+      ? `<span class="tut-goal-pill">▶ ${escapeHtml(goalHint)}</span>`
+      : '';
+
+  const replyHtml = line?.reply
+    ? `<div class="tut-guide-reply">
+         <span class="tut-reply-speaker">${escapeHtml(line.reply.speaker)}</span>
+         <span class="tut-reply-text">${escapeHtml(line.reply.text)}</span>
+       </div>`
+    : '';
+
+  return `
+    <div class="tut-guide-bar ${kindCls} ${isReading ? 'is-reading' : 'is-acting'}"
+         data-tut-guide="1"
+         data-tut-reading="${isReading ? '1' : '0'}"
+         ${isReading ? 'data-action="tut-next-line"' : ''}>
+      <div class="tut-guide-head">
+        <div class="tut-guide-head-left">
+          <span class="tut-speaker-pill ${kindCls}">${escapeHtml(speaker)}</span>
+          <span class="tut-step-pill">${escapeHtml(stepLabel)}</span>
+        </div>
+        <div class="tut-guide-head-right">
+          ${statusCueHtml}
+          <button type="button" class="tut-skip-btn" data-action="skip-tutorial" title="チュートリアルをスキップして結末会話へ">スキップ ▸▸</button>
+        </div>
+      </div>
+      <div class="tut-guide-body">${escapeHtml(bodyText)}</div>
+      ${replyHtml}
+    </div>
+  `;
+}
+
 function renderDraftRibbon(st: GameState): string {
   const storyEp = getActiveStoryEpisode();
+  const isFixedTut = Boolean(storyEp?.isFixedTutorial);
   const renderSlots = (side: Side) => {
     const picks = st.picks[side];
     return [0, 1, 2]
@@ -1818,7 +2153,7 @@ function renderDraftRibbon(st: GameState): string {
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? 'focused' : '';
-        const enemyFixedCls = side === 'B' && storyEp ? 'is-enemy-fixed' : '';
+        const enemyFixedCls = side === 'B' && storyEp && !isFixedTut ? 'is-enemy-fixed' : '';
         const sideCls = side === 'B' ? 'is-enemy-slot' : 'is-player-slot';
         return `
           <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? 'is-threat' : ''} ${focused}"
@@ -1832,13 +2167,15 @@ function renderDraftRibbon(st: GameState): string {
   };
 
   const enemyLabel = storyEp
-    ? `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} 固定 ${st.picks.B.length}/3</span>`
+    ? isFixedTut
+      ? `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} ${st.picks.B.length}/3</span>`
+      : `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} 固定 ${st.picks.B.length}/3</span>`
     : `<span class="strip-hanko enemy">相手</span><span>CPU ${st.picks.B.length}/3</span>`;
   const playerLabel = `<span class="strip-hanko player">自分</span><span>あなた ${st.picks.A.length}/3</span>`;
 
   return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${storyEp ? 'is-story-fixed' : ''} ${st.pickTurn === 'B' ? 'active-turn' : ''}">
+      <div class="pick-strip enemy ${storyEp && !isFixedTut ? 'is-story-fixed' : ''} ${st.pickTurn === 'B' ? 'active-turn' : ''}">
         <div class="pick-strip-head">
           <span class="pick-strip-title">${enemyLabel}</span>
           <span>${st.battleFirst === 'B' ? '先攻' : '後攻'}</span>
@@ -1859,14 +2196,22 @@ function renderDraftRibbon(st: GameState): string {
 function renderDraftPool(st: GameState): string {
   const justPicked = ui.animEvents.find((e) => e.type === 'draft_pick');
   const storyEp = getActiveStoryEpisode();
+  const isFixedTut = isEp1TutorialActive();
+  const tutReading = isTutorialReadingDialogue();
+  const tutDraftStep =
+    isFixedTut && st.pickTurn === 'A' && !tutReading ? getTutorialDraftStep(st) : null;
+  const tutTargetCid = tutDraftStep?.side === 'A' ? tutDraftStep.cardId : null;
 
   const cardsHtml = st.initialPool
     .map((cid) => {
       const c = getCard(cid);
       const owner = sidePickedOwner(st, cid);
-      const isStoryEnemyFixed = !owner && Boolean(storyEp) && st.picks.B.includes(cid);
+      const isStoryEnemyFixed = !owner && Boolean(storyEp) && !isFixedTut && st.picks.B.includes(cid);
       const isFocused = ui.draftFocusId === cid;
-      const isRecommended = !owner && !!storyEp?.recommendedCards.includes(cid);
+      const isTutTarget = Boolean(tutTargetCid && cid === tutTargetCid && !owner);
+      const isTutMasked =
+        isFixedTut && !owner && (!tutTargetCid || cid !== tutTargetCid);
+      const isRecommended = !isFixedTut && !owner && !!storyEp?.recommendedCards.includes(cid);
       const isJustStamped =
         justPicked && justPicked.type === 'draft_pick' && justPicked.cardId === cid;
       const stampAnim = isJustStamped
@@ -1894,8 +2239,10 @@ function renderDraftPool(st: GameState): string {
              </div>`
           : '';
 
+      const tutCls = isTutTarget ? 'tut-target-card' : isTutMasked ? 'tut-masked' : '';
+
       return `
-        <div class="draft-card ${c.threat ? 'is-threat' : ''} ${ownerCls} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''}"
+        <div class="draft-card ${c.threat ? 'is-threat' : ''} ${ownerCls} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''} ${tutCls}"
              data-action="focus-draft-card" data-card-id="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
@@ -1906,7 +2253,7 @@ function renderDraftPool(st: GameState): string {
                 <span class="hp-badge"><span class="hp-heart">♥</span>${c.hp}</span>
                 ${renderMoveDotsSVG(c.move, 'move-dots')}
               </div>
-              ${c.threat ? '<span class="threat-stamp-mini">要注意</span>' : isRecommended ? '<span class="story-rec-tag">推奨</span>' : ''}
+              ${isTutTarget ? '<span class="tut-pick-badge">ここを選択</span>' : c.threat ? '<span class="threat-stamp-mini">要注意</span>' : isRecommended ? '<span class="story-rec-tag">推奨</span>' : ''}
             </div>
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
@@ -1917,7 +2264,7 @@ function renderDraftPool(st: GameState): string {
     })
     .join('');
 
-  return `<div class="draft-pool">${cardsHtml}</div>`;
+  return `<div class="draft-pool ${isFixedTut && tutReading ? 'tut-reading-lock' : ''}">${cardsHtml}</div>`;
 }
 
 function renderPieceHtml(
@@ -2092,8 +2439,11 @@ function getActiveRangeAndReason(
       for (let y = 0; y < BOARD_H; y++) {
         if (y !== u.y) addCell(u.x, y);
       }
+      for (const dx of [-1, 1]) {
+        addCell(u.x + dx, u.y);
+      }
       if (actives.length === 0) {
-        return { rangeCells, disabledReason: '同じ縦列に敵なし' };
+        return { rangeCells, disabledReason: '同列または隣接マスに敵なし' };
       }
       return { rangeCells, disabledReason: null };
     }
@@ -2218,6 +2568,61 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   }
   const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A');
   if (!u) {
+    return empty;
+  }
+
+  // Ep1 fixed tutorial: strictly restrict highlights to the exact scripted action
+  if (isEp1TutorialActive()) {
+    const guide = getTutorialPlayerBattleGuide(st);
+    if (!guide || !guide.actorUid || guide.actorUid !== u.uid) {
+      return empty;
+    }
+    const gAct = guide.action;
+    if (gAct.type === 'MOVE') {
+      const key = `${gAct.x},${gAct.y}`;
+      moveCells.set(key, gAct);
+      return {
+        unit: u,
+        moveCells,
+        rangeCells: new Set<string>(),
+        activeCells,
+        healCells,
+        nekoMultiDestCells,
+        nekoDirectEnemyCells,
+        selfActive: null,
+        directActives: [],
+        hasMoveAndEmptyActive: false,
+        canMove: true,
+        moveDisabledReason: null,
+        canActivate: false,
+        activeDisabledReason: 'この手番は移動を行います',
+        activeButtonLabel: getActiveButtonLabel(u),
+        activeGuideText: guide.step.actionHint ?? '光るマスへ移動',
+      };
+    }
+    if (gAct.type === 'ACTIVE') {
+      const key = `${guide.step.targetX},${guide.step.targetY}`;
+      activeCells.set(key, gAct);
+      directActives.push(gAct);
+      return {
+        unit: u,
+        moveCells,
+        rangeCells: new Set<string>([key]),
+        activeCells,
+        healCells,
+        nekoMultiDestCells,
+        nekoDirectEnemyCells,
+        selfActive: null,
+        directActives,
+        hasMoveAndEmptyActive: false,
+        canMove: false,
+        moveDisabledReason: '移動',
+        canActivate: true,
+        activeDisabledReason: null,
+        activeButtonLabel: getActiveButtonLabel(u),
+        activeGuideText: guide.step.actionHint ?? '光る対象をタップで発動',
+      };
+    }
     return empty;
   }
 
@@ -2386,7 +2791,7 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
   let posStyle = '';
 
   if (u.y === 0) {
-    if (!belowIsTarget) {
+    if (!belowIsTarget && !belowIsMove) {
       posClass = 'pos-below';
       posStyle = `top: calc(20% + 4px);`;
     } else {
@@ -2394,7 +2799,7 @@ function renderPieceActionDock(hl: SelectedUnitHighlights): string {
       posStyle = `top: 3px;`;
     }
   } else if (u.y === BOARD_H - 1) {
-    if (!aboveIsTarget) {
+    if (!aboveIsTarget && !aboveIsMove) {
       posClass = 'pos-above';
       posStyle = `bottom: calc(20% + 4px);`;
     } else {
@@ -2532,6 +2937,23 @@ function renderReserveBar(st: GameState, side: Side): string {
   const isActiveDeploy = ui.deployMode && canDeployNow;
   const isInspected = ui.inspectedReserveSide === 'A' && ui.inspectedCardId === reserveId;
 
+  const isFixedTut = isEp1TutorialActive();
+  const tutGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+  const isTutReserveTarget = Boolean(
+    isFixedTut &&
+      st.phase === 'battle' &&
+      st.turnSide === 'A' &&
+      !isTutorialReadingDialogue() &&
+      tutGuide?.step.kind === 'DEPLOY' &&
+      !ui.deployMode,
+  );
+  const isTutReserveMasked = Boolean(
+    isFixedTut &&
+      st.phase === 'battle' &&
+      st.turnSide === 'A' &&
+      (isTutorialReadingDialogue() || (tutGuide && tutGuide.step.kind !== 'DEPLOY')),
+  );
+
   const statusPill = isActiveDeploy
     ? '<span class="reserve-state-pill is-deploying">出撃先選択</span>'
     : canDeployNow
@@ -2550,7 +2972,7 @@ function renderReserveBar(st: GameState, side: Side): string {
   return `
     <div class="reserve-bar side-A">
       <button type="button"
-              class="reserve-slot side-A ${c.threat ? 'is-threat' : ''} ${canDeployNow ? 'can-deploy' : ''} ${isActiveDeploy ? 'is-deploy-mode' : ''} ${isBlockedFull ? 'is-blocked' : ''} ${isInspected ? 'is-inspected' : ''}"
+              class="reserve-slot side-A ${c.threat ? 'is-threat' : ''} ${canDeployNow ? 'can-deploy' : ''} ${isActiveDeploy ? 'is-deploy-mode' : ''} ${isBlockedFull ? 'is-blocked' : ''} ${isInspected ? 'is-inspected' : ''} ${isTutReserveTarget ? 'tut-target-reserve' : ''} ${isTutReserveMasked ? 'tut-masked' : ''}"
               data-action="tap-own-reserve"
               data-card-id="${c.id}"
               data-reserve-side="A"
@@ -2570,10 +2992,21 @@ function renderReserveBar(st: GameState, side: Side): string {
 function renderBoard(st: GameState): string {
   const hl = getSelectedUnitHighlights(st);
   const erosionExpanded = ui.animEvents.some((e) => e.type === 'erosion_expand');
+  const isFixedTut = isEp1TutorialActive();
+  const tutReading = isTutorialReadingDialogue();
+  const tutPlaceSub = isFixedTut ? getTutorialPlacementSubstep() : null;
+  const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+
   const deployCells = new Set<string>();
   if (ui.deployMode && st.phase === 'battle' && st.turnSide === 'A' && st.reserve.A) {
-    for (const d of getDeployDestinations(st, 'A')) {
-      deployCells.add(`${d.x},${d.y}`);
+    if (isFixedTut) {
+      if (tutBattleGuide && tutBattleGuide.step.kind === 'DEPLOY') {
+        deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
+      }
+    } else {
+      for (const d of getDeployDestinations(st, 'A')) {
+        deployCells.add(`${d.x},${d.y}`);
+      }
     }
   }
   const placedCount = ui.placeSlots.filter((s) => s !== null).length;
@@ -2606,7 +3039,20 @@ function renderBoard(st: GameState): string {
       let targetTagHtml = '';
 
       if (st.phase === 'place' && st.placeTurn === 'A' && y === backRow('A')) {
-        classes.push('hl-place-slot');
+        const isTutTargetPlaceSlot = Boolean(
+          isFixedTut && tutPlaceSub && tutPlaceSub.slot === x,
+        );
+        const isTutMaskedPlaceSlot = Boolean(
+          isFixedTut && (!tutPlaceSub || tutPlaceSub.slot !== x),
+        );
+        if (!isTutMaskedPlaceSlot) {
+          classes.push('hl-place-slot');
+        }
+        if (isTutTargetPlaceSlot) {
+          classes.push('tut-target-cell');
+        } else if (isFixedTut && !ui.placeSlots[x]) {
+          classes.push('tut-masked-cell');
+        }
         cellAction = `data-place-cell="${x}"`;
         const stagedCardId = ui.placeSlots[x];
         if (stagedCardId) {
@@ -2614,16 +3060,21 @@ function renderBoard(st: GameState): string {
           innerContent = renderPieceHtml(stagedCardId, 'A', {
             hp: c.hp,
             maxhp: c.hp,
-            selected: ui.placeSelectedCardId === stagedCardId,
-            draggableSlot: x,
+            selected: !isFixedTut && ui.placeSelectedCardId === stagedCardId,
+            draggableSlot: isFixedTut ? undefined : x,
             animCls: 'anim-slam',
           });
         } else {
           const colLabel = x === 0 ? '左' : x === 1 ? '中' : '右';
-          innerContent =
-            placedCount >= 2
-              ? `<div class="place-slot-hint is-spare">${colLabel}・空き<br>移動先</div>`
-              : `<div class="place-slot-hint">2体配置<br>${colLabel}に置く</div>`;
+          if (isTutTargetPlaceSlot && tutPlaceSub?.cardId) {
+            const targetCardName = tutPlaceSub.cardId === 'wani' ? 'ワニ' : 'ターマー';
+            innerContent = `<div class="place-slot-hint tut-place-hint">ここをタップ<br>${targetCardName}</div>`;
+          } else {
+            innerContent =
+              placedCount >= 2
+                ? `<div class="place-slot-hint is-spare">${colLabel}・空き<br>${isFixedTut ? '控え出撃用' : '移動先'}</div>`
+                : `<div class="place-slot-hint">2体配置<br>${colLabel}に置く</div>`;
+          }
         }
       } else {
         const isNekoOrigin =
@@ -2636,16 +3087,31 @@ function renderBoard(st: GameState): string {
           classes.push('hl-rush-origin');
         }
 
+        const isTutTargetBattleCell = Boolean(
+          isFixedTut &&
+            tutBattleGuide &&
+            ((tutBattleGuide.step.kind === 'DEPLOY' && ui.deployMode) ||
+              (tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid)) &&
+            tutBattleGuide.step.targetX === x &&
+            tutBattleGuide.step.targetY === y,
+        );
+
         if (deployCells.has(key)) {
           classes.push('hl-deploy');
+          if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-deploy="${key}"`;
           targetTagHtml = `<span class="cell-target-tag is-deploy">出撃</span>`;
         } else if (hl.moveCells.has(key)) {
           classes.push('hl-move');
+          if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-move="${key}"`;
+          if (isTutTargetBattleCell) {
+            targetTagHtml = `<span class="cell-target-tag is-deploy">ここへ移動</span>`;
+          }
         } else if (hl.activeCells.has(key)) {
           classes.push('hl-active');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
+          if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-active="${key}"`;
           const tagText =
             hl.unit?.cardId === 'ori'
@@ -2674,9 +3140,33 @@ function renderBoard(st: GameState): string {
           cellAction = `data-cell-heal="${key}"`;
           const tagText = hl.unit?.cardId === 'nafuda' ? '入替' : '回復';
           targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
+        } else if (
+          isFixedTut &&
+          tutBattleGuide &&
+          ((tutBattleGuide.step.kind === 'DEPLOY' && ui.deployMode) ||
+            (tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid))
+        ) {
+          const isActorCell = Boolean(u && u.uid === tutBattleGuide.actorUid);
+          if (!isActorCell) {
+            classes.push('tut-masked-cell');
+          }
         }
 
         if (u) {
+          let tutPieceCls = '';
+          if (isFixedTut && st.phase === 'battle' && st.turnSide === 'A' && !tutReading && tutBattleGuide) {
+            if (tutBattleGuide.step.kind === 'DEPLOY') {
+              tutPieceCls = 'tut-masked-piece';
+            } else if (!ui.selectedUnitUid) {
+              if (u.uid === tutBattleGuide.actorUid) {
+                tutPieceCls = 'tut-target-unit';
+              } else if (u.side === 'A') {
+                tutPieceCls = 'tut-masked-piece';
+              }
+            } else if (u.uid !== tutBattleGuide.actorUid && !isTutTargetBattleCell) {
+              tutPieceCls = 'tut-masked-piece';
+            }
+          }
           innerContent = renderPieceHtml(u.cardId, u.side, {
             hp: u.hp,
             maxhp: u.maxhp,
@@ -2686,6 +3176,7 @@ function renderBoard(st: GameState): string {
             sealed: u.sealed,
             moveLock: u.moveLock,
             centerCount: u.centerCount,
+            animCls: tutPieceCls,
           });
         } else if (ghost) {
           innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
@@ -2870,7 +3361,38 @@ function renderCardInspector(st: GameState): string {
 }
 
 function renderActionDeck(st: GameState): string {
+  const isFixedTut = isEp1TutorialActive();
+  const tutReading = isTutorialReadingDialogue();
+
   if (st.phase === 'draft') {
+    if (isFixedTut) {
+      if (tutReading) {
+        return `
+          <div class="action-deck">
+            <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+              次へ（${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}） ▾
+            </button>
+          </div>
+        `;
+      }
+      const step = st.pickTurn === 'A' ? getTutorialDraftStep(st) : null;
+      const targetCid = step?.side === 'A' ? step.cardId : null;
+      const targetName = targetCid ? getCard(targetCid).name : '';
+      const canConfirm = Boolean(targetCid && st.pool.includes(targetCid));
+      return `
+        <div class="action-deck">
+          <button class="btn btn-primary ${canConfirm ? 'tut-target-btn' : ''}" data-action="confirm-draft-pick" ${canConfirm ? '' : 'disabled'}>
+            ${canConfirm ? `この札を取る（${escapeHtml(targetName)}）` : 'タナカが札を選んでいます…'}
+          </button>
+          ${
+            ui.draftFocusId
+              ? `<button class="btn btn-compact" data-action="open-detail" data-card-id="${ui.draftFocusId}">詳細</button>`
+              : ''
+          }
+        </div>
+      `;
+    }
+
     const focusId = ui.draftFocusId;
     const isPickable =
       st.pickTurn === 'A' && focusId !== null && st.pool.includes(focusId);
@@ -2903,22 +3425,29 @@ function renderActionDeck(st: GameState): string {
 
   if (st.phase === 'place') {
     if (st.placeTurn !== 'A') {
-      return `<div class="action-deck"><button class="btn" disabled>CPUが配置中…</button></div>`;
+      return `<div class="action-deck"><button class="btn" disabled>${isFixedTut ? 'タナカが配置中…' : 'CPUが配置中…'}</button></div>`;
     }
+    const tutSub = isFixedTut ? getTutorialPlacementSubstep() : null;
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
-    const readyToCommit = placedCount === 2;
+    const readyToCommit = isFixedTut ? tutSub?.stage === 'commit' : placedCount === 2;
     const trayHtml = st.picks.A.map((cid) => {
       const c = getCard(cid);
       const isPlaced = ui.placeSlots.includes(cid);
-      const isPendingReserve = readyToCommit && !isPlaced;
+      const isPendingReserve = placedCount === 2 && !isPlaced;
       const isSel = ui.placeSelectedCardId === cid;
+      const isTutTarget = Boolean(isFixedTut && tutSub?.cardId === cid);
+      const isTutMasked = Boolean(
+        isFixedTut && !isPlaced && !isPendingReserve && tutSub?.cardId !== cid,
+      );
       const subText = isPlaced
         ? `♥${c.hp} 配置済`
         : isPendingReserve
           ? `♥${c.hp} 控え`
-          : `♥${c.hp} ドラッグ可`;
+          : isFixedTut
+            ? `♥${c.hp} ${isTutTarget ? '配置中' : '待機'}`
+            : `♥${c.hp} ドラッグ可`;
       return `
-        <div class="tray-card ${c.threat ? 'is-threat' : ''} ${isPlaced ? 'placed' : ''} ${isPendingReserve ? 'is-reserve-pending' : ''} ${isSel ? 'selected-place' : ''}"
+        <div class="tray-card ${c.threat ? 'is-threat' : ''} ${isPlaced ? 'placed' : ''} ${isPendingReserve ? 'is-reserve-pending' : ''} ${isSel ? 'selected-place' : ''} ${isTutTarget ? 'tut-target-card' : ''} ${isTutMasked ? 'tut-masked' : ''}"
              data-tray-card="${cid}">
           <img class="tray-card-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
           <div class="tray-card-info">
@@ -2930,12 +3459,23 @@ function renderActionDeck(st: GameState): string {
       `;
     }).join('');
 
+    if (isFixedTut && tutReading) {
+      return `
+        <div class="place-tray tut-reading-lock">${trayHtml}</div>
+        <div class="action-deck">
+          <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+            次へ（${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}） ▾
+          </button>
+        </div>
+      `;
+    }
+
     return `
       <div class="place-tray">${trayHtml}</div>
       <div class="action-deck">
-        <button class="btn btn-compact" data-action="auto-fill-place">おまかせ</button>
-        <button class="btn btn-primary" data-action="commit-placement" ${readyToCommit ? '' : 'disabled'}>
-          ${readyToCommit ? '配置完了（残り1体は控え）' : 'まず2体を配置（残り1体は控え）'}
+        ${isFixedTut ? '' : '<button class="btn btn-compact" data-action="auto-fill-place">おまかせ</button>'}
+        <button class="btn btn-primary ${isFixedTut && readyToCommit ? 'tut-target-btn' : ''}" data-action="commit-placement" ${readyToCommit ? '' : 'disabled'}>
+          ${readyToCommit ? '配置完了（残り1体は控え）' : isFixedTut && tutSub ? tutSub.hint : 'まず2体を配置（残り1体は控え）'}
         </button>
       </div>
     `;
@@ -2945,7 +3485,17 @@ function renderActionDeck(st: GameState): string {
     if (st.turnSide !== 'A') {
       return `
         <div class="action-deck">
-          <button class="btn" data-action="skip-anim">CPUの手番中…（タップでスキップ）</button>
+          <button class="btn" data-action="skip-anim">${isFixedTut ? 'タナカの手番中…（タップで早送り）' : 'CPUの手番中…（タップでスキップ）'}</button>
+        </div>
+      `;
+    }
+
+    if (isFixedTut && tutReading) {
+      return `
+        <div class="action-deck">
+          <button class="btn btn-primary tut-target-btn" data-action="tut-next-line">
+            次へ（${ui.tutorialLineIndex + 1}/${ui.tutorialLines.length}） ▾
+          </button>
         </div>
       `;
     }
@@ -2969,6 +3519,22 @@ function renderActionDeck(st: GameState): string {
     const u = hl.unit;
 
     const buttons: string[] = [];
+
+    if (isFixedTut) {
+      const guide = getTutorialPlayerBattleGuide(st);
+      const guideText = guide
+        ? guide.step.kind === 'DEPLOY'
+          ? '下の光る自控え『レオンの弾丸』をタップして右端(C5)へ出撃'
+          : !u
+            ? `光る駒（${getCard(guide.step.cardId).name}）をタップしてください`
+            : guide.step.kind === 'MOVE'
+              ? '青緑に光るマスをタップして移動'
+              : '朱色に光る対象（または駒上の発動ボタン）をタップ'
+        : '女将の案内に従って操作してください';
+      buttons.push(`<span class="deck-hint is-active">${escapeHtml(guideText)}</span>`);
+      buttons.push(`<button class="btn btn-compact tut-masked" disabled>休止(残${2 - st.passes.A})</button>`);
+      return `<div class="action-deck">${buttons.join('')}</div>`;
+    }
 
     if (!u) {
       const hasRes = Boolean(st.reserve.A);
@@ -3391,6 +3957,7 @@ function renderModal(st: GameState): string {
                 ${escapeHtml(storyEp.draftHint)}
               </div>
               <button class="btn btn-primary" data-action="story-retry-battle">この話の対戦を最初からやり直す</button>
+              ${storyEp.isFixedTutorial ? '<button class="btn" data-action="skip-tutorial">チュートリアルをスキップして結末へ</button>' : ''}
               <button class="btn" data-action="story-replay-intro">冒頭会話からやり直す</button>
               <button class="btn" data-action="open-story">話選択へ戻る</button>
               <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
@@ -4169,16 +4736,22 @@ function render(): void {
 
   const st = ui.game;
   const latestLog = st.log[st.log.length - 1] || '';
+  const isFixedTut = isEp1TutorialActive();
+  const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : '';
 
   const stageHtml =
     st.phase === 'draft'
-      ? `${renderDraftRibbon(st)}${renderDraftPool(st)}`
+      ? `${renderDraftRibbon(st)}${tutBarHtml}${renderDraftPool(st)}`
       : `
         ${renderErosionHud(st)}
-        <div class="log-ticker" data-action="open-log">
-          <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
-          <span class="log-ticker-btn">記録 ▸</span>
-        </div>
+        ${
+          isFixedTut
+            ? tutBarHtml
+            : `<div class="log-ticker" data-action="open-log">
+                 <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
+                 <span class="log-ticker-btn">記録 ▸</span>
+               </div>`
+        }
         ${renderBoard(st)}
       `;
 
@@ -4272,6 +4845,24 @@ rootEl.addEventListener('pointerdown', (e) => {
   if (ui.screen !== 'game' || ui.game.phase !== 'place' || ui.game.placeTurn !== 'A') return;
   const target = e.target as HTMLElement;
 
+  if (isEp1TutorialActive()) {
+    const sub = getTutorialPlacementSubstep();
+    if (!sub || !sub.cardId) return;
+    const trayItem = target.closest('[data-tray-card]') as HTMLElement | null;
+    if (trayItem && trayItem.dataset.trayCard === sub.cardId) {
+      drag = {
+        cardId: sub.cardId,
+        fromSlot: null,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        ghostEl: null,
+        hoverSlot: null,
+      };
+    }
+    return;
+  }
+
   const boardPiece = target.closest('[data-drag-slot]') as HTMLElement | null;
   if (boardPiece) {
     drag = {
@@ -4338,6 +4929,19 @@ window.addEventListener('pointerup', (e) => {
 
   if (session.active) {
     const slot = getDropSlotAtPoint(e.clientX, e.clientY);
+    if (isEp1TutorialActive()) {
+      const sub = getTutorialPlacementSubstep();
+      if (sub && sub.cardId === session.cardId && slot === sub.slot) {
+        placeCardInSlot(session.cardId, slot);
+        const nextSub = getTutorialPlacementSubstep();
+        if (nextSub?.cardId) {
+          ui.placeSelectedCardId = nextSub.cardId;
+          ui.inspectedCardId = nextSub.cardId;
+          render();
+        }
+      }
+      return;
+    }
     if (slot !== null) {
       placeCardInSlot(session.cardId, slot);
     } else if (session.fromSlot !== null) {
@@ -4525,6 +5129,14 @@ rootEl.addEventListener('click', (e) => {
       skipCurrentPlayback();
       return;
     }
+    if (act === 'tut-next-line') {
+      advanceTutorialDialogue();
+      return;
+    }
+    if (act === 'skip-tutorial') {
+      skipEp1Tutorial();
+      return;
+    }
     if (act === 'toggle-speed') {
       ui.animSpeed = ui.animSpeed === 'normal' ? 'fast' : 'normal';
       persistSettings();
@@ -4591,6 +5203,25 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'focus-draft-card') {
+      if (isEp1TutorialActive()) {
+        if (isTutorialReadingDialogue()) {
+          advanceTutorialDialogue();
+          return;
+        }
+        const step = getTutorialDraftStep(ui.game);
+        const cid = actionEl.dataset.cardId!;
+        if (ui.game.pickTurn === 'A' && step && step.side === 'A' && step.cardId === cid) {
+          if (ui.draftFocusId === cid) {
+            dispatch({ type: 'DRAFT_PICK', cardId: cid });
+          } else {
+            ui.draftFocusId = cid;
+            ui.animEvents = [];
+            sfx.playWoodClack(560, 0.12);
+            render();
+          }
+        }
+        return;
+      }
       const cid = actionEl.dataset.cardId!;
       ui.draftFocusId = cid;
       ui.animEvents = [];
@@ -4608,6 +5239,17 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'confirm-draft-pick') {
+      if (isEp1TutorialActive()) {
+        if (isTutorialReadingDialogue()) {
+          advanceTutorialDialogue();
+          return;
+        }
+        const step = getTutorialDraftStep(ui.game);
+        if (ui.game.phase === 'draft' && ui.game.pickTurn === 'A' && step && step.side === 'A') {
+          dispatch({ type: 'DRAFT_PICK', cardId: step.cardId });
+        }
+        return;
+      }
       if (ui.game.phase === 'draft' && ui.game.pickTurn === 'A' && ui.draftFocusId) {
         const cid = ui.draftFocusId;
         dispatch({ type: 'DRAFT_PICK', cardId: cid });
@@ -4636,6 +5278,17 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'commit-placement') {
+      if (isEp1TutorialActive()) {
+        const sub = getTutorialPlacementSubstep();
+        if (sub?.stage === 'commit') {
+          dispatch({
+            type: 'COMMIT_PLACEMENT',
+            side: 'A',
+            slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]],
+          });
+        }
+        return;
+      }
       const placedCount = ui.placeSlots.filter((s) => s !== null).length;
       if (ui.game.phase === 'place' && ui.game.placeTurn === 'A' && placedCount === 2) {
         dispatch({
@@ -4669,6 +5322,14 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'tap-own-reserve') {
+      if (isEp1TutorialActive()) {
+        if (isTutorialReadingDialogue()) {
+          advanceTutorialDialogue();
+          return;
+        }
+        const guide = getTutorialPlayerBattleGuide(ui.game);
+        if (!guide || guide.step.kind !== 'DEPLOY') return;
+      }
       const cid = actionEl.dataset.cardId || null;
       if (cid) {
         clearTransientAnimations();
@@ -4762,6 +5423,7 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'pass-turn') {
+      if (isEp1TutorialActive()) return;
       const forced = actionEl.dataset.forced === '1';
       ui.selectedUnitUid = null;
       ui.actionSubMode = 'move';
@@ -4777,8 +5439,45 @@ rootEl.addEventListener('click', (e) => {
 
   if (ui.screen !== 'game') return;
 
+  // Ep1 fixed tutorial: clicking board/pool/tray while reading dialogue advances to the next line
+  if (isEp1TutorialActive() && isTutorialReadingDialogue()) {
+    if (
+      target.closest('.board-stage') ||
+      target.closest('.draft-pool') ||
+      target.closest('.place-tray')
+    ) {
+      advanceTutorialDialogue();
+      return;
+    }
+  }
+
   // Placement tap-to-select & tap-to-place/swap
   if (ui.game.phase === 'place' && ui.game.placeTurn === 'A') {
+    if (isEp1TutorialActive()) {
+      const sub = getTutorialPlacementSubstep();
+      if (!sub || !sub.cardId || sub.slot === null) return;
+      const trayItem = target.closest('[data-tray-card]') as HTMLElement | null;
+      if (trayItem && trayItem.dataset.trayCard === sub.cardId) {
+        ui.placeSelectedCardId = sub.cardId;
+        ui.inspectedCardId = sub.cardId;
+        ui.inspectedUnitUid = null;
+        ui.animEvents = [];
+        sfx.playWoodClack(540, 0.12);
+        render();
+        return;
+      }
+      const placeCell = target.closest('[data-place-cell]') as HTMLElement | null;
+      if (placeCell && Number(placeCell.dataset.placeCell) === sub.slot) {
+        placeCardInSlot(sub.cardId, sub.slot);
+        const nextSub = getTutorialPlacementSubstep();
+        if (nextSub?.cardId) {
+          ui.placeSelectedCardId = nextSub.cardId;
+          ui.inspectedCardId = nextSub.cardId;
+          render();
+        }
+      }
+      return;
+    }
     const trayItem = target.closest('[data-tray-card]') as HTMLElement | null;
     if (trayItem) {
       const cid = trayItem.dataset.trayCard!;
@@ -4822,6 +5521,17 @@ rootEl.addEventListener('click', (e) => {
     const deployCell = target.closest('[data-cell-deploy]') as HTMLElement | null;
     if (deployCell && ui.game.reserve.A) {
       const [dx, dy] = deployCell.dataset.cellDeploy!.split(',').map(Number);
+      if (isEp1TutorialActive()) {
+        const guide = getTutorialPlayerBattleGuide(ui.game);
+        if (
+          !guide ||
+          guide.step.kind !== 'DEPLOY' ||
+          guide.step.targetX !== dx ||
+          guide.step.targetY !== dy
+        ) {
+          return;
+        }
+      }
       const cid = ui.game.reserve.A;
       const card = getCard(cid);
       ui.deployMode = false;
@@ -4902,6 +5612,25 @@ rootEl.addEventListener('click', (e) => {
     const uid = pieceEl.dataset.uid!;
     const unit = ui.game.units.find((u) => u.uid === uid && u.hp > 0);
     if (unit) {
+      if (isEp1TutorialActive()) {
+        const guide = getTutorialPlayerBattleGuide(ui.game);
+        if (!guide || !guide.actorUid || unit.uid !== guide.actorUid) {
+          return;
+        }
+        clearTransientAnimations();
+        ui.animEvents = [];
+        ui.destroyedGhosts = [];
+        ui.inspectedUnitUid = unit.uid;
+        ui.inspectedCardId = unit.cardId;
+        ui.inspectedReserveSide = null;
+        ui.deployMode = false;
+        ui.selectedUnitUid = ui.selectedUnitUid === unit.uid ? null : unit.uid;
+        ui.nekoRushDest = null;
+        ui.actionSubMode = guide.step.kind === 'ACTIVE' ? 'active' : 'move';
+        sfx.playWoodClack(560, 0.12);
+        render();
+        return;
+      }
       clearTransientAnimations();
       ui.animEvents = [];
       ui.destroyedGhosts = [];
@@ -4926,12 +5655,17 @@ rootEl.addEventListener('click', (e) => {
   }
 });
 
-// Keyboard advance for PC users in story dialogue screen
+// Keyboard advance for PC users in story dialogue screen & Ep1 tutorial dialogue
 window.addEventListener('keydown', (e) => {
-  if (ui.screen !== 'story-adv' || ui.modal !== null) return;
+  if (ui.modal !== null) return;
   if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    advanceStoryAdv();
+    if (ui.screen === 'story-adv') {
+      e.preventDefault();
+      advanceStoryAdv();
+    } else if (isEp1TutorialActive() && isTutorialReadingDialogue()) {
+      e.preventDefault();
+      advanceTutorialDialogue();
+    }
   }
 });
 
@@ -4956,6 +5690,14 @@ window.addEventListener('keydown', (e) => {
     clearedEpisodes: [...ui.storyClearedEpisodes],
     storyFirstClear: ui.storyFirstClear,
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
+  }),
+  getTutorialState: () => ({
+    active: isEp1TutorialActive(),
+    reading: isTutorialReadingDialogue(),
+    lineIndex: ui.tutorialLineIndex,
+    lineCount: ui.tutorialLines.length,
+    currentLine: getCurrentTutorialLine(),
+    actionHint: ui.tutorialActionHint,
   }),
   openStoryEpisode: (epId: number, phase: 'intro' | 'epilogue' = 'intro', index = 0) => {
     startStoryEpisode(epId, phase, index);
