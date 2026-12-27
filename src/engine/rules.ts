@@ -244,6 +244,99 @@ export function frontCell(u: Pick<UnitState, 'x' | 'y' | 'side'>): Coord {
   return { x: u.x, y: u.y + frontDir(u.side) };
 }
 
+/** Cards that have a 『調合』 (adjacent-ally enhanced active) effect */
+export const CHOUGOU_CARD_IDS = new Set<string>([
+  'turmeric_rice',
+  'spicy_thali',
+  'second_day_pot',
+  'empty_retort',
+  'instant_coffee',
+  'wrong_ratio',
+  'big_naan',
+  'garam_masala',
+  'sweet_lassi',
+]);
+
+export function isChougouCard(cardId: string): boolean {
+  return CHOUGOU_CARD_IDS.has(cardId);
+}
+
+export function isPassiveDisabled(u: UnitState): boolean {
+  return u.sealed > 0 || (u.buffSealed ?? 0) > 0;
+}
+
+/** True if an unsealed enemy `hard_rice` is adjacent to (x, y) */
+export function isChougouBlockedAt(
+  state: GameState,
+  side: Side,
+  x: number,
+  y: number,
+): boolean {
+  return aliveUnits(state, otherSide(side)).some(
+    (f) =>
+      f.cardId === 'hard_rice' &&
+      !isPassiveDisabled(f) &&
+      manhattan({ x, y }, f) === 1,
+  );
+}
+
+/** True if unit `u` at position `(x, y)` satisfies 『調合』 (adjacent to another alive ally, not buff-sealed, not blocked by adjacent enemy hard_rice) */
+export function isChougouActiveAt(
+  state: GameState,
+  u: UnitState,
+  x: number,
+  y: number,
+): boolean {
+  if (u.hp <= 0) return false;
+  if (u.sealed > 0 || (u.buffSealed ?? 0) > 0) return false;
+  if (isChougouBlockedAt(state, u.side, x, y)) return false;
+  return aliveUnits(state, u.side).some(
+    (a) => a.uid !== u.uid && manhattan({ x, y }, a) === 1,
+  );
+}
+
+export function isChougouActive(state: GameState, u: UnitState): boolean {
+  return isChougouActiveAt(state, u, u.x, u.y);
+}
+
+export function hasAdjacentTurmericAt(
+  state: GameState,
+  u: UnitState,
+  x: number,
+  y: number,
+): boolean {
+  return aliveUnits(state, u.side).some(
+    (a) => a.uid !== u.uid && a.cardId === 'turmeric' && manhattan({ x, y }, a) === 1,
+  );
+}
+
+export function getChougouDamageBonusAt(
+  state: GameState,
+  u: UnitState,
+  x: number,
+  y: number,
+): number {
+  return aliveUnits(state, u.side).some(
+    (a) =>
+      a.uid !== u.uid &&
+      a.cardId === 'turmeric' &&
+      !isPassiveDisabled(a) &&
+      manhattan({ x, y }, a) === 1,
+  )
+    ? 1
+    : 0;
+}
+
+export function hasAdjacentBurntOnion(state: GameState, u: UnitState): boolean {
+  return aliveUnits(state, u.side).some(
+    (a) =>
+      a.uid !== u.uid &&
+      a.cardId === 'burnt_onion' &&
+      !isPassiveDisabled(a) &&
+      manhattan(u, a) === 1,
+  );
+}
+
 export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
   if (u.hp <= 0) return [];
   const acts: BattleAction[] = [];
@@ -538,6 +631,334 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
         });
       }
       break;
+
+    // ===== EXP02 カレー編（18枚） =====
+    case 'turmeric_rice': {
+      if (u.isCurry) {
+        for (const f of adjFoes) {
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `カレー: 「${getCard(f.cardId).name}」に3ダメージ`,
+          });
+        }
+      } else {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        for (const f of adjFoes) {
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: chougou
+              ? `ターメリックライス【調合】: 「${getCard(f.cardId).name}」に${1 + bonus}ダメージ＋『カレー』変身`
+              : `ターメリックライス: 「${getCard(f.cardId).name}」に1ダメージ`,
+          });
+        }
+      }
+      break;
+    }
+
+    case 'spicy_thali': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      if (chougou) {
+        const fy = fc.y;
+        if (inBoard(u.x, fy)) {
+          const targets = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1);
+          if (targets.length > 0) {
+            const primary = isFrontFoe ?? targets[0];
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: primary.uid,
+              x: primary.x,
+              y: primary.y,
+              label: `激辛ターリー【調合】: 横3マス範囲に${2 + bonus}ダメージ（${targets.length}体）`,
+            });
+          }
+        }
+      } else if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `激辛ターリー: 前に2ダメージ`,
+        });
+      }
+      break;
+    }
+
+    case 'second_day_pot': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = (chougou ? 3 : 2) + bonus;
+      for (const f of foes.filter((foe) => {
+        const dy = (foe.y - u.y) * frontDir(u.side);
+        return foe.x === u.x && dy >= 1 && dy <= 2;
+      })) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: chougou
+            ? `二日目の鍋【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ`
+            : `二日目の鍋: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+    }
+
+    case 'fukujinzuke':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `福神漬けの赤すぎる汁: 「${getCard(f.cardId).name}」に1ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'rakkyo':
+      if (isFrontFoe) {
+        const dmg = isFrontFoe.isCurry || isFrontFoe.hp >= 6 ? 4 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `らっきょう: 前に${dmg}ダメージ`,
+        });
+      }
+      break;
+
+    case 'hard_rice':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `硬い米: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'free_naan':
+      for (const f of foes.filter((foe) => foe.x === u.x || manhattan(u, foe) === 1)) {
+        const isAdj = manhattan(u, f) === 1;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: isAdj
+            ? `ナンおかわり客: 隣接する「${getCard(f.cardId).name}」に2ダメージ`
+            : `ナンおかわり客: 「${getCard(f.cardId).name}」を引き寄せ1ダメージ`,
+        });
+      }
+      break;
+
+    case 'water_drinker':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `水を飲みすぎた客: 「${getCard(f.cardId).name}」に2ダメージ＋強化・パッシブ封じ`,
+        });
+      }
+      break;
+
+    case 'turmeric':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `ターメリック: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'empty_retort':
+      for (const d of moveDestinations(state, u)) {
+        const chougou = isChougouActiveAt(state, u, d.x, d.y);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, d.x, d.y) : 0;
+        const dmg = (chougou ? 2 : 1) + bonus;
+        for (const f of foes) {
+          if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: d.x,
+              y: d.y,
+              label: chougou
+                ? `具のないレトルト【調合】突進: (${d.x + 1},${d.y + 1})から「${getCard(f.cardId).name}」に${dmg}ダメージ`
+                : `具のないレトルト突進: (${d.x + 1},${d.y + 1})から「${getCard(f.cardId).name}」に1ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'instant_coffee': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = (chougou ? 2 : 1) + bonus;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: chougou
+            ? `インスタントコーヒー【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋移動不可`
+            : `インスタントコーヒー: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+    }
+
+    case 'wrong_ratio':
+      if (isFrontFoe) {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = 2 + bonus;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: chougou
+            ? `配分を間違えた皿【調合】: 前に${dmg}ダメージ＋押し出し`
+            : `配分を間違えた皿: 前に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'big_naan':
+      if (isFrontFoe) {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = 1 + bonus;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: chougou
+            ? `焼きたてのナン【調合】: 前に${dmg}ダメージ＋自HP2回復`
+            : `焼きたてのナン: 前に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'garam_masala':
+      if (isFrontFoe) {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 3 : 2) + bonus;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: chougou
+            ? `ガラムマサラ【調合】: 前に${dmg}ダメージ`
+            : `ガラムマサラ: 前に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'school_corridor':
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          if (!unitAt(state, x, y) && !state.traps.some((t) => t.x === x && t.y === y)) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              x,
+              y,
+              label: `給食のカレー廊下: (${x + 1},${y + 1})に罠を置く`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'sweet_lassi': {
+      const chougou = isChougouActive(state, u);
+      const healAmt = chougou ? 3 : 2;
+      for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: a.uid,
+          x: a.x,
+          y: a.y,
+          label: chougou
+            ? `ラッシー【調合】: 「${getCard(a.cardId).name}」を${healAmt}回復`
+            : `ラッシー: 「${getCard(a.cardId).name}」を2回復`,
+        });
+      }
+      break;
+    }
+
+    case 'burnt_onion':
+      for (const f of foes.filter((foe) => {
+        const dy = (foe.y - u.y) * frontDir(u.side);
+        return foe.x === u.x && dy >= 1 && dy <= 2;
+      })) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `焦げた玉ねぎ: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'spice_100': {
+      const dmg = u.hp <= 2 ? 3 : 2;
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `辛さレベル100: 「${getCard(f.cardId).name}」に${dmg}ダメージ`,
+        });
+      }
+      break;
+    }
   }
 
   return acts;
