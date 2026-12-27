@@ -2,6 +2,7 @@ import type {
   ActiveEffectKind,
   BattleAction,
   Coord,
+  ExpansionPreset,
   GameEvent,
   GameState,
   LotteryMode,
@@ -29,6 +30,9 @@ import {
   getErosionPreviewAt,
   getUnitActions,
   inBoard,
+  isChougouActive,
+  isChougouBlockedAt,
+  isChougouCard,
   isNewlyScorchedCell,
   manhattan,
   moveDestinations,
@@ -37,12 +41,15 @@ import {
   unitAt,
 } from './engine/index.ts';
 import {
+  expansionIdsForPreset,
+  expansionPresetLabel,
   getCard,
   getCardsForExpansions,
   getPieceShapeForCard,
   MOVE_DETAIL,
   MOVE_LABEL,
 } from './expansions/registry.ts';
+import { CURRY_TRANSFORMED_ART } from './expansions/exp02/cards.ts';
 import { renderMoveDotsSVG } from './ui/moveDots.ts';
 import { sfx } from './audio/sfx.ts';
 import { bgm, type BgmTrack } from './audio/bgm.ts';
@@ -95,7 +102,24 @@ interface CutinItem {
 type Screen = 'title' | 'match-select' | 'dex' | 'settings' | 'story-select' | 'story-adv' | 'game';
 type DexTab = 'cards' | 'glossary';
 type DexFilter = 'all' | 'threat' | 'counter' | 'standard';
+type DexExpansionTab = 'exp01' | 'exp02' | 'all';
 type SettingsTab = 'general' | 'rules' | 'credits';
+
+function isRushCard(cardId: string): boolean {
+  return cardId === 'neko' || cardId === 'empty_retort';
+}
+
+function isTrapCard(cardId: string): boolean {
+  return cardId === 'ori' || cardId === 'school_corridor';
+}
+
+function unitDisplayTitle(cardId: string, isCurry?: boolean): string {
+  return isCurry ? 'カレー' : getCard(cardId).name;
+}
+
+function unitArtPath(cardId: string, isCurry?: boolean): string {
+  return isCurry ? CURRY_TRANSFORMED_ART : getCard(cardId).artPath;
+}
 
 /**
  * ストーリーモード有効化フラグ（v1.0にて有効化）。
@@ -113,6 +137,7 @@ interface UiState {
   /** Card Dex tab & category filter */
   dexTab: DexTab;
   dexFilter: DexFilter;
+  dexExpansion: DexExpansionTab;
   /** Settings screen tab */
   settingsTab: SettingsTab;
   /** Story progression & onboarding flags (persisted in localStorage) */
@@ -168,6 +193,7 @@ interface UiState {
   resultOverlayReady: boolean;
   resultOverlayDismissed: boolean;
   /** Settings */
+  expansionPreset: ExpansionPreset;
   lottery: LotteryMode;
   killsToWin: 3 | 2;
 }
@@ -231,6 +257,7 @@ function persistSettings(): void {
   savePersistedSettings({
     muted: sfx.muted,
     animSpeed: ui.animSpeed,
+    expansionPreset: ui.expansionPreset,
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     storyFirstClear: ui.storyFirstClear,
@@ -262,6 +289,7 @@ const ui: UiState = {
   titleFlippedSlot: null,
   dexTab: 'cards',
   dexFilter: 'all',
+  dexExpansion: 'exp01',
   settingsTab: 'general',
   storyFirstClear: initialSettings.storyFirstClear,
   storyClearedEpisodes: [...initialSettings.storyClearedEpisodes],
@@ -276,6 +304,7 @@ const ui: UiState = {
   ep2ErosionWarningVisible: false,
   game: createInitialState({
     mode: 'cpu',
+    expansionIds: expansionIdsForPreset(initialSettings.expansionPreset),
     lottery: initialSettings.lottery,
     killsToWin: initialSettings.killsToWin,
   }),
@@ -299,6 +328,7 @@ const ui: UiState = {
   animSpeed: initialSettings.animSpeed,
   resultOverlayReady: false,
   resultOverlayDismissed: false,
+  expansionPreset: initialSettings.expansionPreset,
   lottery: initialSettings.lottery,
   killsToWin: initialSettings.killsToWin,
 };
@@ -658,10 +688,16 @@ function skipStoryAdv(): void {
   }
 }
 
-function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?: number }): void {
+function startNewGame(opts?: {
+  expansionPreset?: ExpansionPreset;
+  lottery?: LotteryMode;
+  killsToWin?: 3 | 2;
+  seed?: number;
+}): void {
   clearCpuTimer();
   clearResultOverlayTimer();
   clearTransientAnimations();
+  if (opts?.expansionPreset) ui.expansionPreset = opts.expansionPreset;
   if (opts?.lottery) ui.lottery = opts.lottery;
   if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
   persistSettings();
@@ -674,6 +710,7 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   ui.screen = 'game';
   ui.game = createInitialState({
     mode: 'cpu',
+    expansionIds: expansionIdsForPreset(ui.expansionPreset),
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     seed: opts?.seed,
@@ -1114,7 +1151,13 @@ function addSvgEl(
   return el;
 }
 
-function stampLabelForActive(kind: ActiveEffectKind | undefined, isThreat: boolean): string {
+function stampLabelForActive(
+  kind: ActiveEffectKind | undefined,
+  isThreat: boolean,
+  chougou?: boolean,
+): string {
+  if (kind === 'transform') return '変身';
+  if (chougou) return '調合';
   switch (kind) {
     case 'rush':
       return '突進';
@@ -1132,6 +1175,8 @@ function stampLabelForActive(kind: ActiveEffectKind | undefined, isThreat: boole
       return '回復';
     case 'charge':
       return '溜め';
+    case 'aoe':
+      return '範囲';
     default:
       return isThreat ? '要注意' : '発動';
   }
@@ -1221,7 +1266,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         cardName: ev.cardName,
         effectName: ev.effectName,
         isThreat: !!ev.isThreat,
-        stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat),
+        stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou),
         kind: ev.kind || 'attack',
       });
     } else if (ev.type === 'passive_trigger') {
@@ -1247,11 +1292,12 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     } else if (ev.type === 'trap_trigger') {
       const victim = prevUnits.find((u) => u.uid === ev.uid);
       const trapSide: Side = victim ? otherSide(victim.side) : 'A';
+      const isCorridor = ev.kind === 'corridor';
       cutins.push({
         side: trapSide,
-        cardId: 'ori',
-        cardName: 'ゆ虐の檻',
-        effectName: '罠発動！（3ダメ＋移動不可）',
+        cardId: isCorridor ? 'school_corridor' : 'ori',
+        cardName: isCorridor ? '給食のカレーのにおいがする廊下' : 'ゆ虐の檻',
+        effectName: isCorridor ? '罠発動！（2ダメ＋1マス押出）' : '罠発動！（3ダメ＋移動不可）',
         isThreat: false,
         stampLabel: '罠発動',
         kind: 'trap',
@@ -1719,11 +1765,12 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     for (const dev of dmgEvents) {
       if (dev.type !== 'damage') continue;
       const cur = aggDmg.get(dev.uid);
+      const isTrapSource = dev.source === 'ゆ虐の檻' || dev.source === '給食のカレーのにおいがする廊下';
       if (cur) {
         cur.amount += dev.amount;
         cur.destroyed = cur.destroyed || dev.destroyed;
         cur.isErosion = cur.isErosion || dev.source === '侵食';
-        cur.isTrap = cur.isTrap || dev.source === 'ゆ虐の檻';
+        cur.isTrap = cur.isTrap || isTrapSource;
       } else {
         aggDmg.set(dev.uid, {
           uid: dev.uid,
@@ -1732,7 +1779,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
           amount: dev.amount,
           destroyed: dev.destroyed,
           isErosion: dev.source === '侵食',
-          isTrap: dev.source === 'ゆ虐の檻',
+          isTrap: isTrapSource,
         });
       }
     }
@@ -2326,8 +2373,11 @@ function renderPieceHtml(
     selected?: boolean;
     charged?: boolean;
     sealed?: number;
+    buffSealed?: number;
     moveLock?: number;
     centerCount?: number;
+    isCurry?: boolean;
+    chougouReady?: boolean;
     draggableSlot?: number;
     animCls?: string;
     popHtml?: string;
@@ -2336,9 +2386,14 @@ function renderPieceHtml(
 ): string {
   const c = getCard(cardId);
   const shape = getPieceShapeForCard(cardId);
+  const displayName = unitDisplayTitle(cardId, opts.isCurry);
+  const displayArt = unitArtPath(cardId, opts.isCurry);
   const badges: string[] = [];
+  if (opts.isCurry) badges.push('<span class="s-badge curry-badge">カレー</span>');
+  if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">調</span>');
   if (opts.charged) badges.push('<span class="s-badge charged">溜</span>');
   if (opts.sealed && opts.sealed > 0) badges.push('<span class="s-badge sealed">封</span>');
+  if (opts.buffSealed && opts.buffSealed > 0) badges.push('<span class="s-badge buff-sealed">無</span>');
   if (opts.moveLock && opts.moveLock > 0) badges.push('<span class="s-badge locked">縛</span>');
   if (cardId === 'sasaki' && opts.centerCount && opts.centerCount > 0) {
     const dots = '●'.repeat(opts.centerCount) + '○'.repeat(Math.max(0, 3 - opts.centerCount));
@@ -2354,15 +2409,15 @@ function renderPieceHtml(
 
   return `
     <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
-      <div class="piece side-${side} ${c.threat ? 'is-threat' : ''}" data-shape="${shape}">
+      <div class="piece side-${side} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''}" data-shape="${shape}">
         <div class="piece-top-row">
-          <div class="piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+          <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
           <div class="piece-stat-col">
             <span class="piece-hp"><span class="piece-hp-heart">♥</span>${Math.max(0, opts.hp)}</span>
             ${renderMoveDotsSVG(c.move, 'move-dots piece-dots')}
           </div>
         </div>
-        <div class="piece-name">${escapeHtml(c.name)}</div>
+        <div class="piece-name">${escapeHtml(displayName)}</div>
       </div>
       ${badges.length ? `<div class="status-badges">${badges.join('')}</div>` : ''}
       ${opts.isDefeatedGhost ? '<div class="defeated-stamp"><span class="defeated-stamp-mark">破</span></div>' : ''}
@@ -2393,20 +2448,28 @@ interface SelectedUnitHighlights {
   activeGuideText: string | null;
 }
 
-function getActiveButtonLabel(u: UnitState): string {
+function getActiveButtonLabel(u: UnitState, st?: GameState): string {
+  const chougou = st ? isChougouActive(st, u) : false;
   switch (u.cardId) {
     case 'ham':
       return u.charged ? '発動(3)' : 'チャージ発動';
     case 'ori':
+    case 'school_corridor':
       return '罠設置';
     case 'neko':
+    case 'empty_retort':
       return '突進';
     case 'doctor':
-      return '回復';
+    case 'sweet_lassi':
+      return chougou && u.cardId === 'sweet_lassi' ? '回復(調合)' : '回復';
     case 'nafuda':
       return '入替';
+    case 'turmeric_rice':
+      return u.isCurry ? '発動(3)' : chougou ? '変身(調合)' : '発動';
+    case 'spicy_thali':
+      return chougou ? '範囲(調合)' : '発動';
     default:
-      return '発動';
+      return isChougouCard(u.cardId) && chougou ? '発動(調合)' : '発動';
   }
 }
 
@@ -2434,7 +2497,33 @@ function getActiveRangeAndReason(
     case 'kekkai':
     case 'celebu':
     case 'taakaku':
-    case 'dangan': {
+    case 'dangan':
+    case 'rakkyo':
+    case 'wrong_ratio':
+    case 'big_naan':
+    case 'garam_masala': {
+      addCell(fc.x, fc.y);
+      if (actives.length === 0) {
+        if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
+        const frontU = unitAt(st, fc.x, fc.y);
+        if (frontU && frontU.side === u.side) return { rangeCells, disabledReason: '前に味方がいる（敵なし）' };
+        return { rangeCells, disabledReason: '前1マスに敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'spicy_thali': {
+      const chougou = isChougouActive(st, u);
+      if (chougou) {
+        for (const dx of [-1, 0, 1]) {
+          addCell(u.x + dx, fc.y);
+        }
+        if (actives.length === 0) {
+          if (!inBoard(u.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
+          return { rangeCells, disabledReason: '前横3マスに敵なし' };
+        }
+        return { rangeCells, disabledReason: null };
+      }
       addCell(fc.x, fc.y);
       if (actives.length === 0) {
         if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
@@ -2447,7 +2536,11 @@ function getActiveRangeAndReason(
 
     case 'sasaki':
     case 'sokudo':
-    case 'karaage': {
+    case 'karaage':
+    case 'turmeric_rice':
+    case 'hard_rice':
+    case 'turmeric':
+    case 'spice_100': {
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -2484,7 +2577,8 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'wani': {
+    case 'wani':
+    case 'free_naan': {
       for (let y = 0; y < BOARD_H; y++) {
         if (y !== u.y) addCell(u.x, y);
       }
@@ -2497,7 +2591,10 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'kisei': {
+    case 'kisei':
+    case 'fukujinzuke':
+    case 'water_drinker':
+    case 'instant_coffee': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
           const d = manhattan(u, { x, y });
@@ -2510,7 +2607,8 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'neko': {
+    case 'neko':
+    case 'empty_retort': {
       for (const d of moveDestinations(st, u)) {
         addCell(d.x, d.y);
       }
@@ -2545,7 +2643,8 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'ori': {
+    case 'ori':
+    case 'school_corridor': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
           if (!unitAt(st, x, y) && !st.traps.some((t) => t.x === x && t.y === y)) {
@@ -2559,7 +2658,8 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'doctor': {
+    case 'doctor':
+    case 'sweet_lassi': {
       const otherAllies = allies.filter((a) => a.uid !== u.uid);
       for (const a of otherAllies) addCell(a.x, a.y);
       if (actives.length === 0) {
@@ -2569,7 +2669,9 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'ishi': {
+    case 'ishi':
+    case 'second_day_pot':
+    case 'burnt_onion': {
       for (const dist of [1, 2]) {
         addCell(u.x, u.y + dist * frontDir(u.side));
       }
@@ -2692,7 +2794,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
 
   const canActivate = actives.length > 0;
   const { rangeCells, disabledReason: activeDisabledReason } = getActiveRangeAndReason(st, u, actives);
-  const isDualModeCard = u.cardId === 'ori' || u.cardId === 'neko';
+  const isDualModeCard = isTrapCard(u.cardId) || isRushCard(u.cardId);
   const hasMoveAndEmptyActive = isDualModeCard && canActivate;
 
   // Move highlights only shown when in 'move' mode
@@ -2704,7 +2806,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
 
   let selfActive: BattleAction | null = null;
 
-  if (u.cardId === 'neko') {
+  if (isRushCard(u.cardId)) {
     if (ui.actionSubMode === 'active' && canActivate) {
       if (ui.nekoRushDest) {
         // Step 2: pick which adjacent enemy to strike from the chosen rush square
@@ -2758,10 +2860,20 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         directActives.push(a);
         continue;
       }
-      if (u.cardId === 'ori') {
+      if (isTrapCard(u.cardId)) {
         if (ui.actionSubMode === 'active' && a.x !== undefined && a.y !== undefined) {
           activeCells.set(`${a.x},${a.y}`, a);
         }
+        continue;
+      }
+      if (u.cardId === 'spicy_thali' && isChougouActive(st, u)) {
+        const fy = u.y + frontDir(u.side);
+        for (const f of aliveUnits(st, otherSide(u.side))) {
+          if (f.y === fy && Math.abs(f.x - u.x) <= 1) {
+            activeCells.set(`${f.x},${f.y}`, a);
+          }
+        }
+        directActives.push(a);
         continue;
       }
       if (a.x !== undefined && a.y !== undefined) {
@@ -2782,18 +2894,22 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   } else if (u.cardId === 'ham' && !u.charged) {
     activeGuideText = '未チャージ：押して溜め（次手番3ダメ）';
   } else if (ui.actionSubMode === 'active') {
-    if (u.cardId === 'neko') {
+    if (isRushCard(u.cardId)) {
       activeGuideText = ui.nekoRushDest
         ? '攻撃する敵をタップで突進発動'
         : '光る突進先（または敵）をタップ';
-    } else if (u.cardId === 'ori') {
+    } else if (isTrapCard(u.cardId)) {
       activeGuideText = '罠を置く空きマスをタップ';
-    } else if (u.cardId === 'doctor') {
+    } else if (u.cardId === 'doctor' || u.cardId === 'sweet_lassi') {
       activeGuideText = '回復する味方をタップ';
     } else if (u.cardId === 'nafuda') {
       activeGuideText = '入れ替える駒をタップ';
     } else if (u.cardId === 'ham') {
       activeGuideText = '距離3〜4の敵をタップで3ダメ';
+    } else if (u.cardId === 'spicy_thali' && isChougouActive(st, u)) {
+      activeGuideText = '前横3マスの敵をタップで調合範囲発動';
+    } else if (u.cardId === 'turmeric_rice' && !u.isCurry && isChougouActive(st, u)) {
+      activeGuideText = '隣接する敵をタップで『カレー』変身';
     } else {
       activeGuideText = '光る対象をタップで発動';
     }
@@ -2814,7 +2930,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     moveDisabledReason,
     canActivate,
     activeDisabledReason,
-    activeButtonLabel: getActiveButtonLabel(u),
+    activeButtonLabel: getActiveButtonLabel(u, st),
     activeGuideText,
   };
 }
@@ -3223,8 +3339,11 @@ function renderBoard(st: GameState): string {
             selected: ui.selectedUnitUid === u.uid || ui.inspectedUnitUid === u.uid,
             charged: u.charged,
             sealed: u.sealed,
+            buffSealed: u.buffSealed,
             moveLock: u.moveLock,
             centerCount: u.centerCount,
+            isCurry: u.isCurry,
+            chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
             animCls: tutPieceCls,
           });
         } else if (ghost) {
@@ -3232,6 +3351,7 @@ function renderBoard(st: GameState): string {
             hp: 0,
             maxhp: ghost.unit.maxhp,
             uid: ghost.unit.uid,
+            isCurry: ghost.unit.isCurry,
             isDefeatedGhost: true,
           });
         }
@@ -3355,14 +3475,25 @@ function renderCardInspector(st: GameState): string {
 
   if (!cardId) return '';
   const c = getCard(cardId);
+  const displayName = unitDisplayTitle(cardId, unit?.isCurry);
+  const displayArt = unitArtPath(cardId, unit?.isCurry);
+  const displayText = unit?.isCurry
+    ? '『カレー』に変身済み（最大HP6／隣接する敵1体に3ダメージ）'
+    : c.text;
   const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
 
   const statusNotes: string[] = [];
   if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
     statusNotes.push('控え（未出撃）');
   }
+  if (unit?.isCurry) statusNotes.push('変身済');
+  if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
+    if (isChougouActive(st, unit)) statusNotes.push('調合可');
+    else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push('調合封じ中');
+  }
   if (unit?.charged) statusNotes.push('チャージ中');
   if (unit && unit.sealed > 0) statusNotes.push('効果封じ中');
+  if (unit && (unit.buffSealed ?? 0) > 0) statusNotes.push('強化・パッシブ封じ中');
   if (unit && unit.moveLock > 0) statusNotes.push('移動不可');
   if (unit && unit.cardId === 'sasaki' && unit.centerCount > 0) {
     statusNotes.push(`中央カウント ${unit.centerCount}/3`);
@@ -3385,11 +3516,11 @@ function renderCardInspector(st: GameState): string {
     <div class="banzuke-card ${c.threat ? 'is-threat' : ''}">
       <div class="inspector-row">
         <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''} title="拡大して確認">
-          <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
+          <img src="${displayArt}" alt="${escapeHtml(displayName)}">
         </div>
         <div class="inspector-body">
           <div class="inspector-head">
-            <span class="inspector-name">${escapeHtml(c.name)}</span>
+            <span class="inspector-name">${escapeHtml(displayName)}</span>
             ${sideTag}
             ${c.threat ? '<span class="inspector-tag tag-threat">要注意</span>' : ''}
           </div>
@@ -3401,7 +3532,7 @@ function renderCardInspector(st: GameState): string {
             </span>
             ${statusNotes.length ? `<span>【${statusNotes.join('・')}】</span>` : ''}
           </div>
-          <div class="inspector-text">${escapeHtml(c.text)}</div>
+          <div class="inspector-text">${escapeHtml(displayText)}</div>
         </div>
       </div>
       ${renderActionDeck(st)}
@@ -3881,22 +4012,26 @@ function renderModal(st: GameState): string {
     const unit = ui.modalUnitUid
       ? st.units.find((u) => u.uid === ui.modalUnitUid)
       : undefined;
+    const displayName = unitDisplayTitle(c.id, unit?.isCurry);
+    const displayArt = unitArtPath(c.id, unit?.isCurry);
     const hpText = unit ? `${Math.max(unit.hp, 0)} / ${unit.maxhp}` : `${c.hp}`;
+    const expLabel = c.expansionId === 'exp02' ? '第2弾 カレー編（六角駒）' : '第1弾 基本セット（将棋駒）';
 
     return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet ${c.threat ? 'is-threat' : ''}" data-stop-prop="1">
           <div class="modal-head">
-            <span class="modal-title">${escapeHtml(c.name)}</span>
+            <span class="modal-title">${escapeHtml(displayName)}</span>
             <button class="icon-btn" data-action="close-modal">閉じる</button>
           </div>
           <div class="modal-body">
             <div class="detail-hero">
               <div class="detail-art-frame">
-                <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
+                <img src="${displayArt}" alt="${escapeHtml(displayName)}">
               </div>
               <div class="detail-meta">
                 ${c.threat ? '<span class="inspector-tag tag-threat" style="width:max-content;">⚠ 要注意カード</span>' : ''}
+                <div style="font-size:11px;font-weight:700;opacity:0.85;">${expLabel}</div>
                 ${c.role ? `<div style="font-size:12px;font-weight:700;">役割：${escapeHtml(c.role)}</div>` : ''}
                 <div style="font-size:16px;font-weight:700;">♥ HP ${hpText}</div>
                 <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">
@@ -3905,7 +4040,7 @@ function renderModal(st: GameState): string {
                 </div>
               </div>
             </div>
-            <div class="detail-effect-box">${escapeHtml(c.text)}</div>
+            <div class="detail-effect-box">${escapeHtml(unit?.isCurry ? '『カレー』に変身済み（最大HP6／隣接する敵1体に3ダメージ）' : c.text)}</div>
             ${
               c.keywords && c.keywords.length > 0
                 ? `<div class="detail-keywords-row">${c.keywords
@@ -4024,6 +4159,14 @@ function renderModal(st: GameState): string {
             <button class="icon-btn" data-action="close-modal">閉じる</button>
           </div>
           <div class="modal-body">
+            <div class="settings-group">
+              <label for="opt-expansion">使用セット</label>
+              <select id="opt-expansion">
+                <option value="exp01" ${ui.expansionPreset === 'exp01' ? 'selected' : ''}>第1弾のみ（基本セット・18枚）</option>
+                <option value="exp02" ${ui.expansionPreset === 'exp02' ? 'selected' : ''}>カレー編のみ（宿のまかない場・18枚）</option>
+                <option value="mixed" ${ui.expansionPreset === 'mixed' ? 'selected' : ''}>混合（第1弾＋カレー編・全36枚）</option>
+              </select>
+            </div>
             <div class="settings-group">
               <label for="opt-lottery">抽選方式</label>
               <select id="opt-lottery">
@@ -4200,19 +4343,40 @@ function renderExpansionTabBar(): string {
   `;
 }
 
+function renderMatchExpansionTabBar(): string {
+  return `
+    <div class="exp-tab-bar" role="tablist" aria-label="使用エキスパンション">
+      <button type="button" class="exp-tab ${ui.expansionPreset === 'exp01' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'exp01'}" data-action="set-expansion-preset" data-value="exp01">第1弾のみ</button>
+      <button type="button" class="exp-tab ${ui.expansionPreset === 'exp02' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'exp02'}" data-action="set-expansion-preset" data-value="exp02">カレー編のみ</button>
+      <button type="button" class="exp-tab ${ui.expansionPreset === 'mixed' ? 'active' : ''}" role="tab" aria-selected="${ui.expansionPreset === 'mixed'}" data-action="set-expansion-preset" data-value="mixed">混合 (1+2)</button>
+    </div>
+  `;
+}
+
+function renderDexExpansionTabBar(): string {
+  return `
+    <div class="exp-tab-bar" role="tablist" aria-label="収録弾フィルタ">
+      <button type="button" class="exp-tab ${ui.dexExpansion === 'exp01' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'exp01'}" data-action="set-dex-expansion" data-value="exp01">第1弾：基本</button>
+      <button type="button" class="exp-tab ${ui.dexExpansion === 'exp02' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'exp02'}" data-action="set-dex-expansion" data-value="exp02">第2弾：カレー編</button>
+      <button type="button" class="exp-tab ${ui.dexExpansion === 'all' ? 'active' : ''}" role="tab" aria-selected="${ui.dexExpansion === 'all'}" data-action="set-dex-expansion" data-value="all">全弾 (36枚)</button>
+    </div>
+  `;
+}
+
 function renderMatchSelectScreen(): string {
+  const poolTotal = expansionIdsForPreset(ui.expansionPreset).length * 18;
   return `
     <div class="sub-screen match-select-screen">
       <div class="sub-screen-inner">
         ${renderSubScreenHeader('対戦', 'CPU戦・フレンド戦')}
-        ${renderExpansionTabBar()}
+        ${renderMatchExpansionTabBar()}
 
         <div class="match-mode-stack">
           <section class="mode-card mode-card-cpu">
             <div class="mode-card-head">
               <div>
                 <h2 class="mode-card-title">CPU対戦</h2>
-                <p class="mode-card-desc">AIと3×3ドラフト→配置→3×5盤面で対局</p>
+                <p class="mode-card-desc">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}／3×3ドラフト→配置→3×5盤面</p>
               </div>
               <span class="mode-ready-tag">対局可</span>
             </div>
@@ -4236,7 +4400,7 @@ function renderMatchSelectScreen(): string {
                   data-value="random"
                 >
                   <span class="seg-main">完全ランダム</span>
-                  <span class="seg-sub">全18枚から無作為9枚</span>
+                  <span class="seg-sub">全${poolTotal}枚から無作為9枚</span>
                 </button>
               </div>
             </div>
@@ -4294,6 +4458,7 @@ function getCardCategory(c: ReturnType<typeof getCard>): 'threat' | 'counter' | 
 function renderDexCardItem(c: ReturnType<typeof getCard>): string {
   const cat = getCardCategory(c);
   const catLabel = cat === 'threat' ? '要注意' : cat === 'counter' ? '対策' : '標準';
+  const expTag = c.expansionId === 'exp02' ? 'カレー編・六角' : '第1弾・将棋';
   return `
     <button
       type="button"
@@ -4315,6 +4480,7 @@ function renderDexCardItem(c: ReturnType<typeof getCard>): string {
             ${renderMoveDotsSVG(c.move, 'move-dots dex-move-dots')}
             <span>${MOVE_LABEL[c.move]}</span>
           </span>
+          <span class="dex-exp-tag">${expTag}</span>
           ${c.role && cat !== 'threat' ? `<span class="dex-role-tag">${escapeHtml(c.role)}</span>` : ''}
         </div>
         <div class="dex-card-text">${escapeHtml(c.text)}</div>
@@ -4324,7 +4490,11 @@ function renderDexCardItem(c: ReturnType<typeof getCard>): string {
 }
 
 function renderDexScreen(): string {
-  const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
+  const dexIds =
+    ui.dexExpansion === 'all'
+      ? ['exp01', 'exp02']
+      : [ui.dexExpansion];
+  const allCards = getCardsForExpansions(dexIds);
   const threatCards = allCards.filter((c) => getCardCategory(c) === 'threat');
   const counterCards = allCards.filter((c) => getCardCategory(c) === 'counter');
   const standardCards = allCards.filter((c) => getCardCategory(c) === 'standard');
@@ -4391,9 +4561,9 @@ function renderDexScreen(): string {
       <div class="sub-screen-inner">
         ${renderSubScreenHeader('札一覧', '全カード・用語解説')}
         <div class="dex-top-controls">
-          ${renderExpansionTabBar()}
+          ${renderDexExpansionTabBar()}
           <div class="sub-tabs" role="tablist">
-            <button type="button" class="sub-tab-btn ${ui.dexTab === 'cards' ? 'active' : ''}" data-action="set-dex-tab" data-value="cards">全18枚</button>
+            <button type="button" class="sub-tab-btn ${ui.dexTab === 'cards' ? 'active' : ''}" data-action="set-dex-tab" data-value="cards">全${allCards.length}枚</button>
             <button type="button" class="sub-tab-btn ${ui.dexTab === 'glossary' ? 'active' : ''}" data-action="set-dex-tab" data-value="glossary">用語解説</button>
           </div>
         </div>
@@ -4436,6 +4606,7 @@ function renderSettingsScreen(): string {
             <div class="setting-row-desc">対戦選択画面と連動して保存されます</div>
           </div>
           <div class="setting-summary-pills">
+            <span class="summary-pill">${escapeHtml(expansionPresetLabel(ui.expansionPreset))}</span>
             <span class="summary-pill">${ui.lottery === 'competitive' ? '競技抽選' : '完全ランダム'}</span>
             <span class="summary-pill">${ui.killsToWin === 3 ? '3体全滅' : '2体破壊戦'}</span>
           </div>
@@ -4473,7 +4644,7 @@ function renderSettingsScreen(): string {
       <div class="settings-panel credits-panel">
         <div class="credit-block">
           <div class="credit-title">ターンタ（TURN-TA） ${APP_VERSION}</div>
-          <div class="credit-sub">宿場番付合戦 ／ ${CURRENT_EXPANSION_TITLE}（全18枚）</div>
+          <div class="credit-sub">宿場番付合戦 ／ 第1弾＋第2弾カレー編（全36枚）</div>
         </div>
 
         <div class="credit-block">
@@ -5116,6 +5287,25 @@ rootEl.addEventListener('click', (e) => {
       navigateTo('settings');
       return;
     }
+    if (act === 'set-expansion-preset') {
+      const v = actionEl.dataset.value;
+      if (v === 'exp01' || v === 'exp02' || v === 'mixed') {
+        ui.expansionPreset = v;
+        persistSettings();
+        sfx.playWoodClack(560, 0.14);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-dex-expansion') {
+      const v = actionEl.dataset.value;
+      if (v === 'exp01' || v === 'exp02' || v === 'all') {
+        ui.dexExpansion = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
     if (act === 'set-lottery') {
       const val = actionEl.dataset.value === 'random' ? 'random' : 'competitive';
       ui.lottery = val;
@@ -5251,9 +5441,14 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'apply-settings') {
+      const exp = (document.getElementById('opt-expansion') as HTMLSelectElement | null)?.value as ExpansionPreset;
       const lot = (document.getElementById('opt-lottery') as HTMLSelectElement | null)?.value as LotteryMode;
       const kills = Number((document.getElementById('opt-kills') as HTMLSelectElement | null)?.value) as 3 | 2;
-      startNewGame({ lottery: lot || 'competitive', killsToWin: kills === 2 ? 2 : 3 });
+      startNewGame({
+        expansionPreset: exp === 'exp02' || exp === 'mixed' ? exp : 'exp01',
+        lottery: lot || 'competitive',
+        killsToWin: kills === 2 ? 2 : 3,
+      });
       return;
     }
     if (act === 'new-game') {
@@ -5450,8 +5645,8 @@ rootEl.addEventListener('click', (e) => {
       if (
         ui.actionSubMode === 'active' &&
         hl.unit &&
-        hl.unit.cardId !== 'ori' &&
-        hl.unit.cardId !== 'neko' &&
+        !isTrapCard(hl.unit.cardId) &&
+        !isRushCard(hl.unit.cardId) &&
         hl.directActives.length === 1
       ) {
         const battleAct = hl.directActives[0];
@@ -5735,6 +5930,7 @@ window.addEventListener('keydown', (e) => {
   getSettings: () => ({
     muted: sfx.muted,
     animSpeed: ui.animSpeed,
+    expansionPreset: ui.expansionPreset,
     lottery: ui.lottery,
     killsToWin: ui.killsToWin,
     storyFirstClear: ui.storyFirstClear,
