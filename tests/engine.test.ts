@@ -13,6 +13,16 @@ import {
 } from '../src/engine/index.ts';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { getCard, getPieceShapeForCard } from '../src/expansions/registry.ts';
+import {
+  EP1_TUTORIAL_BATTLE_STEPS,
+  EP1_TUTORIAL_CPU_PLACEMENT,
+  EP1_TUTORIAL_DRAFT_STEPS,
+  EP1_TUTORIAL_PLAYER_PLACEMENT,
+  EP1_TUTORIAL_POOL,
+  getTutorialBattleStep,
+  getTutorialDraftStep,
+  resolveTutorialBattleAction,
+} from '../src/data/tutorialEp1.ts';
 
 function makeBattleState(
   units: Array<Partial<UnitState> & { cardId: string; side: 'A' | 'B'; x: number; y: number }>,
@@ -441,4 +451,137 @@ test('Defeat condition (Kazuki ruling): losing all 2 board units with reserve un
   assert.equal(st.winner, 'A');
   assert.equal(st.winReason, 'annihilation');
   assert.equal(st.reserve.B, 'maap');
+});
+
+test('ワニ（本物）: horizontally adjacent enemy also receives 2 damage', () => {
+  const st = makeBattleState([
+    { uid: 'w', cardId: 'wani', side: 'A', x: 0, y: 2, hp: 3 },
+    { uid: 's', cardId: 'sokudo', side: 'B', x: 1, y: 2, hp: 2 },
+    { uid: 'h', cardId: 'ham', side: 'B', x: 0, y: 1, hp: 3 },
+  ]);
+  const actives = getUnitActions(st, st.units[0]).filter((a) => a.type === 'ACTIVE');
+  const biteSokudo = actives.find((a) => a.type === 'ACTIVE' && a.targetUid === 's');
+  assert.ok(biteSokudo, 'Wani should be able to target horizontally adjacent enemy');
+  const after = reduceGame(st, biteSokudo);
+  assert.equal(after.units.find((u) => u.uid === 's')!.hp, 0);
+});
+
+test('Story Ep1 Complete Fixed Tutorial: draft D1-D6, placement, and all 19 turns reach victory matching script', () => {
+  let st = createInitialState({
+    mode: 'cpu',
+    lottery: 'competitive',
+    killsToWin: 3,
+    fixedPool: [...EP1_TUTORIAL_POOL],
+    battleFirst: 'A',
+    seed: 1,
+  });
+
+  // Draft D1..D6 (Tanaka first, alternating)
+  assert.equal(st.phase, 'draft');
+  assert.equal(st.draftFirst, 'B');
+  assert.equal(st.battleFirst, 'A');
+  assert.equal(st.pickTurn, 'B');
+
+  for (let i = 0; i < EP1_TUTORIAL_DRAFT_STEPS.length; i++) {
+    const step = getTutorialDraftStep(st);
+    assert.ok(step, `Draft step ${i + 1} should exist`);
+    assert.equal(step.step, i + 1);
+    assert.equal(st.pickTurn, step.side);
+    st = reduceGame(st, { type: 'DRAFT_PICK', cardId: step.cardId });
+  }
+
+  assert.deepEqual(st.picks.B, ['ham', 'sokudo', 'nafuda']);
+  assert.deepEqual(st.picks.A, ['wani', 'celebu', 'dangan']);
+  assert.equal(st.phase, 'place');
+  assert.equal(st.placeTurn, 'B');
+
+  // Placement: Tanaka first (A1=ham, B1=sokudo, reserve=nafuda), Player second (A5=wani, B5=celebu, reserve=dangan)
+  st = reduceGame(st, {
+    type: 'COMMIT_PLACEMENT',
+    side: 'B',
+    slots: [...EP1_TUTORIAL_CPU_PLACEMENT],
+  });
+  assert.equal(st.placeTurn, 'A');
+  assert.equal(st.reserve.B, 'nafuda');
+
+  st = reduceGame(st, {
+    type: 'COMMIT_PLACEMENT',
+    side: 'A',
+    slots: [...EP1_TUTORIAL_PLAYER_PLACEMENT],
+  });
+  assert.equal(st.phase, 'battle');
+  assert.equal(st.turnSide, 'A');
+  assert.equal(st.reserve.A, 'dangan');
+
+  // Helper to find unit by side+cardId
+  const unitOf = (side: 'A' | 'B', cardId: string) =>
+    st.units.find((u) => u.side === side && u.cardId === cardId);
+
+  // Execute all 19 scripted turns and assert exact board state checkpoints
+  assert.equal(EP1_TUTORIAL_BATTLE_STEPS.length, 19);
+  for (let t = 1; t <= 19; t++) {
+    const step = getTutorialBattleStep(st);
+    assert.ok(step, `Battle step ${t} should exist`);
+    assert.equal(step.turn, t);
+    assert.equal(st.turnSide, step.side);
+
+    const action = resolveTutorialBattleAction(st, step);
+    assert.ok(action, `Turn ${t} (${step.side} ${step.cardId} ${step.kind}) must resolve to a legal action`);
+    st = reduceGame(st, action);
+
+    // Key checkpoints matching story-ep1-tutorial-neon-draft.md
+    if (t === 1) {
+      assert.equal(unitOf('A', 'wani')!.y, 3); // A4
+    } else if (t === 2) {
+      assert.equal(unitOf('B', 'ham')!.charged, true);
+    } else if (t === 3) {
+      assert.equal(unitOf('A', 'wani')!.y, 2); // A3
+    } else if (t === 4) {
+      assert.equal(unitOf('B', 'sokudo')!.x, 1);
+      assert.equal(unitOf('B', 'sokudo')!.y, 3); // B4
+    } else if (t === 5) {
+      assert.equal(unitOf('B', 'ham')!.y, 1); // pulled A1 -> A2
+      assert.equal(unitOf('B', 'ham')!.hp, 3);
+      assert.equal(unitOf('B', 'ham')!.charged, false);
+    } else if (t === 6) {
+      assert.equal(unitOf('A', 'celebu')!.hp, 4);
+    } else if (t === 7) {
+      assert.equal(unitOf('B', 'sokudo')!.y, 2); // pushed B4 -> B3
+      assert.equal(unitOf('B', 'sokudo')!.hp, 2);
+    } else if (t === 8) {
+      assert.equal(unitOf('A', 'wani')!.hp, 3);
+    } else if (t === 9) {
+      assert.equal(unitOf('B', 'sokudo')!.hp, 0); // defeated
+    } else if (t === 10) {
+      assert.equal(unitOf('B', 'nafuda')!.x, 2);
+      assert.equal(unitOf('B', 'nafuda')!.y, 0); // C1
+      assert.equal(st.reserve.B, null);
+    } else if (t === 11) {
+      assert.equal(unitOf('A', 'dangan')!.x, 2);
+      assert.equal(unitOf('A', 'dangan')!.y, 4); // C5
+      assert.equal(st.reserve.A, null);
+    } else if (t === 12) {
+      assert.equal(unitOf('B', 'nafuda')!.y, 1); // C2
+    } else if (t === 13) {
+      assert.equal(unitOf('A', 'dangan')!.y, 2); // C3
+    } else if (t === 14) {
+      assert.equal(unitOf('B', 'ham')!.charged, true);
+    } else if (t === 15) {
+      assert.equal(unitOf('B', 'nafuda')!.hp, 0); // defeated
+    } else if (t === 16) {
+      assert.equal(unitOf('A', 'celebu')!.hp, 1); // 4 - 3 = 1
+      assert.equal(unitOf('B', 'ham')!.charged, false);
+    } else if (t === 17) {
+      assert.equal(unitOf('B', 'ham')!.hp, 1); // 3 - 2 = 1
+    } else if (t === 18) {
+      assert.equal(unitOf('B', 'ham')!.charged, true);
+    } else if (t === 19) {
+      assert.equal(st.phase, 'end');
+      assert.equal(st.winner, 'A');
+      assert.equal(st.winReason, 'annihilation');
+      assert.equal(st.turnCount, 19);
+      assert.equal(st.round, 10);
+      assert.ok(unitOf('B', 'ham')!.hp <= 0);
+    }
+  }
 });
