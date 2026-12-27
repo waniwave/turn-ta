@@ -1162,12 +1162,16 @@ try {
     `[Chromium] Verified ALL ${totalLinesChecked} story lines visible (with ##.adv-text active) & ${totalEventArtLinesChecked} event-art line bindings!`,
   );
 
-  // Capture the 4 v1.1 Event Art screenshots on Mobile (390x844) + check iPhone SE (375x667) zero-scroll
+  // Capture the 4 v1.1 Event Art + 4 Curry Story Event Art screenshots on Mobile (390x844) + check iPhone SE (375x667) zero-scroll
   const eventShots = [
     { ep: 1, phase: 'intro', idx: 1, file: '37-mobile-event-art-ep1-hole-inn.png', label: 'Event Art 1 (Ep1 Intro 2/23)' },
     { ep: 2, phase: 'intro', idx: 8, file: '38-mobile-event-art-ep2-bath-ham.png', label: 'Event Art 2 (Ep2 Intro 9/13)' },
     { ep: 3, phase: 'intro', idx: 7, file: '39-mobile-event-art-ep3-hall-debate.png', label: 'Event Art 3 (Ep3 Intro 8/12)' },
     { ep: 4, phase: 'epilogue', idx: 8, file: '40-mobile-event-art-ep4-annex-maap.png', label: 'Event Art 4 (Ep4 Epilogue 9/15)' },
+    { ep: 5, phase: 'intro', idx: 0, file: '89-mobile-curry-event-ep1-corridor.png', label: 'Curry Event Art 1 (Curry Ep1 Intro 1/14)' },
+    { ep: 6, phase: 'intro', idx: 0, file: '90-mobile-curry-event-ep2-silent-guest.png', label: 'Curry Event Art 2 (Curry Ep2 Intro 1/12)' },
+    { ep: 7, phase: 'intro', idx: 0, file: '91-mobile-curry-event-ep3-naan-mountain.png', label: 'Curry Event Art 3 (Curry Ep3 Intro 1/11)' },
+    { ep: 8, phase: 'intro', idx: 0, file: '92-mobile-curry-event-ep4-makanai-chef.png', label: 'Curry Event Art 4 (Curry Ep4 Intro 1/13)' },
   ];
   for (const s of eventShots) {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1180,6 +1184,167 @@ try {
     await page.waitForTimeout(100);
     await checkNoScroll(page, `${s.label} iPhone SE (375x667)`);
   }
+
+  // ===== CURRY STORY (EXP02) FULL E2E VERIFICATION & SCREENSHOTS =====
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 1) Locked before Ep4 clear
+  await page.evaluate(() => {
+    window.__TURN_TA__.setStoryProgressForTest([1, 2, 3], true);
+    window.__TURN_TA__.navigate('story-select');
+  });
+  await page.locator('[data-action="set-story-arc"][data-value="exp02"]').click();
+  await page.waitForTimeout(140);
+  const curryLocksBeforeEp4 = await page.evaluate(() =>
+    [...document.querySelectorAll('.story-ep-card')].map((el) => el.hasAttribute('disabled')),
+  );
+  if (JSON.stringify(curryLocksBeforeEp4) !== JSON.stringify([true, true, true, true])) {
+    throw new Error(`Expected Curry Ep1-4 all locked before Ep4 clear, got ${JSON.stringify(curryLocksBeforeEp4)}`);
+  }
+
+  // 2) Ep4 cleared -> Curry Ep1 (id 5) unlocked!
+  await page.evaluate(() => {
+    window.__TURN_TA__.setStoryProgressForTest([1, 2, 3, 4], true);
+    window.__TURN_TA__.navigate('story-select');
+    window.__TURN_TA__.setStoryArc('exp02');
+  });
+  await page.waitForTimeout(160);
+  const curryLocksAfterEp4 = await page.evaluate(() =>
+    [...document.querySelectorAll('.story-ep-card')].map((el) => el.hasAttribute('disabled')),
+  );
+  if (JSON.stringify(curryLocksAfterEp4) !== JSON.stringify([false, true, true, true])) {
+    throw new Error(`Expected only Curry Ep1 unlocked after Ep4 clear, got ${JSON.stringify(curryLocksAfterEp4)}`);
+  }
+  await checkNoScroll(page, 'Mobile Curry Story Select (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '88-mobile-curry-story-select.png') });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.waitForTimeout(100);
+  await checkNoScroll(page, 'Mobile Curry Story Select iPhone SE (375x667)');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(100);
+  await checkNoScroll(page, 'Desktop Curry Story Select (1280x800)');
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // 3) Enter Curry Ep1 -> skip intro -> draft with fixed CPU picks & recommended highlights -> defeat retry -> victory -> epilogue -> persistence across reload
+  await page.locator('.story-ep-card[data-ep-id="5"]').click();
+  await page.waitForTimeout(160);
+  if ((await page.evaluate(() => window.__TURN_TA__.getStoryState().activeEpisodeId)) !== 5) {
+    throw new Error('Failed to open Curry Ep1 (id 5)!');
+  }
+  await page.locator('[data-action="story-adv-skip"]').click();
+  await page.waitForTimeout(180);
+  const curryEp1BattleState = await page.evaluate(() => window.__TURN_TA__.getState());
+  if (
+    curryEp1BattleState.phase !== 'draft' ||
+    JSON.stringify(curryEp1BattleState.picks.B) !== JSON.stringify(['empty_retort', 'wrong_ratio', 'big_naan'])
+  ) {
+    throw new Error(`Curry Ep1 draft state mismatch: ${JSON.stringify(curryEp1BattleState.picks)}`);
+  }
+  await checkNoScroll(page, 'Mobile Curry Ep1 Story Draft (390x844)');
+
+  // Defeat retry check on Curry Ep1
+  await page.evaluate(() => {
+    const base = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...base,
+        phase: 'end',
+        round: 7,
+        turnCount: 14,
+        winner: 'B',
+        winReason: 'annihilation',
+        winDetail: 'annihilation',
+        units: [],
+        lastEvents: [{ type: 'win', winner: 'B', reason: 'annihilation', detail: 'annihilation' }],
+      },
+      { showResultOverlay: true, storyEpisodeId: 5 },
+    );
+  });
+  await page.waitForTimeout(160);
+  await page.locator('.match-result-overlay [data-action="story-retry-battle"]').click();
+  await page.waitForTimeout(160);
+  if ((await page.evaluate(() => window.__TURN_TA__.getScreen())) !== 'game') {
+    throw new Error('Curry Ep1 defeat retry failed!');
+  }
+
+  // Victory -> Epilogue -> skip -> Curry Ep1 clear persists across reload!
+  await page.evaluate(() => {
+    const base = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...base,
+        phase: 'end',
+        round: 6,
+        turnCount: 11,
+        winner: 'A',
+        winReason: 'annihilation',
+        winDetail: 'annihilation',
+        units: [],
+        lastEvents: [{ type: 'win', winner: 'A', reason: 'annihilation', detail: 'annihilation' }],
+      },
+      { showResultOverlay: true, storyEpisodeId: 5 },
+    );
+  });
+  await page.waitForTimeout(160);
+  await page.locator('.match-result-overlay [data-action="story-to-epilogue"]').click();
+  await page.waitForTimeout(160);
+  if ((await page.evaluate(() => window.__TURN_TA__.getStoryState().advPhase)) !== 'epilogue') {
+    throw new Error('Curry Ep1 did not transition to epilogue!');
+  }
+  await page.locator('[data-action="story-adv-skip"]').click();
+  await page.waitForTimeout(160);
+  await page.reload({ waitUntil: 'networkidle' });
+  const curryPersisted = await page.evaluate(() => window.__TURN_TA__.getStoryState().clearedEpisodes);
+  if (JSON.stringify(curryPersisted) !== JSON.stringify([1, 2, 3, 4, 5])) {
+    throw new Error(`Curry Ep1 clear did not persist across reload: ${JSON.stringify(curryPersisted)}`);
+  }
+  console.log('[Curry Story] Unlock, draft, defeat retry, epilogue & reload persistence verified!');
+
+  // 4) Curry Ep4 Boss Battle & Finale & All-Cleared Select screenshots
+  await page.evaluate(() => {
+    window.__TURN_TA__.startStoryBattle(8);
+    const base = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...base,
+        phase: 'battle',
+        round: 4,
+        turnCount: 7,
+        turnSide: 'A',
+        picks: { A: ['rakkyo', 'hard_rice', 'fukujinzuke'], B: ['turmeric_rice', 'turmeric', 'wrong_ratio'] },
+        reserve: { A: 'fukujinzuke', B: 'wrong_ratio' },
+        units: [
+          { uid: 'b1', cardId: 'turmeric_rice', side: 'B', x: 1, y: 1, hp: 6, maxhp: 6, charged: false, sealed: 0, moveLock: 0, centerCount: 0, isCurry: true },
+          { uid: 'b2', cardId: 'turmeric', side: 'B', x: 0, y: 1, hp: 5, maxhp: 5, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'a1', cardId: 'rakkyo', side: 'A', x: 1, y: 2, hp: 4, maxhp: 4, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+          { uid: 'a2', cardId: 'hard_rice', side: 'A', x: 0, y: 2, hp: 5, maxhp: 5, charged: false, sealed: 0, moveLock: 0, centerCount: 0 },
+        ],
+        log: ['[R3 まかない係] ターメリックライスが『カレー』へ変身（HP6全回復）'],
+        lastEvents: [],
+      },
+      { storyEpisodeId: 8 },
+    );
+  });
+  await page.waitForTimeout(200);
+  await checkAllImagesLoaded(page, 'Mobile Curry Story Ep4 Battle');
+  await checkNoScroll(page, 'Mobile Curry Story Ep4 Battle (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '93-mobile-curry-story-ep4-battle.png') });
+
+  await page.evaluate(() => window.__TURN_TA__.openStoryEpisode(8, 'epilogue', 12));
+  await page.waitForTimeout(180);
+  await checkNoScroll(page, 'Mobile Curry Story Ep4 Finale (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '94-mobile-curry-story-ep4-finale.png') });
+
+  await page.evaluate(() => {
+    window.__TURN_TA__.setStoryProgressForTest([1, 2, 3, 4, 5, 6, 7, 8], true);
+    window.__TURN_TA__.navigate('story-select');
+    window.__TURN_TA__.setStoryArc('exp02');
+  });
+  await page.waitForTimeout(180);
+  await checkNoScroll(page, 'Mobile Curry Story Select All Cleared (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '95-mobile-curry-story-select-cleared.png') });
+
+  // Reset story arc back to exp01 for subsequent legacy checks
+  await page.evaluate(() => window.__TURN_TA__.setStoryArc('exp01'));
 
   // ===== v1.3 VERIFICATION: BGM ENGINE + ON-PIECE ACTIVE SKILL UI =====
   await page.setViewportSize({ width: 390, height: 844 });
