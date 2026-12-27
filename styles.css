@@ -1659,21 +1659,46 @@ html, body {
   flex-shrink: 0;
 }
 
-/* ===== EROSION COUNTDOWN HUD (Requirement 2) ===== */
+/* ===== EROSION GAUGE & COUNTDOWN HUD (v1.5 Integrated) ===== */
 .erosion-hud {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 3px 8px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 8px 3px;
   background: rgba(239, 230, 208, 0.08);
   border: 1.5px solid var(--ink-muted);
   border-radius: 4px;
   font-size: 10.5px;
   font-weight: 700;
   color: var(--surface-wood);
-  min-height: 24px;
+}
+
+.erosion-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erosion-round-readout {
+  flex: 0 0 auto;
+  font-family: 'Zen Kaku Gothic New', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.erosion-hud.is-imminent .erosion-round-readout {
+  color: var(--accent-amber);
+}
+
+.erosion-hud.lv-1 .erosion-round-readout,
+.erosion-hud.lv-2 .erosion-round-readout {
+  color: var(--surface-wood);
 }
 
 .erosion-hud.urgent {
@@ -5308,7 +5333,7 @@ html, body {
   border: 2px dashed var(--accent-vermilion);
 }
 
-/* Escalation preview (10R-11R -> 12R 滅-2) overlays lightly on top of lv-1 erosion without obscuring 焦 */
+/* Escalation preview (16R-17R -> 18R 滅-2) overlays lightly on top of lv-1 erosion without obscuring 焦 */
 .erosion-preview-layer.is-lv2 {
   z-index: 1;
   background: transparent;
@@ -5489,6 +5514,135 @@ html, body {
   font-weight: 700;
 }
 
+/* --- v1.5 Continuous Integrated Erosion Gauge (12R / 14R / 16R / 18R) --- */
+.erosion-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.erosion-gauge-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(23, 26, 46, 0.78);
+  border: 1px solid rgba(125, 129, 153, 0.55);
+  overflow: visible;
+}
+
+.erosion-gauge-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  transition: width 0.35s ease;
+  pointer-events: none;
+}
+
+.erosion-gauge-fill.is-calm {
+  background: linear-gradient(90deg, rgba(242, 182, 72, 0.48), var(--accent-amber));
+}
+
+.erosion-gauge-fill.is-imminent {
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-vermilion));
+  box-shadow: 0 0 6px rgba(242, 182, 72, 0.55);
+}
+
+.erosion-gauge-fill.is-lv1 {
+  background: linear-gradient(90deg, var(--accent-amber) 0%, var(--accent-vermilion) 56%, var(--accent-vermilion) 100%);
+  box-shadow: 0 0 6px rgba(226, 85, 63, 0.45);
+}
+
+.erosion-gauge-fill.is-lv2 {
+  background: linear-gradient(90deg, var(--accent-vermilion) 0%, var(--accent-amber) 50%, var(--accent-vermilion) 100%);
+  box-shadow: 0 0 8px rgba(226, 85, 63, 0.75);
+  animation: erosionPulse 2s ease-in-out infinite;
+}
+
+.erosion-gauge-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 1.5px;
+  background: rgba(239, 230, 208, 0.42);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.erosion-gauge-tick.is-end {
+  transform: translateX(-100%);
+}
+
+.erosion-gauge-tick.is-next {
+  background: var(--accent-amber);
+}
+
+.erosion-gauge-tick.next-soon {
+  background: var(--accent-amber);
+  width: 2px;
+}
+
+.erosion-gauge-tick.reached {
+  background: var(--surface-wood);
+}
+
+.erosion-gauge-pip {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1.5px solid var(--bg-night);
+  background: var(--accent-amber);
+  z-index: 3;
+  pointer-events: none;
+  transition: left 0.35s ease;
+}
+
+.erosion-gauge-pip.is-imminent,
+.erosion-gauge-pip.is-lv1,
+.erosion-gauge-pip.is-lv2 {
+  background: var(--surface-wood);
+  border-color: var(--accent-vermilion);
+  box-shadow: 0 0 4px rgba(242, 182, 72, 0.85);
+}
+
+.erosion-gauge-markers {
+  position: relative;
+  width: 100%;
+  height: 13px;
+}
+
+.erosion-gauge-origin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 13px;
+  color: var(--ink-muted);
+  letter-spacing: 0.01em;
+}
+
+.erosion-gauge-marker {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 8px;
+  padding: 1px 4px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.erosion-gauge-marker.is-end {
+  transform: none;
+}
+
 /* --- 3. Smart Cut-in Placement (Top vs Bottom so target pieces stay unobstructed) --- */
 .cutin-host.cutin-top {
   align-items: flex-start;
@@ -5637,6 +5791,24 @@ html, body {
 }
 
 @media (max-height: 700px) and (max-width: 859px) {
+  .erosion-hud {
+    gap: 2px;
+    padding: 3px 6px 2px;
+  }
+
+  .erosion-gauge-track {
+    height: 6px;
+  }
+
+  .erosion-gauge-markers {
+    height: 12px;
+  }
+
+  .erosion-gauge-marker {
+    font-size: 7.5px;
+    padding: 0.5px 3px;
+  }
+
   .erosion-cd-pill {
     font-size: 9px;
     padding: 1px 4px;
@@ -5658,6 +5830,19 @@ html, body {
 }
 
 @media (min-width: 860px) {
+  .erosion-gauge-track {
+    height: 8px;
+  }
+
+  .erosion-gauge-markers {
+    height: 14px;
+  }
+
+  .erosion-gauge-marker {
+    font-size: 8.5px;
+    padding: 1px 5px;
+  }
+
   .erosion-preview-badge {
     font-size: 9px;
     padding: 2px 5px;
