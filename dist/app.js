@@ -380,6 +380,20 @@
   function isNewlyScorchedCell(round, x, y) {
     return erosionDamageAt(round, x, y) > erosionDamageAt(round - 1, x, y);
   }
+  function getErosionPreviewAt(round, x, y) {
+    const cd = getErosionCountdown(round);
+    if (cd.nextRound === null || cd.roundsRemaining === null) return null;
+    const currentDmg = erosionDamageAt(round, x, y);
+    const nextDmg = erosionDamageAt(cd.nextRound, x, y);
+    if (nextDmg <= currentDmg) return null;
+    return {
+      nextRound: cd.nextRound,
+      roundsRemaining: cd.roundsRemaining,
+      nextDamage: nextDmg,
+      imminent: cd.roundsRemaining === 1,
+      isEscalation: currentDmg > 0 && nextDmg === 2
+    };
+  }
   function moveDestinations(state, u) {
     if (u.moveLock > 0 || u.hp <= 0) return [];
     const moveType = getCard(u.cardId).move;
@@ -2340,7 +2354,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C6\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF086R\u6700\u5F8C\u52171\u21928R2\u5217\u76EE1\u219210R\u516815\u30DE\u30B91\u219212R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.3";
+  var APP_VERSION = "v1.4";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -3209,6 +3223,10 @@
       window.clearTimeout(t);
     }
     activeTimers = [];
+    const popLayer = document.getElementById("board-pop-layer");
+    if (popLayer) popLayer.innerHTML = "";
+    const cutinHost = document.getElementById("cutin-host");
+    if (cutinHost) cutinHost.classList.remove("cutin-top");
   }
   function scheduleAnimTimer(fn, delayMs) {
     const id = window.setTimeout(() => {
@@ -3236,9 +3254,14 @@
       return;
     }
     const cutinHost = document.getElementById("cutin-host");
-    if (cutinHost) cutinHost.innerHTML = "";
+    if (cutinHost) {
+      cutinHost.innerHTML = "";
+      cutinHost.classList.remove("cutin-top");
+    }
     const fxLayer = document.getElementById("board-fx-layer");
     if (fxLayer) fxLayer.innerHTML = "";
+    const popLayer = document.getElementById("board-pop-layer");
+    if (popLayer) popLayer.innerHTML = "";
   }
   function navigateTo(screen, opts) {
     clearCpuTimer();
@@ -3378,14 +3401,16 @@
     const hasPush = events.some((e) => e.type === "push");
     const hasSwap = events.some((e) => e.type === "swap");
     const hasDamage = events.some((e) => e.type === "damage");
+    const hasHeal = events.some((e) => e.type === "heal");
     const hasExpand = events.some((e) => e.type === "erosion_expand");
     const hasPassive = events.some((e) => e.type === "passive_trigger");
     const hasTrapTrig = events.some((e) => e.type === "trap_trigger");
     if (hasMove) dur = Math.max(dur, 460);
-    if (hasActive) dur = Math.max(dur, 720);
-    if (hasPush) dur = Math.max(dur, 780);
-    if (hasSwap) dur = Math.max(dur, 760);
-    if (hasDamage && !hasActive) dur = Math.max(dur, 520);
+    if (hasActive) dur = Math.max(dur, 760);
+    if (hasPush) dur = Math.max(dur, 800);
+    if (hasSwap) dur = Math.max(dur, 780);
+    if (hasDamage && !hasActive) dur = Math.max(dur, 660);
+    if (hasHeal && !hasActive) dur = Math.max(dur, 660);
     if (hasPassive || hasTrapTrig) dur += 340;
     if (hasExpand) dur += 280;
     return ms(dur);
@@ -3551,6 +3576,40 @@
       h: cRect.height
     };
   }
+  function getCellCenterInWrap(wrapEl, boardEl, x, y) {
+    const cell = boardEl.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`);
+    if (!cell) return null;
+    const wRect = wrapEl.getBoundingClientRect();
+    const cRect = cell.getBoundingClientRect();
+    return {
+      cx: cRect.left - wRect.left + cRect.width / 2,
+      cy: cRect.top - wRect.top + cRect.height / 2,
+      w: cRect.width,
+      h: cRect.height
+    };
+  }
+  function spawnCombatPop(popLayer, cx, cy, opts) {
+    const el = document.createElement("div");
+    const cls = [
+      "combat-pop",
+      opts.kind === "dmg" ? "is-dmg" : "is-heal",
+      opts.heavy ? "is-heavy" : "",
+      opts.isErosion ? "is-erosion" : "",
+      opts.isDestroyed ? "is-destroyed" : ""
+    ].filter(Boolean).join(" ");
+    el.className = cls;
+    el.style.left = `${cx}px`;
+    el.style.top = `${cy}px`;
+    el.style.setProperty("--pop-delay", `${opts.delayMs}ms`);
+    el.style.setProperty("--pop-dur", `${opts.durMs}ms`);
+    const numText = opts.kind === "dmg" ? `-${opts.amount}` : `+${opts.amount}`;
+    el.innerHTML = `
+    <span class="combat-pop-num">${numText}</span>
+    ${opts.tag ? `<span class="combat-pop-tag">${escapeHtml(opts.tag)}</span>` : ""}
+  `;
+    popLayer.appendChild(el);
+    scheduleAnimTimer(() => el.remove(), opts.delayMs + opts.durMs + 80);
+  }
   function spawnFxTag(fxLayer, x, y, text, kind) {
     const tag = document.createElement("div");
     tag.className = `fx-tag kind-${kind}`;
@@ -3663,6 +3722,8 @@
     if (!events.length) return;
     const boardEl = document.getElementById("board-frame");
     const fxLayer = document.getElementById("board-fx-layer");
+    const popLayer = document.getElementById("board-pop-layer");
+    const wrapEl = popLayer?.parentElement ?? boardEl?.parentElement ?? null;
     const cutins = [];
     for (const ev of events) {
       if (ev.type === "active_use") {
@@ -3700,6 +3761,23 @@
       }
     }
     if (cutins.length > 0) {
+      const cutinHost = document.getElementById("cutin-host");
+      if (cutinHost) {
+        const targetYs = [];
+        for (const ev of events) {
+          if (ev.type === "damage" || ev.type === "heal") {
+            targetYs.push(ev.y);
+          }
+        }
+        if (targetYs.length === 0) {
+          const aEv = events.find((e) => e.type === "active_use");
+          if (aEv && aEv.type === "active_use" && aEv.toY !== void 0) {
+            targetYs.push(aEv.toY);
+          }
+        }
+        const avgY = targetYs.length > 0 ? targetYs.reduce((sum, v) => sum + v, 0) / targetYs.length : 1;
+        cutinHost.classList.toggle("cutin-top", avgY >= 2.5);
+      }
       playCutinQueue(cutins);
     }
     const expandEv = events.find((e) => e.type === "erosion_expand");
@@ -4057,6 +4135,81 @@
         }, ms(150));
       }
     }
+    if (popLayer && wrapEl && (dmgEvents.length > 0 || healEvents.length > 0)) {
+      popLayer.innerHTML = "";
+      const aggDmg = /* @__PURE__ */ new Map();
+      for (const dev of dmgEvents) {
+        if (dev.type !== "damage") continue;
+        const cur = aggDmg.get(dev.uid);
+        if (cur) {
+          cur.amount += dev.amount;
+          cur.destroyed = cur.destroyed || dev.destroyed;
+          cur.isErosion = cur.isErosion || dev.source === "\u4FB5\u98DF";
+          cur.isTrap = cur.isTrap || dev.source === "\u3086\u8650\u306E\u6ABB";
+        } else {
+          aggDmg.set(dev.uid, {
+            uid: dev.uid,
+            x: dev.x,
+            y: dev.y,
+            amount: dev.amount,
+            destroyed: dev.destroyed,
+            isErosion: dev.source === "\u4FB5\u98DF",
+            isTrap: dev.source === "\u3086\u8650\u306E\u6ABB"
+          });
+        }
+      }
+      const aggHeal = /* @__PURE__ */ new Map();
+      for (const hev of healEvents) {
+        if (hev.type !== "heal") continue;
+        const cur = aggHeal.get(hev.uid);
+        if (cur) {
+          cur.amount += hev.amount;
+        } else {
+          aggHeal.set(hev.uid, {
+            uid: hev.uid,
+            x: hev.x,
+            y: hev.y,
+            amount: hev.amount
+          });
+        }
+      }
+      const baseDmgDelay = isRush ? ms(240) : hasActiveAttack ? ms(110) : swapEv ? ms(160) : events.some((e) => e.type === "trap_trigger") ? ms(110) : ms(50);
+      const baseHealDelay = swapEv ? ms(160) : activeEv?.type === "active_use" && activeEv.kind === "heal" ? ms(110) : ms(60);
+      const popDur = ms(1180);
+      for (const d of aggDmg.values()) {
+        const pos = getCellCenterInWrap(wrapEl, boardEl, d.x, d.y);
+        if (!pos) continue;
+        const alsoHealed = aggHeal.has(d.uid);
+        const topRowNudge = d.y === 0 ? 10 : 0;
+        const yOffset = (alsoHealed ? 16 : -4) + topRowNudge;
+        const tag = d.destroyed ? "\u6483\u7834" : d.isErosion ? "\u4FB5\u98DF" : d.isTrap ? "\u7F60" : d.amount >= 3 ? "\u5F37\u6483" : void 0;
+        spawnCombatPop(popLayer, pos.cx, pos.cy + yOffset, {
+          kind: "dmg",
+          amount: d.amount,
+          tag,
+          heavy: d.amount >= 3 || d.destroyed,
+          isErosion: d.isErosion,
+          isDestroyed: d.destroyed,
+          delayMs: baseDmgDelay,
+          durMs: popDur
+        });
+      }
+      for (const h of aggHeal.values()) {
+        const pos = getCellCenterInWrap(wrapEl, boardEl, h.x, h.y);
+        if (!pos) continue;
+        const alsoDamaged = aggDmg.has(h.uid);
+        const topRowNudge = h.y === 0 ? 10 : 0;
+        const yOffset = (alsoDamaged ? -18 : -4) + topRowNudge;
+        spawnCombatPop(popLayer, pos.cx, pos.cy + yOffset, {
+          kind: "heal",
+          amount: h.amount,
+          tag: "\u56DE\u5FA9",
+          heavy: h.amount >= 2,
+          delayMs: baseHealDelay,
+          durMs: popDur
+        });
+      }
+    }
     scheduleAnimTimer(() => {
       if (svg.parentNode) svg.innerHTML = "";
     }, ms(920));
@@ -4177,20 +4330,32 @@
     ];
     const stepsHtml = milestones.map((m) => {
       const reached = st.round >= m.r;
-      const nextSoon = !reached && cd.nextRound === m.r && cd.roundsRemaining === 1;
-      const cls = reached ? "reached" : nextSoon ? "next-soon" : "";
+      const isNext = !reached && cd.nextRound === m.r;
+      const nextSoon = isNext && cd.roundsRemaining === 1;
+      const cls = reached ? "reached" : nextSoon ? "next-soon" : isNext ? "is-next" : "";
       return `<span class="erosion-step ${cls}">${m.label}</span>`;
     }).join("");
+    const isImminent = cd.urgent && cd.nextRound !== null;
     const hudCls = [
       "erosion-hud",
       cd.currentLevel === 1 ? "lv-1" : cd.currentLevel === 2 ? "lv-2" : "",
+      isImminent ? "is-imminent" : "",
       cd.urgent && cd.currentLevel === 0 ? "urgent" : ""
     ].filter(Boolean).join(" ");
+    const nextScopeMap = {
+      6: "\u6700\u5F8C\u5217\u306B\u7126(-1)",
+      8: "2\u5217\u76EE\u3078\u7126(-1)",
+      10: "\u516815\u30DE\u30B9\u7126(-1)",
+      12: "\u516815\u30DE\u30B9\u6EC5(-2)"
+    };
+    const cdPillHtml = cd.nextRound !== null && cd.roundsRemaining !== null ? `<span class="erosion-cd-pill ${isImminent ? "is-imminent" : ""}">${isImminent ? `\u6B21\u5DE1 ${cd.nextRound}R!` : `\u3042\u3068${cd.roundsRemaining}\u5DE1\u2192${cd.nextRound}R`}</span>` : `<span class="erosion-cd-pill is-max">\u6BCE\u5DE1-2</span>`;
+    const descHtml = cd.nextRound !== null ? `<span class="erosion-preview-swatch ${isImminent ? "is-imminent" : ""}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>` : `<span>\u516815\u30DE\u30B9\u6BCE\u5DE12\u30C0\u30E1</span>`;
     return `
     <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}">
       <div class="erosion-hud-left">
         <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
-        <span class="erosion-countdown-text">${escapeHtml(cd.shortText)}</span>
+        ${cdPillHtml}
+        <span class="erosion-countdown-text">${descHtml}</span>
       </div>
       <div class="erosion-steps">${stepsHtml}</div>
     </div>
@@ -4712,17 +4877,12 @@
   function renderBoard(st) {
     const hl = getSelectedUnitHighlights(st);
     const erosionExpanded = ui.animEvents.some((e) => e.type === "erosion_expand");
-    const dmgMap = /* @__PURE__ */ new Map();
-    const healMap = /* @__PURE__ */ new Map();
-    for (const ev of ui.animEvents) {
-      if (ev.type === "damage") dmgMap.set(ev.uid, (dmgMap.get(ev.uid) || 0) + ev.amount);
-      if (ev.type === "heal") healMap.set(ev.uid, (healMap.get(ev.uid) || 0) + ev.amount);
-    }
     let cellsHtml = "";
     for (let y = 0; y < 5; y++) {
       for (let x = 0; x < 3; x++) {
         const key = `${x},${y}`;
         const ero = st.phase === "battle" || st.phase === "end" ? erosionDamageAt(st.round, x, y) : 0;
+        const preview = st.phase === "battle" ? getErosionPreviewAt(st.round, x, y) : null;
         const newlyScorched = erosionExpanded && isNewlyScorchedCell(st.round, x, y);
         const isCenter = y === CENTER_ROW;
         const classes = ["cell", `col-${x}`, `row-${y}`];
@@ -4730,6 +4890,11 @@
         if (ero === 1) classes.push("erosion-1");
         if (ero === 2) classes.push("erosion-2");
         if (newlyScorched) classes.push("erosion-newly-scorched");
+        if (preview) {
+          classes.push("erosion-preview");
+          if (preview.imminent) classes.push("erosion-preview-imminent");
+          if (preview.isEscalation) classes.push("erosion-preview-lv2");
+        }
         const u = unitAt(st, x, y);
         const ghost = !u ? ui.destroyedGhosts.find((g) => g.x === x && g.y === y) : void 0;
         const trap = st.traps.find((t) => t.x === x && t.y === y);
@@ -4788,12 +4953,6 @@
             targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
           }
           if (u) {
-            let popHtml = "";
-            if (dmgMap.has(u.uid)) {
-              popHtml = `<div class="float-pop dmg">-${dmgMap.get(u.uid)}</div>`;
-            } else if (healMap.has(u.uid)) {
-              popHtml = `<div class="float-pop heal">+${healMap.get(u.uid)}</div>`;
-            }
             innerContent = renderPieceHtml(u.cardId, u.side, {
               hp: u.hp,
               maxhp: u.maxhp,
@@ -4802,16 +4961,14 @@
               charged: u.charged,
               sealed: u.sealed,
               moveLock: u.moveLock,
-              centerCount: u.centerCount,
-              popHtml
+              centerCount: u.centerCount
             });
           } else if (ghost) {
             innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
               hp: 0,
               maxhp: ghost.unit.maxhp,
               uid: ghost.unit.uid,
-              isDefeatedGhost: true,
-              popHtml: `<div class="float-pop dmg">-${ghost.damage}</div>`
+              isDefeatedGhost: true
             });
           }
         }
@@ -4821,10 +4978,29 @@
                <span class="erosion-watermark-kanji">${ero === 2 ? "\u6EC5" : "\u7126"}</span>
                <span class="erosion-watermark-sub">\u4FB5\u98DF${ero}</span>
              </div>` : "";
+        let previewHtml = "";
+        if (preview) {
+          const pLayerCls = [
+            "erosion-preview-layer",
+            preview.imminent ? "is-imminent" : "",
+            preview.isEscalation ? "is-lv2" : ""
+          ].filter(Boolean).join(" ");
+          const badgeText = preview.isEscalation ? preview.imminent ? "\u6B21\u6EC5-2" : "12R\u6EC5-2" : preview.imminent ? `\u6B21${preview.nextRound}R\u7126` : `${preview.nextRound}R\u7126`;
+          const centerHint = ero === 0 && !u && !ghost ? `<div class="erosion-preview-watermark ${preview.imminent ? "is-imminent" : ""}">
+                 <span class="erosion-preview-round">${preview.nextRound}R\u4E88\u544A</span>
+                 <span class="erosion-preview-dmg">\u7126 -${preview.nextDamage}</span>
+               </div>` : "";
+          previewHtml = `
+          <div class="${pLayerCls}"></div>
+          ${centerHint}
+          <span class="erosion-preview-badge ${preview.imminent ? "is-imminent" : ""} ${preview.isEscalation ? "is-lv2" : ""}">${badgeText}</span>
+        `;
+        }
         const trapBadge = trap ? `<span class="trap-badge ${trap.side === "A" ? "own-trap" : ""}">\u7F60</span>` : "";
         cellsHtml += `
         <div class="${classes.join(" ")}" data-x="${x}" data-y="${y}" ${cellAction}>
           ${watermark}
+          ${previewHtml}
           ${innerContent}
           ${trapBadge}
           ${targetTagHtml}
@@ -4843,6 +5019,7 @@
       </div>
       <div class="round-toast-host" id="round-toast-host"></div>
       <div class="cutin-host" id="cutin-host"></div>
+      <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
       ${showSkipChip ? `<button class="cpu-skip-chip" data-action="skip-anim">\u6F14\u51FA\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>` : ""}
     </div>
   `;
