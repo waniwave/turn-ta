@@ -18,7 +18,12 @@ import {
   erosionDamageAt,
   frontDir,
   getAllActions,
+  getChougouDamageBonusAt,
+  hasAdjacentBurntOnion,
+  hasAdjacentTurmericAt,
   inBoard,
+  isChougouActive,
+  isPassiveDisabled,
   manhattan,
   otherSide,
   unitAt,
@@ -71,11 +76,20 @@ function makePool(
   if (lottery === 'competitive') {
     const threats = cards.filter((c) => c.threat && pool.includes(c.id));
     let budget = threats.length === 0 ? 0 : threats.length === 1 ? 2 : 3;
+    const isExp01Only = expansionIds.length === 1 && expansionIds[0] === 'exp01';
     for (const t of threats) {
       if (budget <= 0) break;
       const counters = cards
         .filter((c) => (c.counters || []).includes(t.id))
         .map((c) => c.id);
+      if (!isExp01Only && counters.length > 1) {
+        for (let i = counters.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          const tmp = counters[i];
+          counters[i] = counters[j];
+          counters[j] = tmp;
+        }
+      }
       let have = counters.filter((id) => pool.includes(id)).length;
       for (const cid of counters) {
         if (have >= 2 || budget <= 0) break;
@@ -153,7 +167,7 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
     lastEvents: [],
     rngState,
     nextUid: 1,
-    stats: { karaageHits: 0, nekoHits: 0 },
+    stats: { karaageHits: 0, nekoHits: 0, chougouCount: 0, curryTransformCount: 0 },
   };
 }
 
@@ -169,46 +183,75 @@ function findUnit(st: GameState, uid: string | undefined): UnitState | undefined
   return st.units.find((u) => u.uid === uid && u.hp > 0);
 }
 
+function unitDisplayName(u: UnitState): string {
+  return u.isCurry ? 'カレー' : getCard(u.cardId).name;
+}
+
 function applyDamage(
   st: GameState,
   u: UnitState,
   amount: number,
   source: string,
-  opts: { passive?: boolean; bySide?: Side } = {},
+  opts: { passive?: boolean; aoe?: boolean; bySide?: Side; isErosion?: boolean } = {},
 ): number {
   if (u.hp <= 0 || amount <= 0) return 0;
-  if (opts.passive) {
+  if (opts.passive || opts.aoe) {
     const kekkai = aliveUnits(st, u.side).find(
-      (a) => a.cardId === 'kekkai' && a.uid !== u.uid && a.x === u.x,
+      (a) => a.cardId === 'kekkai' && a.uid !== u.uid && a.x === u.x && !isPassiveDisabled(a),
     );
     if (kekkai) {
-      st.log.push(`「宿の結界」が「${getCard(u.cardId).name}」を守った`);
+      st.log.push(`「宿の結界」が「${unitDisplayName(u)}」を守った`);
       st.lastEvents.push({ type: 'kekkai_block', uid: u.uid, cardId: u.cardId });
       return 0;
     }
   }
-  u.hp -= amount;
+  let finalAmount = amount;
+  if (!opts.isErosion && hasAdjacentBurntOnion(st, u)) {
+    const onion = aliveUnits(st, u.side).find(
+      (a) =>
+        a.uid !== u.uid &&
+        a.cardId === 'burnt_onion' &&
+        !isPassiveDisabled(a) &&
+        manhattan(u, a) === 1,
+    );
+    finalAmount = Math.max(0, finalAmount - 1);
+    st.log.push(`「鍋の底で焦げた玉ねぎ」が「${unitDisplayName(u)}」の被ダメージを1軽減`);
+    if (onion) {
+      st.lastEvents.push({
+        type: 'passive_trigger',
+        uid: onion.uid,
+        side: onion.side,
+        cardId: onion.cardId,
+        cardName: getCard(onion.cardId).name,
+        effectName: '被ダメージ-1',
+      });
+    }
+    if (finalAmount <= 0) {
+      return 0;
+    }
+  }
+  u.hp -= finalAmount;
   const destroyed = u.hp <= 0;
   st.log.push(
-    `「${getCard(u.cardId).name}」に${amount}ダメージ（${source}）残HP${Math.max(u.hp, 0)}`,
+    `「${unitDisplayName(u)}」に${finalAmount}ダメージ（${source}）残HP${Math.max(u.hp, 0)}`,
   );
   st.lastEvents.push({
     type: 'damage',
     uid: u.uid,
     cardId: u.cardId,
-    amount,
+    amount: finalAmount,
     source,
     destroyed,
     x: u.x,
     y: u.y,
   });
   if (destroyed) {
-    st.log.push(`「${getCard(u.cardId).name}」破壊`);
+    st.log.push(`「${unitDisplayName(u)}」破壊`);
     if (opts.bySide) {
       st.kills[opts.bySide]++;
     }
   }
-  return amount;
+  return finalAmount;
 }
 
 function checkTrap(st: GameState, u: UnitState): void {
@@ -217,19 +260,29 @@ function checkTrap(st: GameState, u: UnitState): void {
     (t) => t.x === u.x && t.y === u.y && t.side !== u.side,
   );
   if (idx >= 0) {
+    const trap = st.traps[idx];
+    const kind = trap.kind ?? 'ori';
     st.traps.splice(idx, 1);
-    st.log.push(`「${getCard(u.cardId).name}」が罠を踏んだ`);
+    st.log.push(`「${unitDisplayName(u)}」が罠を踏んだ`);
     st.lastEvents.push({
       type: 'trap_trigger',
       uid: u.uid,
       cardId: u.cardId,
       x: u.x,
       y: u.y,
+      kind,
     });
-    applyDamage(st, u, 3, 'ゆ虐の檻');
-    u.moveLock = 2;
-    if (u.hp > 0) {
-      st.lastEvents.push({ type: 'status', uid: u.uid, status: 'moveLock' });
+    if (kind === 'corridor') {
+      applyDamage(st, u, 2, '給食のカレーのにおいがする廊下', { bySide: trap.side });
+      if (u.hp > 0) {
+        pushUnit(st, u, 0, frontDir(trap.side), 'push');
+      }
+    } else {
+      applyDamage(st, u, 3, 'ゆ虐の檻');
+      u.moveLock = 2;
+      if (u.hp > 0) {
+        st.lastEvents.push({ type: 'status', uid: u.uid, status: 'moveLock' });
+      }
     }
   }
 }
@@ -311,7 +364,15 @@ function checkWin(st: GameState, causeHint?: 'erosion'): boolean {
     let detail: WinDetail = st.winReason || 'annihilation';
     if (causeHint === 'erosion' && st.lastEvents.some((e) => e.type === 'erosion_tick')) {
       detail = 'erosion';
-    } else if (st.lastEvents.some((e) => e.type === 'trap_trigger') && st.lastEvents.some((e) => e.type === 'damage' && e.destroyed && e.source === 'ゆ虐の檻')) {
+    } else if (
+      st.lastEvents.some((e) => e.type === 'trap_trigger') &&
+      st.lastEvents.some(
+        (e) =>
+          e.type === 'damage' &&
+          e.destroyed &&
+          (e.source === 'ゆ虐の檻' || e.source === '給食のカレーのにおいがする廊下'),
+      )
+    ) {
       detail = 'trap';
     }
     st.winDetail = detail;
@@ -331,7 +392,9 @@ function checkWin(st: GameState, causeHint?: 'erosion'): boolean {
 
 function executeEndRound(st: GameState): void {
   // ター角 passive
-  for (const u of aliveUnits(st).filter((a) => a.cardId === 'taakaku')) {
+  for (const u of aliveUnits(st).filter(
+    (a) => a.cardId === 'taakaku' && !isPassiveDisabled(a),
+  )) {
     const centerFoes = aliveUnits(st, otherSide(u.side)).filter(
       (foe) => foe.y === CENTER_ROW,
     );
@@ -359,7 +422,7 @@ function executeEndRound(st: GameState): void {
     st.log.push(`侵食ペナルティ（R${st.round}終了時）`);
     const damagedUids: string[] = [];
     for (const { u, d } of targets) {
-      applyDamage(st, u, d, '侵食', { bySide: otherSide(u.side) });
+      applyDamage(st, u, d, '侵食', { bySide: otherSide(u.side), isErosion: true });
       damagedUids.push(u.uid);
     }
     st.lastEvents.push({
@@ -376,7 +439,7 @@ function emitActiveUse(
   u: UnitState,
   effectName: string,
   kind: ActiveEffectKind,
-  opts: { targetUid?: string; toX?: number; toY?: number } = {},
+  opts: { targetUid?: string; toX?: number; toY?: number; chougou?: boolean } = {},
 ): void {
   const card = getCard(u.cardId);
   st.lastEvents.push({
@@ -384,7 +447,7 @@ function emitActiveUse(
     uid: u.uid,
     side: u.side,
     cardId: u.cardId,
-    cardName: card.name,
+    cardName: unitDisplayName(u),
     effectName,
     targetUid: opts.targetUid,
     fromX: u.x,
@@ -393,6 +456,7 @@ function emitActiveUse(
     toY: opts.toY,
     isThreat: !!card.threat,
     kind,
+    chougou: opts.chougou,
   });
 }
 
@@ -701,6 +765,460 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
         applyDamage(st, target, 3, 'レオンの弾丸', { bySide: u.side });
       }
       break;
+
+    // ===== EXP02 カレー編（18枚） =====
+    case 'turmeric_rice':
+      if (target && target.side !== u.side) {
+        if (u.isCurry) {
+          emitActiveUse(st, u, 'カレー（隣接3ダメ）', 'attack', {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          });
+          applyDamage(st, target, 3, 'カレー', { bySide: u.side });
+        } else {
+          const chougou = isChougouActive(st, u);
+          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+          const dmg = 1 + bonus;
+          if (chougou) {
+            st.stats.chougouCount++;
+            st.stats.curryTransformCount++;
+            const withTurmeric = hasAdjacentTurmericAt(st, u, u.x, u.y);
+            emitActiveUse(
+              st,
+              u,
+              withTurmeric
+                ? `調合・『カレー』変身（HP6全回復＋${dmg}ダメ）`
+                : `調合・『カレー』変身（HP+2＋${dmg}ダメ）`,
+              'transform',
+              {
+                targetUid: target.uid,
+                toX: target.x,
+                toY: target.y,
+                chougou: true,
+              },
+            );
+            applyDamage(st, target, dmg, 'ターメリックライス（調合）', { bySide: u.side });
+            u.isCurry = true;
+            u.maxhp = 6;
+            const beforeHp = u.hp;
+            u.hp = withTurmeric ? 6 : Math.min(6, u.hp + 2);
+            st.log.push(
+              withTurmeric
+                ? `『ターメリックライス』が『ターメリック』と調合し『カレー』に変身！（HP6全回復）`
+                : `『ターメリックライス』が調合で『カレー』に変身！（HP${beforeHp}→${u.hp}/6）`,
+            );
+            st.lastEvents.push({
+              type: 'curry_transform',
+              uid: u.uid,
+              side: u.side,
+              hp: u.hp,
+              fullHeal: withTurmeric,
+            });
+            if (u.hp > beforeHp) {
+              st.lastEvents.push({
+                type: 'heal',
+                uid: u.uid,
+                cardId: u.cardId,
+                amount: u.hp - beforeHp,
+                x: u.x,
+                y: u.y,
+              });
+            }
+          } else {
+            emitActiveUse(st, u, 'ライス打ち（1ダメ）', 'attack', {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+            });
+            applyDamage(st, target, 1, 'ターメリックライス', { bySide: u.side });
+          }
+        }
+      }
+      break;
+
+    case 'spicy_thali': {
+      const chougou = isChougouActive(st, u);
+      const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+      const fy = u.y + frontDir(u.side);
+      if (chougou) {
+        if (inBoard(u.x, fy)) {
+          const hits = aliveUnits(st, otherSide(u.side)).filter(
+            (f) => f.y === fy && Math.abs(f.x - u.x) <= 1,
+          );
+          if (hits.length > 0) {
+            st.stats.chougouCount++;
+            const dmg = 2 + bonus;
+            emitActiveUse(st, u, `調合・横3マス激辛（${dmg}ダメ）`, 'aoe', {
+              targetUid: hits[0].uid,
+              toX: u.x,
+              toY: fy,
+              chougou: true,
+            });
+            for (const f of hits) {
+              applyDamage(st, f, dmg, '激辛ターリー（調合範囲）', {
+                aoe: true,
+                bySide: u.side,
+              });
+            }
+          }
+        }
+      } else if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '激辛前撃（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, '激辛ターリー', { bySide: u.side });
+      }
+      break;
+    }
+
+    case 'second_day_pot':
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 3 : 2) + bonus;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・二日目の煮込み（${dmg}ダメ）` : '煮込み射撃（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        applyDamage(st, target, dmg, '二日目の鍋', { bySide: u.side });
+      }
+      break;
+
+    case 'fukujinzuke':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '赤汁押し出し（1ダメ＋押出）', 'push', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 1, '福神漬けの赤すぎる汁', { bySide: u.side });
+        if (target.hp > 0) {
+          const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+          const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+          pushUnit(st, target, dx, dy, 'push');
+        }
+      }
+      break;
+
+    case 'rakkyo':
+      if (target && target.side !== u.side) {
+        const isSpecial = Boolean(target.isCurry) || target.hp >= 6;
+        const dmg = isSpecial ? 4 : 2;
+        emitActiveUse(
+          st,
+          u,
+          isSpecial ? 'カレー/HP6特効（4ダメ）' : 'らっきょう打ち（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, 'らっきょうを最後まで残す人', { bySide: u.side });
+      }
+      break;
+
+    case 'hard_rice':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '硬米打撃（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, 'スプーンが曲がるほど硬い米', { bySide: u.side });
+      }
+      break;
+
+    case 'free_naan':
+      if (target && target.side !== u.side) {
+        const isAdj = manhattan(u, target) === 1;
+        const dmg = isAdj ? 2 : 1;
+        emitActiveUse(
+          st,
+          u,
+          isAdj ? '至近おかわり（隣接2ダメ）' : 'おかわり引き寄せ（引寄＋1ダメ）',
+          isAdj ? 'attack' : 'pull',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, 'ナンおかわり無料に釣られた客', { bySide: u.side });
+        if (target.hp > 0 && !isAdj) {
+          pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
+        }
+      }
+      break;
+
+    case 'water_drinker':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '味覚麻痺（2ダメ＋強化・パッシブ封じ）', 'seal', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, '水を飲みすぎて味覚が死んだ客', { bySide: u.side });
+        target.buffSealed = 2;
+        if (target.charged) target.charged = false;
+        if (target.hp > 0) {
+          st.lastEvents.push({ type: 'status', uid: target.uid, status: 'buffSealed' });
+        }
+      }
+      break;
+
+    case 'turmeric':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, 'ターメリック打撃（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, 'ターメリック', { bySide: u.side });
+      }
+      break;
+
+    case 'empty_retort':
+      if (action.x !== undefined && action.y !== undefined && target && target.side !== u.side) {
+        moveUnitTo(st, u, action.x, action.y);
+        if (u.hp > 0) {
+          const chougou = isChougouActive(st, u);
+          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+          const dmg = (chougou ? 2 : 1) + bonus;
+          if (chougou) st.stats.chougouCount++;
+          emitActiveUse(
+            st,
+            u,
+            chougou ? `調合・レトルト突進（${dmg}ダメ）` : 'レトルト突進（移動＋1ダメ）',
+            'rush',
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              chougou,
+            },
+          );
+          applyDamage(st, target, dmg, '具のないレトルト', { bySide: u.side });
+        }
+      }
+      break;
+
+    case 'instant_coffee':
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 2 : 1) + bonus;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・隠し味拘束（${dmg}ダメ＋移動不可）` : '隠し味射撃（1ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        applyDamage(st, target, dmg, '隠し味のインスタントコーヒー', { bySide: u.side });
+        if (chougou && target.hp > 0) {
+          target.moveLock = 2;
+          st.lastEvents.push({ type: 'status', uid: target.uid, status: 'moveLock' });
+        }
+      }
+      break;
+
+    case 'wrong_ratio':
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const dmg = 2 + bonus;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・偏配押し出し（${dmg}ダメ＋押出）` : '偏配打ち（2ダメ）',
+          chougou ? 'push' : 'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        applyDamage(st, target, dmg, 'ルーとご飯の配分を間違えた皿', { bySide: u.side });
+        if (chougou && target.hp > 0) {
+          pushUnit(st, target, 0, frontDir(u.side), 'push');
+        }
+      }
+      break;
+
+    case 'big_naan':
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const dmg = 1 + bonus;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・焼きたて大ナン（${dmg}ダメ＋自2回復）` : 'ナン打ち（1ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        applyDamage(st, target, dmg, '焼きたてのナン（でかい）', { bySide: u.side });
+        if (chougou && u.hp > 0) {
+          const before = u.hp;
+          u.hp = Math.min(u.maxhp, u.hp + 2);
+          const healed = u.hp - before;
+          if (healed > 0) {
+            st.log.push(`「${unitDisplayName(u)}」回復 残HP${u.hp}`);
+            st.lastEvents.push({
+              type: 'heal',
+              uid: u.uid,
+              cardId: u.cardId,
+              amount: healed,
+              x: u.x,
+              y: u.y,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'garam_masala':
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 3 : 2) + bonus;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        applyDamage(st, target, dmg, 'ガラムマサラの蓋が外れた瞬間', { bySide: u.side });
+      }
+      break;
+
+    case 'school_corridor':
+      if (action.x !== undefined && action.y !== undefined) {
+        if (
+          inBoard(action.x, action.y) &&
+          !unitAt(st, action.x, action.y) &&
+          !st.traps.some((t) => t.x === action.x && t.y === action.y)
+        ) {
+          emitActiveUse(st, u, '罠設置（給食カレー廊下）', 'trap', {
+            toX: action.x,
+            toY: action.y,
+          });
+          st.traps.push({
+            id: `trap_${st.nextUid++}`,
+            x: action.x,
+            y: action.y,
+            side: u.side,
+            kind: 'corridor',
+          });
+          st.log.push(`罠（カレー廊下）を(${action.x + 1},${action.y + 1})に設置`);
+          st.lastEvents.push({
+            type: 'trap_set',
+            x: action.x,
+            y: action.y,
+            side: u.side,
+            kind: 'corridor',
+          });
+        }
+      }
+      break;
+
+    case 'sweet_lassi':
+      if (target && target.side === u.side && target.uid !== u.uid) {
+        const chougou = isChougouActive(st, u);
+        const healAmt = chougou ? 3 : 2;
+        if (chougou) st.stats.chougouCount++;
+        emitActiveUse(
+          st,
+          u,
+          chougou ? `調合・極甘ラッシー（味方${healAmt}回復）` : 'ラッシー（味方2回復）',
+          'heal',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            chougou,
+          },
+        );
+        const before = target.hp;
+        target.hp = Math.min(target.maxhp, target.hp + healAmt);
+        const healed = target.hp - before;
+        st.log.push(`「${unitDisplayName(target)}」回復 残HP${target.hp}`);
+        if (healed > 0) {
+          st.lastEvents.push({
+            type: 'heal',
+            uid: target.uid,
+            cardId: target.cardId,
+            amount: healed,
+            x: target.x,
+            y: target.y,
+          });
+        }
+      }
+      break;
+
+    case 'burnt_onion':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '焦げ玉ねぎ射撃（1ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 1, '鍋の底で焦げた玉ねぎ', { bySide: u.side });
+      }
+      break;
+
+    case 'spice_100':
+      if (target && target.side !== u.side) {
+        const dmg = u.hp <= 2 ? 3 : 2;
+        emitActiveUse(
+          st,
+          u,
+          dmg === 3 ? '無言の背水撃（3ダメ）' : '激辛打撃（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, '辛さレベル100を頼んで無言になる男', { bySide: u.side });
+      }
+      break;
   }
 }
 
@@ -778,8 +1296,10 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
         maxhp: card.hp,
         charged: false,
         sealed: 0,
+        buffSealed: 0,
         moveLock: 0,
         centerCount: 0,
+        isCurry: false,
       });
       placements.push({ cardId, x, y });
     }
@@ -925,6 +1445,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   st.turnSide = otherSide(currentSide);
   for (const u of aliveUnits(st, st.turnSide)) {
     if (u.sealed > 0) u.sealed--;
+    if (u.buffSealed && u.buffSealed > 0) u.buffSealed--;
     if (u.moveLock > 0) u.moveLock--;
   }
 
