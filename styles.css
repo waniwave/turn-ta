@@ -325,8 +325,18 @@ html, body {
   min-width: 0;
 }
 
-.pick-strip.enemy { border-color: var(--accent-vermilion); }
-.pick-strip.player { border-color: var(--accent-teal); }
+.pick-strip.enemy {
+  border-color: var(--accent-vermilion);
+  background: linear-gradient(180deg, rgba(226, 85, 63, 0.14) 0%, var(--bg-night) 100%);
+}
+.pick-strip.enemy.is-story-fixed {
+  border-width: 2px;
+  box-shadow: inset 0 0 0 1px rgba(226, 85, 63, 0.35);
+}
+.pick-strip.player {
+  border-color: var(--accent-teal);
+  background: linear-gradient(180deg, rgba(42, 161, 152, 0.12) 0%, var(--bg-night) 100%);
+}
 .pick-strip.active-turn {
   box-shadow: 0 0 0 1.5px var(--accent-amber);
 }
@@ -335,9 +345,46 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 4px;
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
+}
+
+.pick-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-hanko {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 2px;
+  border: 1.5px solid currentColor;
+  flex-shrink: 0;
+}
+
+.strip-hanko.enemy {
+  color: var(--surface-wood);
+  background: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+}
+
+.strip-hanko.player {
+  color: var(--bg-night);
+  background: var(--accent-teal);
+  border-color: var(--accent-teal);
 }
 
 .pick-strip.enemy .pick-strip-head { color: var(--accent-vermilion); }
@@ -350,6 +397,7 @@ html, body {
 }
 
 .pick-slot {
+  position: relative;
   height: 34px;
   border: 1.5px dashed var(--ink-muted);
   border-radius: 3px;
@@ -373,6 +421,31 @@ html, body {
   cursor: pointer;
   justify-content: flex-start;
   padding: 2px 3px;
+}
+
+.pick-slot.filled.is-enemy-slot {
+  border: 2px solid var(--accent-vermilion);
+  box-shadow: inset 0 0 0 1px rgba(226, 85, 63, 0.3);
+}
+
+.pick-slot.filled.is-player-slot {
+  border: 2px solid var(--accent-teal);
+}
+
+.pick-slot-hanko {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 7px;
+  line-height: 1;
+  padding: 1px 2.5px;
+  color: var(--accent-vermilion);
+  background: rgba(23, 26, 46, 0.92);
+  border: 1px solid var(--accent-vermilion);
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .pick-slot.filled.is-threat {
@@ -445,11 +518,34 @@ html, body {
 }
 
 .draft-card.picked {
-  opacity: 0.56;
+  opacity: 1;
 }
 
-.draft-card.picked.focused {
-  opacity: 0.92;
+.draft-card.picked-enemy {
+  border-color: var(--accent-vermilion);
+  outline: 2px solid var(--accent-vermilion);
+  box-shadow: inset 0 0 0 2px var(--accent-vermilion);
+}
+
+.draft-card.picked-player {
+  border-color: var(--accent-teal);
+  outline: 2px solid var(--accent-teal);
+  box-shadow: inset 0 0 0 2px var(--accent-teal);
+}
+
+.draft-card.is-story-enemy-fixed {
+  border-color: var(--accent-vermilion);
+  outline: 2px solid var(--accent-vermilion);
+  box-shadow: inset 0 0 0 2px var(--accent-vermilion);
+}
+
+.draft-card.is-story-enemy-fixed.is-story-rec {
+  box-shadow: inset 0 0 0 2px var(--accent-vermilion);
+}
+
+.draft-card.picked.focused,
+.draft-card.is-story-enemy-fixed.focused {
+  outline: 3px solid var(--accent-amber);
 }
 
 .draft-card-top {
@@ -556,16 +652,57 @@ html, body {
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  z-index: 3;
+}
+
+.picked-stamp.side-A {
+  background: rgba(16, 36, 42, 0.48);
+}
+
+.picked-stamp.side-B {
+  background: rgba(14, 15, 28, 0.58);
+}
+
+.draft-card.focused .picked-stamp.side-A {
+  background: rgba(16, 36, 42, 0.28);
+}
+
+.draft-card.focused .picked-stamp.side-B {
+  background: rgba(14, 15, 28, 0.36);
+}
+
+.picked-stamp.is-story-fixed-stamp {
+  background: rgba(14, 15, 28, 0.34);
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 5px;
+}
+
+.draft-card.focused .picked-stamp.is-story-fixed-stamp {
+  background: rgba(14, 15, 28, 0.16);
 }
 
 .picked-stamp-mark {
   font-family: 'Dela Gothic One', sans-serif;
-  font-size: 14px;
-  padding: 2px 8px;
-  border: 2.5px solid currentColor;
-  border-radius: 3px;
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  padding: 5px 12px;
+  border: 3px solid currentColor;
+  border-radius: 4px;
   transform: rotate(-12deg);
-  background: var(--night-85);
+  background: rgba(23, 26, 46, 0.94);
+  box-shadow:
+    inset 0 0 0 1.5px currentColor,
+    0 3px 10px rgba(0, 0, 0, 0.55);
+}
+
+.picked-stamp.is-story-fixed-stamp .picked-stamp-mark {
+  font-size: 16px;
+  padding: 4px 9px;
+  border-width: 2.5px;
+  transform: rotate(-10deg);
 }
 
 .picked-stamp.side-A .picked-stamp-mark {
@@ -2645,10 +2782,20 @@ html, body {
 
 .title-logo-lockup {
   position: relative;
+  margin: 0;
   display: inline-flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 0 18px 8px;
+  padding: 0;
+}
+
+.title-logo-img {
+  display: block;
+  width: 144px;
+  height: 144px;
+  object-fit: contain;
+  margin: -18px 0 -10px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.48));
 }
 
 .title-main-logo {
@@ -3730,6 +3877,12 @@ html, body {
 
 /* Desktop responsive enhancements for v0.9 screens */
 @media (min-width: 860px) {
+  .title-logo-img {
+    width: 168px;
+    height: 168px;
+    margin: -20px 0 -12px;
+  }
+
   .dex-top-controls {
     flex-direction: row;
     align-items: center;
@@ -3764,6 +3917,12 @@ html, body {
 
   .title-main-logo {
     font-size: 38px;
+  }
+
+  .title-logo-img {
+    width: 108px;
+    height: 108px;
+    margin: -14px 0 -8px;
   }
 
   .title-catchcopy {
@@ -4797,4 +4956,4 @@ html, body {
   }
 }
 
-.title-logo-img{height:clamp(110px,26vw,150px);width:auto;display:block;margin:0 auto;}
+.title-logo-img{height:clamp(190px,44vw,260px);width:auto;display:block;margin:0 auto;}
