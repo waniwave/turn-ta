@@ -89,8 +89,8 @@ export const STORY_EPISODES: StoryEpisode[] = [
       'nafuda',
       'taakaku',
     ],
-    recommendedCards: ['karaage', 'neko', 'celebu'],
-    draftHint: '札を3枚選択（唐揚げコンボ・猫パンチ・ターマー等が揃います）',
+    recommendedCards: ['karaage', 'doctor', 'taakaku'],
+    draftHint: '札を3枚選択（唐揚げコンボ・ドクターム・ター角の組み合わせが安定します）',
     battleFirst: 'A',
     intro: [
       {
