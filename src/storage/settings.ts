@@ -1,8 +1,9 @@
-import type { LotteryMode } from '../types.ts';
+import type { ExpansionPreset, LotteryMode } from '../types.ts';
 
 export interface PersistedSettings {
   muted: boolean;
   animSpeed: 'normal' | 'fast';
+  expansionPreset: ExpansionPreset;
   lottery: LotteryMode;
   killsToWin: 3 | 2;
   /** ストーリー第1戦クリア済みフラグ（初回誘導バッジ解除へ連動） */
@@ -18,6 +19,7 @@ const STORAGE_KEY = 'turn_ta_settings_v1';
 export const DEFAULT_SETTINGS: PersistedSettings = {
   muted: false,
   animSpeed: 'normal',
+  expansionPreset: 'exp01',
   lottery: 'competitive',
   killsToWin: 3,
   storyFirstClear: false,
@@ -41,9 +43,14 @@ export function loadPersistedSettings(): PersistedSettings {
     const clearedSet = new Set<number>(rawCleared);
     if (parsed.storyFirstClear) clearedSet.add(1);
     const storyClearedEpisodes = [...clearedSet].sort((a, b) => a - b);
+    const expansionPreset: ExpansionPreset =
+      parsed.expansionPreset === 'exp02' || parsed.expansionPreset === 'mixed'
+        ? parsed.expansionPreset
+        : 'exp01';
     return {
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
       animSpeed: parsed.animSpeed === 'fast' ? 'fast' : 'normal',
+      expansionPreset,
       lottery: parsed.lottery === 'random' ? 'random' : 'competitive',
       killsToWin: parsed.killsToWin === 2 ? 2 : 3,
       storyFirstClear: storyClearedEpisodes.includes(1),
