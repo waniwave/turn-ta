@@ -1,4 +1,4 @@
-import type { Side } from '../types.ts';
+import type { CpuDifficulty, Side } from '../types.ts';
 
 export type StorySceneId = 'entrance' | 'bath' | 'hall' | 'annex';
 
@@ -39,6 +39,8 @@ export interface StoryEpisode {
   sceneLabel: string;
   /** Fixed 3-card CPU composition per script specification */
   cpuPicks: [string, string, string];
+  /** Tiered tutorial CPU difficulty (normal match CPU stays unchanged) */
+  cpuDifficulty: CpuDifficulty;
   /** Guided 9-card 3x3 draft pool guaranteeing the script-specified player cards */
   playerDraftPool: [
     string,
@@ -78,6 +80,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
     scene: 'entrance',
     sceneLabel: 'ター宿・玄関廊下',
     cpuPicks: ['karaage', 'neko', 'celebu'],
+    cpuDifficulty: 'story1',
     playerDraftPool: [
       'karaage',
       'neko',
@@ -90,7 +93,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
       'taakaku',
     ],
     recommendedCards: ['karaage', 'doctor', 'taakaku'],
-    draftHint: '札を3枚選択（唐揚げコンボ・ドクターム・ター角の組み合わせが安定します）',
+    draftHint: '札を3枚選択（推奨：唐揚げコンボ・ドクターム・ター角など）',
     battleFirst: 'A',
     intro: [
       {
@@ -251,6 +254,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
     scene: 'bath',
     sceneLabel: '大浴場前の廊下',
     cpuPicks: ['ham', 'ishi', 'doctor'],
+    cpuDifficulty: 'story2',
     playerDraftPool: [
       'wani',
       'sokudo',
@@ -400,6 +404,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
     scene: 'hall',
     sceneLabel: '天井の見えない大広間',
     cpuPicks: ['sasaki', 'kekkai', 'nafuda'],
+    cpuDifficulty: 'story3',
     playerDraftPool: [
       'kisei',
       'taakaku',
@@ -538,6 +543,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
     scene: 'annex',
     sceneLabel: '宿の最奥の離れ',
     cpuPicks: ['maap', 'neko', 'uyu'],
+    cpuDifficulty: 'story4',
     playerDraftPool: [
       'soutou',
       'wani',
