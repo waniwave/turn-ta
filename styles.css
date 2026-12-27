@@ -6499,6 +6499,29 @@ html, body {
   box-shadow: 0 0 12px rgba(242, 182, 72, 0.75);
 }
 
+.ep2-erosion-tip {
+  border-color: var(--accent-vermilion);
+  box-shadow: 0 0 0 1.5px rgba(242, 182, 72, 0.5), 0 2px 6px rgba(23, 26, 46, 0.45);
+}
+
+.ep2-erosion-tag {
+  color: var(--accent-vermilion);
+  font-weight: 700;
+}
+
+.ep2-erosion-dismiss {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border-color: var(--bg-night);
+}
+
+.ep2-erosion-dismiss:hover,
+.ep2-erosion-dismiss:active {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
 @keyframes tutPulseGlow {
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.12); }
