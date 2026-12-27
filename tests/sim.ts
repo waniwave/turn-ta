@@ -60,9 +60,9 @@ const drawRate = ((draws / GAMES) * 100).toFixed(1);
 const sasakiRate = ((sasakiWins / GAMES) * 100).toFixed(1);
 const draftFirstRate = ((draftFirstWins / decided) * 100).toFixed(1);
 
-console.log(`Simulated ${GAMES} games (competitive, 3 kills):`);
-console.log(`  Turns median: ${median} (spec baseline: 18)`);
-console.log(`  Turns average: ${avg} (spec baseline: 16.6)`);
-console.log(`  Draw rate: ${drawRate}% (spec baseline: 10%)`);
-console.log(`  Sasaki special win rate: ${sasakiRate}% (spec baseline: 25%)`);
-console.log(`  Draft-first win rate (decided): ${draftFirstRate}% (spec baseline: 57-60%)`);
+console.log(`Simulated ${GAMES} games (competitive, 3 kills, v1.5 erosion 12/14/16/18R):`);
+console.log(`  Turns median: ${median} (v1.5 guide: ~26)`);
+console.log(`  Turns average: ${avg}`);
+console.log(`  Draw rate: ${drawRate}% (v1.5 guide: ~6%)`);
+console.log(`  Sasaki special win rate: ${sasakiRate}%`);
+console.log(`  Draft-first win rate (decided): ${draftFirstRate}% (v1.5 guide: ~55%)`);
