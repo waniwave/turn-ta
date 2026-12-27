@@ -324,7 +324,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
 
     case 'soutou':
       if (isFrontFoe) {
-        const dmg = isFrontFoe.hp >= 6 ? 4 : 1;
+        const dmg = isFrontFoe.hp >= 6 ? 4 : 2;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
@@ -338,13 +338,16 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
 
     case 'wani':
       for (const f of foes.filter((foe) => foe.x === u.x)) {
+        const isAdj = manhattan(u, f) === 1;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
           targetUid: f.uid,
           x: f.x,
           y: f.y,
-          label: `ワニ（本物）: 「${getCard(f.cardId).name}」を引き寄せ1ダメージ`,
+          label: isAdj
+            ? `ワニ（本物）: 隣接する「${getCard(f.cardId).name}」に2ダメージ`
+            : `ワニ（本物）: 「${getCard(f.cardId).name}」を引き寄せ1ダメージ`,
         });
       }
       break;
@@ -383,7 +386,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           targetUid: f.uid,
           x: f.x,
           y: f.y,
-          label: `書き込み規制: 「${getCard(f.cardId).name}」に1ダメージ＋封じ`,
+          label: `書き込み規制: 「${getCard(f.cardId).name}」に2ダメージ＋封じ`,
         });
       }
       break;
@@ -540,11 +543,37 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
   return acts;
 }
 
+export function getDeployDestinations(state: GameState, side: Side): Coord[] {
+  if (state.phase !== 'battle' || !state.reserve[side]) return [];
+  const y = backRow(side);
+  const out: Coord[] = [];
+  for (let x = 0; x < BOARD_W; x++) {
+    if (!unitAt(state, x, y)) {
+      out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+export function getDeployActions(state: GameState, side: Side): BattleAction[] {
+  const cardId = state.reserve[side];
+  if (!cardId) return [];
+  const card = getCard(cardId);
+  return getDeployDestinations(state, side).map((d) => ({
+    type: 'DEPLOY',
+    cardId,
+    x: d.x,
+    y: d.y,
+    label: `控え出撃: 「${card.name}」→ (${d.x + 1},${d.y + 1})`,
+  }));
+}
+
 export function getAllActions(state: GameState, side: Side): BattleAction[] {
   const acts: BattleAction[] = [];
   for (const u of aliveUnits(state, side)) {
     acts.push(...getUnitActions(state, u));
   }
+  acts.push(...getDeployActions(state, side));
   if (state.passes[side] < 2) {
     acts.push({ type: 'PASS', forced: false, label: '任意パス' });
   }
