@@ -2533,7 +2533,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.7";
+  var APP_VERSION = "v1.8";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -2672,24 +2672,39 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u5F53\u9928\u3067\u306F\u300E\u30BF\u30FC\u30F3\u30BF\u300F\u3067\u6C7A\u7740\u3092\u3064\u3051\u307E\u3059\u30021\u30BF\u30FC\u30F3\u306B1\u4F53\u3001\u79FB\u52D5\u304B\u6280\u306E\u3069\u3061\u3089\u304B1\u3064\u3060\u3051\u300D"
+          text: "\u300C\u30BF\u30CA\u30AB\u69D8\u3001\u304A\u5BA2\u69D8\u306F\u307E\u3060\u304A\u7740\u304D\u306B\u306A\u3063\u305F\u3070\u304B\u308A\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u307E\u305A\u306F\u5F53\u9928\u306E\u300E\u57FA\u672C\u306E\u578B\u300F\u3092\u4E00\u5C40\u3001\u306A\u305E\u3063\u3066\u3044\u305F\u3060\u304D\u307E\u3059\u300D"
+        },
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u3042\uFF1F\u3000\u307E\u305F\u30A2\u30EC\u304B\u3088\u3002\u4FFA\u306F\u5510\u63DA\u3052\u3068\u732B\u30D1\u30F3\u30C1\u3067\u6BB4\u308A\u5408\u3044\u305F\u3044\u3093\u3060\u304C\u300D"
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u672D\u30923\u679A\u9078\u3093\u3060\u3089\u3001\u307E\u305A2\u4F53\u3092\u76E4\u9762\u3078\u3002\u6B8B\u308A1\u4F53\u306F\u300E\u63A7\u3048\u300F\u3068\u3057\u3066\u3001\u304A\u597D\u304D\u306A\u624B\u756A\u3067\u51FA\u6483\u3055\u305B\u3089\u308C\u307E\u3059\u300D"
+          text: "\u300C\u304A\u624B\u304C\u7A7A\u3044\u3066\u304A\u308A\u307E\u3057\u305F\u306E\u3067\u3001\u3044\u3064\u3082\u306E\u7A3D\u53E4\u5F79\u3092\u304A\u9858\u3044\u3067\u304D\u307E\u3059\u3067\u3057\u3087\u3046\u304B\u300D"
+        },
+        {
+          speaker: "\u30BF\u30CA\u30AB",
+          kind: "opponent",
+          text: "\u300C\u2026\u2026\u30C1\u30C3\u3001\u5206\u304B\u3063\u305F\u3088\u3002\u53F0\u672C\u3069\u304A\u308A\u300E\u751F\u30CF\u30FC\u30E0\u300F\u5074\u3092\u3084\u308C\u3070\u3044\u3044\u3093\u3060\u308D\u300D"
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u521D\u3081\u3066\u3067\u3054\u3056\u3044\u307E\u3057\u3087\u3046\u304B\u3089\u3001\u3053\u306E\u4E00\u5C40\u306F\u308F\u305F\u304F\u3057\u304C\u6A2A\u3067\u3054\u6848\u5185\u3044\u305F\u3057\u307E\u3059\u3002\u2026\u2026\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
+          text: "\u300C\u5B9F\u969B\u306E\u5BFE\u5C40\u3067\u306F\u3001\u672D\u9078\u3073\u3082\u914D\u7F6E\u3082\u3059\u3079\u3066\u304A\u5BA2\u69D8\u306E\u81EA\u7531\u3067\u3054\u3056\u3044\u307E\u3059\u304C\u3001\u521D\u56DE\u306E\u307F\u7DF4\u7FD2\u7528\u306E\u578B\u3068\u3057\u3066\u624B\u9806\u3092\u3054\u6848\u5185\u3044\u305F\u3057\u307E\u3059\u3002\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
+        },
+        {
+          speaker: "\u4E3B\u4EBA\u516C",
+          kind: "protagonist",
+          text: "\u300C\u308F\u304B\u308A\u307E\u3057\u305F\u300D"
         }
       ],
       epilogue: [
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u2026\u2026\u30DE\u30B8\u304B\u3088\u3002\u751F\u30CF\u30FC\u30E0\u304C\u30EF\u30CB\u306B\u5F15\u304D\u305A\u308A\u51FA\u3055\u308C\u3066\u3001\u305D\u306E\u307E\u307E\u62BC\u3057\u5207\u3089\u308C\u305F\u300D"
+          text: "\u300C\u2026\u2026\u30DE\u30B8\u304B\u3088\u3002\u7A3D\u53E4\u5F79\u306A\u306E\u306B\u666E\u901A\u306B\u8CA0\u3051\u308B\u3068\u8179\u7ACB\u3064\u306A\u300D"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
@@ -2699,12 +2714,22 @@
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u30C1\u30C3\u3001\u76F8\u6027\u60AA\u3059\u304E\u3002\u3061\u3087\u3063\u3068\u5927\u6D74\u5834\u3067\u69CB\u7BC9\u7DF4\u308A\u76F4\u3057\u3066\u304F\u308B\u308F\u300D"
+          text: "\u300C\u30C1\u30C3\u3001\u751F\u30CF\u30FC\u30E0\u306F\u4FFA\u306E\u672C\u8077\u3058\u3083\u306D\u3048\u3093\u3060\u3002\u6B21\u306F\u5510\u63DA\u3052\u3068\u732B\u30D1\u30F3\u30C1\u3067\u76F8\u624B\u3057\u3066\u3084\u308B\u304B\u3089\u306A\u300D"
         },
         {
           speaker: null,
           kind: "narration",
           text: "\uFF08\u30BF\u30CA\u30AB\u3001\u53BB\u308B\uFF09"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u304A\u75B2\u308C\u3055\u307E\u3067\u3054\u3056\u3044\u307E\u3057\u305F\u3002\u57FA\u672C\u306E\u578B\u306F\u4EE5\u4E0A\u3067\u3054\u3056\u3044\u307E\u3059\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u3053\u306E\u5148\u306E\u5BFE\u5C40\u306F\u3001\u30C9\u30E9\u30D5\u30C8\u3082\u914D\u7F6E\u3082\u3059\u3079\u3066\u304A\u5BA2\u69D8\u306E\u81EA\u7531\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u304A\u597D\u304D\u306A\u3088\u3046\u306B\u304A\u6253\u3061\u304F\u3060\u3055\u3044\u300D"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
@@ -2758,7 +2783,7 @@
         {
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
-          text: "\u300C\u304A\u3044\u5144\u3061\u3083\u3093\u3002\u3055\u3063\u304D\u30BF\u30CA\u30AB\u3092\u5012\u3057\u305F\u5974\u3060\u308D\u300D"
+          text: "\u300C\u304A\u3044\u5144\u3061\u3083\u3093\u3002\u3055\u3063\u304D\u30BF\u30CA\u30AB\u306E\u7A3D\u53E4\u53F0\u3092\u30DC\u30B3\u3063\u305F\u65B0\u5165\u308A\u3060\u308D\u300D"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
@@ -2768,7 +2793,7 @@
         {
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
-          text: "\u300C\u30BF\u30CA\u30AB\u306E\u96D1\u306A\u4F7F\u3044\u65B9\u3068\u306F\u9055\u3046\u3093\u3060\u3088\u3002\u3053\u308C\u3092\u898B\u308D\u3002\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u306E\u672C\u6C17\u306E\u69CB\u7BC9\u3060\u300D"
+          text: "\u300C\u3042\u3044\u3064\u306E\u751F\u30CF\u30FC\u30E0\u306F\u305F\u3060\u306E\u578B\u3060\u3002\u672C\u7269\u306E\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u69CB\u7BC9\u3063\u3066\u3084\u3064\u3092\u898B\u305B\u3066\u3084\u308B\u3088\u300D"
         },
         {
           speaker: null,
@@ -2779,20 +2804,14 @@
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
-          text: "\u300C\u3055\u3063\u304D\u3082\u898B\u305F\u8D64\u3044\u672D\u3067\u3059\u306D\u300D",
-          showcaseCards: ["ham"]
-        },
-        {
-          speaker: "\u5973\u5C06",
-          kind: "okami",
-          text: "\u300C\u306F\u3044\u3002\u6731\u8272\u306E\u672D\u306F\u300E\u8981\u6CE8\u610F\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u653E\u7F6E\u3057\u307E\u3059\u3068\u3001\u3060\u3044\u305F\u3044\u8CA0\u3051\u307E\u3059\u300D",
+          text: "\u300C\u3055\u3063\u304D\u3082\u898B\u307E\u3057\u305F\u300D",
           showcaseCards: ["ham"]
         },
         {
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
-          text: "\u300C1\u30BF\u30FC\u30F3\u6E9C\u3081\u308C\u3070\u30013\u301C4\u30DE\u30B9\u5148\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u3060\u3002\u8FD1\u5BC4\u308B\u524D\u306B\u7D42\u308F\u308B\u300D",
-          showcaseCards: ["ham"],
+          text: "\u300C\u58C1\u306E\u300E\u77F3\u300F\u3068\u56DE\u5FA9\u306E\u300E\u30C9\u30AF\u30BF\u30FC\u30E0\u300F\u3067\u56FA\u3081\u305F\u30AC\u30C1\u7DE8\u6210\u3060\u3002\u3053\u3053\u304B\u3089\u306F\u81EA\u7531\u30C9\u30E9\u30D5\u30C8\u3060\u304B\u3089\u306A\u3001\u90FD\u5408\u3088\u304F\u30EF\u30CB\u304C\u53D6\u308C\u308B\u3068\u601D\u3046\u306A\u3088\u300D",
+          showcaseCards: ["ham", "ishi", "doctor"],
           eventArt: {
             src: "assets/story/ep2-bath-ham.jpg",
             alt: "\u6E6F\u3051\u3080\u308A\u306E\u98A8\u5442\u5834\u3068\u6E6F\u8239\u306E\u7E01\u306E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"
@@ -2811,7 +2830,7 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u81F3\u8FD1\u8DDD\u96E2\u304C\u6B7B\u89D2\u3067\u3001\u52D5\u304F\u3068\u30C1\u30E3\u30FC\u30B8\u3082\u89E3\u3051\u307E\u3059\u306E\u3067\u300D",
+          text: "\u300C\u3053\u3053\u304B\u3089\u306F\u578B\u3067\u306F\u306A\u304F\u5B9F\u6226\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u304A\u597D\u304D\u306A\u672D\u3092\u9078\u3073\u3001\u3054\u81EA\u7531\u306B\u914D\u7F6E\u306A\u3055\u3063\u3066\u304F\u3060\u3055\u3044\u300D",
           eventArt: {
             src: "assets/story/ep2-bath-ham.jpg",
             alt: "\u6E6F\u3051\u3080\u308A\u306E\u98A8\u5442\u5834\u3068\u6E6F\u8239\u306E\u7E01\u306E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"
@@ -2820,19 +2839,18 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3067\u5F15\u304D\u5BC4\u305B\u308B\u304B\u3001\u300E\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u3067\u901A\u308A\u904E\u304E\u305F\u4F55\u304B\u300F\u3067\u61D0\u3078\u5165\u308B\u3068\u3088\u308D\u3057\u3044\u304B\u3068\u300D",
+          text: "\u300C\u3082\u3057\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u304C\u304A\u624B\u5143\u306B\u306A\u304F\u3068\u3082\u3001\u300E\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u3067\u901A\u308A\u904E\u304E\u305F\u4F55\u304B\u300F\u3067\u61D0\u3078\u5165\u308B\u624B\u3082\u3054\u3056\u3044\u307E\u3059\u300D",
           showcaseCards: ["wani", "sokudo"]
         },
         {
           speaker: "\u30DF\u30BA\u30CE",
           kind: "opponent",
-          text: "\u300C\u304A\u3044\u5973\u5C06\u3001\u653B\u7565\u6CD5\u3092\u558B\u308B\u306A\u3002\u2026\u2026\u307E\u3042\u3044\u3044\u3001\u3084\u308C\u308B\u3082\u3093\u306A\u3089\u3084\u3063\u3066\u307F\u308D\u300D"
+          text: "\u300C\u304A\u3044\u5973\u5C06\u3001\u5225\u306E\u653B\u7565\u6CD5\u3092\u558B\u308B\u306A\u3002\u2026\u2026\u307E\u3042\u3044\u3044\u3001\u304B\u304B\u3063\u3066\u3053\u3044\u300D"
         },
         {
           speaker: "\u4E3B\u4EBA\u516C",
           kind: "protagonist",
-          text: "\u300C\u308F\u304B\u308A\u307E\u3057\u305F\u3002\u30EF\u30CB\u306B\u3057\u307E\u3059\u300D",
-          showcaseCards: ["wani"]
+          text: "\u300C\u308F\u304B\u308A\u307E\u3057\u305F\u3002\u8003\u3048\u3066\u9078\u3073\u307E\u3059\u300D"
         }
       ],
       epilogue: [
@@ -3196,6 +3214,7 @@
       ]
     }
   ];
+  var EP2_EROSION_WARNING_TEXT = "\u300C\u6B21\u306E12\u30E9\u30A6\u30F3\u30C9\u76EE\u304B\u3089\u3001\u4E21\u7AEF\u306E\u6700\u5F8C\u5217\u3067\u300E\u4FB5\u98DF\u300F\u304C\u59CB\u307E\u308A\u6BCE\u5DE11\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308A\u307E\u3059\u3002\u4E0A\u306E\u30B2\u30FC\u30B8\u3068\u659C\u7DDA\u306E\u4E88\u544A\u3092\u3054\u89A7\u304F\u3060\u3055\u3044\u300D";
   function getStoryEpisode(id) {
     return STORY_EPISODES.find((ep) => ep.id === id);
   }
@@ -3225,13 +3244,13 @@
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u307E\u305A\u306F\u6700\u5F37\u306E\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u3092\u8CB0\u3046\u305C\u3002\u9060\u304F\u304B\u30893\u30C0\u30E1\u3067\u7D42\u308F\u308A\u3060\u300D",
+          text: "\u300C\u3048\u30FC\u3068\u3001\u6700\u521D\u306F\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u3060\u306A\u3002\u9060\u304F\u304B\u30893\u30C0\u30E1\u3067\u7D42\u308F\u308A\u3060\u3001\u3068\u300D",
           focusCardId: "ham"
         },
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u304A\u76F8\u624B\u304C\u6731\u8272\u306E\u300E\u8981\u6CE8\u610F\u300F\u672D\u3092\u304A\u9078\u3073\u306B\u306A\u308A\u307E\u3057\u305F\u3002\u304A\u76F8\u624B\u306E\u30D4\u30C3\u30AF\u306F\u3059\u3079\u3066\u898B\u3048\u3066\u304A\u308A\u307E\u3059\u300D",
+          text: "\u300C\u5B9F\u969B\u306E\u5BFE\u5C40\u3067\u3082\u3001\u304A\u76F8\u624B\u306E\u30D4\u30C3\u30AF\u306F\u3059\u3079\u3066\u898B\u3048\u3066\u304A\u308A\u307E\u3059\u3002\u6731\u8272\u306E\u300E\u8981\u6CE8\u610F\u300F\u672D\u304C\u9078\u3070\u308C\u307E\u3057\u305F\u306D\u300D",
           focusCardId: "ham"
         }
       ]
@@ -3245,7 +3264,7 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u9060\u304F\u304B\u30893\u30C0\u30E1\u30FC\u30B8\u3092\u653E\u3061\u307E\u3059\u304C\u3001\u8FD1\u304F\u304C\u6B7B\u89D2\u3067\u3059\u3002\u5F15\u304D\u5BC4\u305B\u3089\u308C\u308B\u5BFE\u7B56\u672D\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u304A\u53D6\u308A\u304F\u3060\u3055\u3044\u300D",
+          text: "\u300C\u751F\u30CF\u30FC\u30E0\u69D8\u306F\u9060\u304F\u304B\u30893\u30C0\u30E1\u30FC\u30B8\u3092\u653E\u3061\u307E\u3059\u304C\u3001\u8FD1\u304F\u304C\u6B7B\u89D2\u3067\u3059\u3002\u4ECA\u56DE\u306F\u578B\u3069\u304A\u308A\u3001\u5F15\u304D\u5BC4\u305B\u3089\u308C\u308B\u5BFE\u7B56\u672D\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u304A\u53D6\u308A\u304F\u3060\u3055\u3044\u300D",
           reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u30EF\u30CB\u3067\u3059\u306D\u300D" },
           focusCardId: "wani"
         }
@@ -3259,7 +3278,7 @@
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u3058\u3083\u3042\u30EF\u30FC\u30D7\u3067\u304D\u308B\u300E\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u300F\u3060\u300D",
+          text: "\u300C\u6B21\u306F\u30EF\u30FC\u30D7\u306E\u300E\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u300F\u3002\u2026\u2026\u3053\u308C\u666E\u6BB5\u4F7F\u308F\u306D\u3048\u3093\u3060\u3088\u306A\u300D",
           focusCardId: "sokudo"
         }
       ]
@@ -3287,7 +3306,7 @@
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u6700\u5F8C\u306F\u300E\u4F50\u3005\u6728\u306E\u540D\u672D\u300F\u3067\u3044\u3044\u3084\u300D",
+          text: "\u300C\u6700\u5F8C\u306F\u300E\u4F50\u3005\u6728\u306E\u540D\u672D\u300F\u3002\u3088\u3057\u3001\u53F0\u672C\u3069\u304A\u308A\u3060\u300D",
           focusCardId: "nafuda"
         }
       ]
@@ -3321,7 +3340,7 @@
     {
       speaker: "\u5973\u5C06",
       kind: "okami",
-      text: "\u300C\u30D0\u30C8\u30EB\u5148\u653B\u306E\u304A\u5BA2\u69D8\u306F\u3001\u304A\u76F8\u624B\u306E\u914D\u7F6E\u3092\u898B\u3066\u304B\u3089\u5F8C\u51FA\u3057\u3067\u304D\u307E\u3059\u3002\u751F\u30CF\u30FC\u30E0\u69D8\u3068\u540C\u3058\u5DE6\u5217\u306B\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3001\u4E2D\u592E\u306B\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u304A\u7F6E\u304D\u304F\u3060\u3055\u3044\u300D",
+      text: "\u300C\u30D0\u30C8\u30EB\u5148\u653B\u306E\u304A\u5BA2\u69D8\u306F\u3001\u304A\u76F8\u624B\u306E\u914D\u7F6E\u3092\u898B\u3066\u304B\u3089\u5F8C\u51FA\u3057\u3067\u304D\u307E\u3059\u3002\u672C\u756A\u3067\u306F\u304A\u597D\u304D\u306A\u30DE\u30B9\u306B\u7F6E\u3051\u307E\u3059\u304C\u3001\u4ECA\u56DE\u306F\u751F\u30CF\u30FC\u30E0\u69D8\u3068\u540C\u3058\u5DE6\u5217\u306B\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3001\u4E2D\u592E\u306B\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u304A\u7F6E\u304D\u304F\u3060\u3055\u3044\u300D",
       reply: { speaker: "\u4E3B\u4EBA\u516C", text: "\u300C\u308F\u304B\u308A\u307E\u3057\u305F\u300D" }
     }
   ];
@@ -3355,7 +3374,7 @@
         {
           speaker: "\u30BF\u30CA\u30AB",
           kind: "opponent",
-          text: "\u300C\u3088\u3057\u3001\u5C04\u7A0B3\u306B\u5165\u3063\u305F\u306A\uFF01 \u751F\u30CF\u30FC\u30E0\u3001\u30C1\u30E3\u30FC\u30B8\u5B8C\u4E86\uFF01\u300D"
+          text: "\u300C\u3088\u3057\u3001\u5C04\u7A0B3\u3002\u578B\u3069\u304A\u308A\u30C1\u30E3\u30FC\u30B8\u5B8C\u4E86\u3060\u300D"
         },
         {
           speaker: "\u5973\u5C06",
@@ -3853,6 +3872,8 @@
     tutorialLines: [],
     tutorialLineIndex: 0,
     tutorialActionHint: null,
+    ep2ErosionWarningShown: false,
+    ep2ErosionWarningVisible: false,
     game: createInitialState({
       mode: "cpu",
       lottery: initialSettings.lottery,
@@ -3977,6 +3998,8 @@
       ui.tutorialLines = [];
       ui.tutorialLineIndex = 0;
       ui.tutorialActionHint = null;
+      ui.ep2ErosionWarningShown = false;
+      ui.ep2ErosionWarningVisible = false;
     }
     if (screen === "title" && opts?.reshuffleTitle !== false) {
       ui.titleShowcase = pickTitleShowcaseCards();
@@ -4098,6 +4121,8 @@
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
     if (ep.isFixedTutorial) {
       ui.game = createInitialState({
         mode: "cpu",
@@ -4181,6 +4206,8 @@
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
     ui.screen = "game";
     ui.game = createInitialState({
       mode: "cpu",
@@ -4205,6 +4232,18 @@
     ui.resultOverlayDismissed = false;
     render();
     scheduleCpuIfNeeded(0);
+  }
+  function syncEp2ErosionWarning(st) {
+    if (ui.activeStoryEpisodeId !== 2 || st.phase !== "battle" || st.winner) {
+      ui.ep2ErosionWarningVisible = false;
+      return;
+    }
+    if (st.round === 11 && !ui.ep2ErosionWarningShown) {
+      ui.ep2ErosionWarningShown = true;
+      ui.ep2ErosionWarningVisible = true;
+    } else if (st.round >= 13) {
+      ui.ep2ErosionWarningVisible = false;
+    }
   }
   function estimateActionAnimDuration(events) {
     let dur = 260;
@@ -4327,6 +4366,7 @@
         }
       }
     }
+    syncEp2ErosionWarning(next);
     const animDuration = estimateActionAnimDuration(next.lastEvents);
     if (next.phase === "end" && next.winner) {
       if (next.winner === "A" && ui.activeStoryEpisodeId !== null) {
@@ -5293,7 +5333,7 @@
       return `<span class="erosion-step erosion-gauge-marker ${cls} ${edgeCls}" data-milestone="${m.r}" style="${posStyle}">${m.label}</span>`;
     }).join("");
     const isImminent = cd.urgent && cd.nextRound !== null;
-    const tutHighlightEro = Boolean(getCurrentTutorialLine()?.highlightErosion);
+    const tutHighlightEro = Boolean(getCurrentTutorialLine()?.highlightErosion) || ui.ep2ErosionWarningVisible;
     const hudCls = [
       "erosion-hud",
       cd.currentLevel === 1 ? "lv-1" : cd.currentLevel === 2 ? "lv-2" : "",
@@ -5332,6 +5372,25 @@
           ${markersHtml}
         </div>
       </div>
+    </div>
+  `;
+  }
+  function renderEp2ErosionWarningBar() {
+    if (!ui.ep2ErosionWarningVisible || ui.activeStoryEpisodeId !== 2 || ui.game.phase !== "battle") {
+      return "";
+    }
+    return `
+    <div class="tut-guide-bar kind-okami ep2-erosion-tip" data-ep2-erosion-warning="1" role="status" aria-live="polite">
+      <div class="tut-guide-head">
+        <div class="tut-guide-head-left">
+          <span class="tut-speaker-pill kind-okami">\u5973\u5C06</span>
+          <span class="tut-step-pill ep2-erosion-tag">\u4FB5\u98DF\u4E88\u544A\u30FB12R\u958B\u59CB</span>
+        </div>
+        <div class="tut-guide-head-right">
+          <button type="button" class="tut-skip-btn ep2-erosion-dismiss" data-action="dismiss-ep2-erosion-warning" title="\u5439\u304D\u51FA\u3057\u3092\u9589\u3058\u308B">\u4E86\u89E3 \u2715</button>
+        </div>
+      </div>
+      <div class="tut-guide-body">${escapeHtml(EP2_EROSION_WARNING_TEXT)}</div>
     </div>
   `;
   }
@@ -7474,9 +7533,10 @@
     const latestLog = st.log[st.log.length - 1] || "";
     const isFixedTut = isEp1TutorialActive();
     const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : "";
+    const ep2WarnHtml = !isFixedTut ? renderEp2ErosionWarningBar() : "";
     const stageHtml = st.phase === "draft" ? `${renderDraftRibbon(st)}${tutBarHtml}${renderDraftPool(st)}` : `
         ${renderErosionHud(st)}
-        ${isFixedTut ? tutBarHtml : `<div class="log-ticker" data-action="open-log">
+        ${isFixedTut ? tutBarHtml : ep2WarnHtml || `<div class="log-ticker" data-action="open-log">
                  <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
                  <span class="log-ticker-btn">\u8A18\u9332 \u25B8</span>
                </div>`}
@@ -7824,6 +7884,13 @@
       }
       if (act === "skip-tutorial") {
         skipEp1Tutorial();
+        return;
+      }
+      if (act === "dismiss-ep2-erosion-warning") {
+        ui.ep2ErosionWarningVisible = false;
+        ui.animEvents = [];
+        sfx.playWoodClack(500, 0.1);
+        render();
         return;
       }
       if (act === "toggle-speed") {
@@ -8344,7 +8411,9 @@
       advIndex: ui.storyAdvIndex,
       clearedEpisodes: [...ui.storyClearedEpisodes],
       storyFirstClear: ui.storyFirstClear,
-      battleSoftGuardSeen: ui.battleSoftGuardSeen
+      battleSoftGuardSeen: ui.battleSoftGuardSeen,
+      ep2ErosionWarningShown: ui.ep2ErosionWarningShown,
+      ep2ErosionWarningVisible: ui.ep2ErosionWarningVisible
     }),
     getTutorialState: () => ({
       active: isEp1TutorialActive(),
@@ -8376,11 +8445,14 @@
       ui.screen = "game";
       if (opts && "storyEpisodeId" in opts) {
         ui.activeStoryEpisodeId = opts.storyEpisodeId ?? null;
+        ui.ep2ErosionWarningShown = false;
+        ui.ep2ErosionWarningVisible = false;
       }
       ui.game = {
         ...next,
         reserve: next.reserve ? { ...next.reserve } : { A: null, B: null }
       };
+      syncEp2ErosionWarning(ui.game);
       ui.selectedUnitUid = null;
       ui.deployMode = false;
       ui.actionSubMode = "move";
