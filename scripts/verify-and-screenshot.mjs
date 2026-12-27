@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, firefox } from 'playwright-core';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
+import { CURRY_TRANSFORMED_ART, EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
 import { STORY_EPISODES } from '../src/data/story.ts';
 
 const ROOT = process.cwd();
@@ -2410,6 +2411,147 @@ try {
   await checkNoScroll(page, 'Mobile v1.8 Ep2 Erosion Scorch R12 (390x844)');
   await page.screenshot({ path: path.join(OUT_DIR, '75-mobile-v18-ep2-erosion-scorch-r12.png') });
   console.log('[v1.8 Ep2 Erosion Warning] Verified non-blocking R11 warning, gauge highlight, dismiss, single-show, no early trigger, and R12 actual scorch!');
+
+  // ===== EXP02 CURRY EXPANSION VERIFICATION & SCREENSHOTS =====
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 1) Preload verify all 18 EXP02 card artworks + transformed Curry artwork
+  await page.evaluate(async (paths) => {
+    for (const src of paths) {
+      await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => (img.naturalWidth > 0 ? resolve() : reject(new Error(`Zero width: ${src}`)));
+        img.onerror = () => reject(new Error(`Failed to load: ${src}`));
+        img.src = src;
+      });
+    }
+  }, [...EXP02_CARDS.map((c) => c.artPath), CURRY_TRANSFORMED_ART]);
+
+  // 2) Match Select: 3-way expansion selector (exp01 / exp02 / mixed) + zero-scroll
+  await page.evaluate(() => window.__TURN_TA__.navigate('match-select'));
+  await page.waitForTimeout(120);
+  await page.locator('[data-action="set-expansion-preset"][data-value="exp02"]').click();
+  await page.waitForTimeout(100);
+  const expPresetCheck = await page.evaluate(() => window.__TURN_TA__.getSettings().expansionPreset);
+  if (expPresetCheck !== 'exp02') {
+    throw new Error(`Expected expansionPreset=exp02, got ${expPresetCheck}`);
+  }
+  await checkNoScroll(page, 'Mobile Curry Match Select (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '76-mobile-curry-match-select.png') });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.waitForTimeout(80);
+  await checkNoScroll(page, 'Mobile Curry Match Select iPhone SE (375x667)');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(80);
+
+  // Switch to mixed & verify random label updates to 36
+  await page.locator('[data-action="set-expansion-preset"][data-value="mixed"]').click();
+  await page.waitForTimeout(80);
+  const mixedText = await page.locator('.mode-card-cpu').textContent();
+  if (!mixedText?.includes('全36枚')) {
+    throw new Error(`Expected mixed random label to mention 全36枚, got: ${mixedText}`);
+  }
+
+  // 3) Card Dex: Curry tab (18 cards) + all images loaded + All tab (36 cards) + Glossary 『調合』
+  await page.evaluate(() => window.__TURN_TA__.navigate('dex'));
+  await page.waitForTimeout(120);
+  await page.locator('[data-action="set-dex-expansion"][data-value="exp02"]').click();
+  await page.waitForTimeout(150);
+  const curryDexCount = await page.locator('.dex-card').count();
+  if (curryDexCount !== 18) {
+    throw new Error(`Expected 18 Curry cards in Dex, got ${curryDexCount}`);
+  }
+  await checkAllImagesLoaded(page, 'Mobile Curry Dex Cards');
+  await checkNoScroll(page, 'Mobile Curry Dex (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '77-mobile-curry-dex.png') });
+
+  await page.locator('[data-action="set-dex-expansion"][data-value="all"]').click();
+  await page.waitForTimeout(100);
+  const allDexCount = await page.locator('.dex-card').count();
+  if (allDexCount !== 36) {
+    throw new Error(`Expected 36 total cards in Dex all tab, got ${allDexCount}`);
+  }
+  await page.locator('[data-action="set-dex-tab"][data-value="glossary"]').click();
+  await page.waitForTimeout(100);
+  const glossaryText = await page.locator('.glossary-list').textContent();
+  if (!glossaryText?.includes('調合')) {
+    throw new Error('Glossary is missing 『調合』 entry!');
+  }
+
+  // 4) Curry Battle board: kikko hexagonal pieces + Chougou ready badge + transformed カレー piece!
+  await page.evaluate(() => {
+    window.__TURN_TA__.startNewGame({ expansionPreset: 'exp02', lottery: 'competitive', killsToWin: 3, seed: 42 });
+  });
+  await page.waitForTimeout(150);
+  const curryDraftPool = await page.evaluate(() => window.__TURN_TA__.getState().initialPool);
+  if (curryDraftPool.length !== 9) {
+    throw new Error(`Expected 9-card Curry draft pool, got ${curryDraftPool.length}`);
+  }
+  await checkAllImagesLoaded(page, 'Mobile Curry Draft');
+  await checkNoScroll(page, 'Mobile Curry Draft (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '78-mobile-curry-draft.png') });
+
+  // Inject live Curry battle scene showcasing kikko pieces, Chougou badge, and transformed カレー!
+  await page.evaluate(() => {
+    const cur = window.__TURN_TA__.getState();
+    window.__TURN_TA__.setStateForVisualCheck(
+      {
+        ...cur,
+        phase: 'battle',
+        expansionIds: ['exp01', 'exp02'],
+        round: 4,
+        turnCount: 6,
+        battleFirst: 'A',
+        turnSide: 'A',
+        picks: {
+          A: ['turmeric_rice', 'spicy_thali', 'turmeric'],
+          B: ['second_day_pot', 'maap', 'hard_rice'],
+        },
+        reserve: { A: 'turmeric', B: 'hard_rice' },
+        units: [
+          { uid: 'a1', cardId: 'turmeric_rice', side: 'A', x: 1, y: 2, hp: 6, maxhp: 6, charged: false, sealed: 0, buffSealed: 0, moveLock: 0, centerCount: 0, isCurry: true },
+          { uid: 'a2', cardId: 'spicy_thali', side: 'A', x: 0, y: 2, hp: 5, maxhp: 5, charged: false, sealed: 0, buffSealed: 0, moveLock: 0, centerCount: 0, isCurry: false },
+          { uid: 'b1', cardId: 'second_day_pot', side: 'B', x: 1, y: 1, hp: 6, maxhp: 6, charged: false, sealed: 0, buffSealed: 0, moveLock: 0, centerCount: 0, isCurry: false },
+          { uid: 'b2', cardId: 'maap', side: 'B', x: 0, y: 1, hp: 6, maxhp: 6, charged: false, sealed: 0, buffSealed: 0, moveLock: 0, centerCount: 0, isCurry: false },
+        ],
+        traps: [],
+        log: ['ターメリックライスが『カレー』に変身！'],
+        lastEvents: [],
+      },
+      { storyEpisodeId: null },
+    );
+  });
+  await page.waitForTimeout(180);
+  const curryBoardCheck = await page.evaluate(() => ({
+    kikkoCount: document.querySelectorAll('.piece[data-shape="kikko"]').length,
+    shogiCount: document.querySelectorAll('.piece[data-shape="shogi"]').length,
+    curryBadgeCount: document.querySelectorAll('.s-badge.curry-badge').length,
+    chougouBadgeCount: document.querySelectorAll('.s-badge.chougou-ready').length,
+  }));
+  if (
+    curryBoardCheck.kikkoCount !== 3 ||
+    curryBoardCheck.shogiCount !== 1 ||
+    curryBoardCheck.curryBadgeCount !== 1 ||
+    curryBoardCheck.chougouBadgeCount !== 2
+  ) {
+    throw new Error(`Curry board piece/badge check failed: ${JSON.stringify(curryBoardCheck)}`);
+  }
+  await checkAllImagesLoaded(page, 'Mobile Curry Battle Mixed Shapes');
+  await checkNoScroll(page, 'Mobile Curry Battle Mixed Shapes (390x844)');
+  await page.screenshot({ path: path.join(OUT_DIR, '79-mobile-curry-battle-kikko.png') });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(120);
+  await checkNoScroll(page, 'Desktop Curry Battle Mixed Shapes (1280x800)');
+  await page.screenshot({ path: path.join(OUT_DIR, '80-desktop-curry-battle-kikko.png') });
+
+  // Reset expansionPreset back to exp01 for cleanliness
+  await page.evaluate(() => {
+    window.__TURN_TA__.navigate('match-select');
+  });
+  await page.waitForTimeout(80);
+  await page.locator('[data-action="set-expansion-preset"][data-value="exp01"]').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('[EXP02 Curry] Verified 3-way expansion selector, 18 Curry artworks + Curry transformed art, Dex tabs (18/18/36), Glossary 『調合』, kikko vs shogi silhouettes, and zero-scroll!');
 
   // ===== FIREFOX (PC 1280x800 + Mobile 390x844) FULL STORY TEXT & EVENT ART VERIFICATION =====
   const ffBrowser = await firefox.launch({ headless: true });
