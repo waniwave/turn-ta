@@ -5,7 +5,14 @@ import {
   aliveUnits,
   CENTER_ROW,
   erosionDamageAt,
+  frontDir,
   getAllActions,
+  hasAdjacentTurmericAt,
+  isChougouActive,
+  isChougouActiveAt,
+  isChougouBlockedAt,
+  isChougouCard,
+  manhattan,
   otherSide,
 } from './rules.ts';
 
@@ -78,16 +85,27 @@ function makeCpuRng(state: GameState, salt: number): () => number {
 /**
  * Matches prototype.html CPU draft evaluation.
  */
+function isFormationPartner(cardId: string): boolean {
+  return isChougouCard(cardId) || cardId === 'turmeric' || cardId === 'burnt_onion';
+}
+
 export function chooseCpuDraftPick(state: GameState): string {
   const rand = makeCpuRng(state, 0x1111 + state.pool.length * 37);
+  const myPicks = state.picks[state.pickTurn];
   const enemyThreats = state.picks[otherSide(state.pickTurn)].filter(
     (p) => getCard(p).threat,
   );
+  const hasChougouPick = myPicks.some((p) => isChougouCard(p));
+  const hasTurmericRice = myPicks.includes('turmeric_rice');
+  const hasTurmeric = myPicks.includes('turmeric');
   const scored = state.pool.map((id) => {
     const c = getCard(id);
     let s = c.hp;
     if (c.threat) s += 20;
     if ((c.counters || []).some((t) => enemyThreats.includes(t))) s += 6;
+    if (id === 'turmeric' && hasChougouPick) s += 4;
+    if (id === 'turmeric' && hasTurmericRice) s += 4;
+    if (id === 'turmeric_rice' && hasTurmeric) s += 4;
     s += rand() * 4;
     return { id, s };
   });
@@ -131,10 +149,11 @@ export function chooseCpuPlacement(
     const c = getCard(cid);
     let sc = c.hp * 1.1 + rand() * 3.5;
     if (c.threat) sc += 3.5;
-    if (cid === 'doctor') sc -= 5; // healer gets more value once allies take damage
+    if (cid === 'doctor' || cid === 'sweet_lassi') sc -= 5; // healer gets more value once allies take damage
+    if (cid === 'turmeric' && picks.some((p) => p !== cid && isChougouCard(p))) sc += 3;
     if (enemy.length > 0) {
       if ((c.counters || []).some((t) => enemy.some((u) => u.cardId === t))) sc += 7;
-      if (cid === 'soutou' && !enemy.some((u) => u.hp >= 6)) sc -= 3;
+      if ((cid === 'soutou' || cid === 'rakkyo') && !enemy.some((u) => u.hp >= 6 || u.cardId === 'turmeric_rice')) sc -= 3;
       if (
         c.threat &&
         enemy.some((u) => (getCard(u.cardId).counters || []).includes(cid))
@@ -148,10 +167,12 @@ export function chooseCpuPlacement(
   });
   starterScored.sort((a, b) => b.sc - a.sc);
   const starters = [starterScored[0].cid, starterScored[1].cid];
+  const wantsAdjacentStart = starters.some((cid) => isFormationPartner(cid));
 
   if (enemy.length > 0) {
     const cols = [0, 1, 2];
     const used = new Set<number>();
+    let firstCol = -1;
     for (const cid of starters) {
       const c = getCard(cid);
       let bestCol = -1;
@@ -161,17 +182,36 @@ export function chooseCpuPlacement(
         const foe = enemy.find((u) => u.x === x);
         let sc = rand() * 2;
         if (x === 1 && cid === 'sasaki') sc += 3;
+        if (x === 1 && (cid === 'second_day_pot' || cid === 'burnt_onion')) sc += 2.5;
         if (foe && (c.counters || []).includes(foe.cardId)) sc += 10;
         if (foe && c.threat && (getCard(foe.cardId).counters || []).includes(cid)) {
           sc -= 10;
+        }
+        // Chougou / formation synergy: place 2nd starter adjacent to 1st starter
+        if (wantsAdjacentStart && firstCol >= 0 && Math.abs(x - firstCol) === 1) {
+          sc += 9;
         }
         if (sc > bestScore) {
           bestScore = sc;
           bestCol = x;
         }
       }
+      if (firstCol < 0) firstCol = bestCol;
       used.add(bestCol);
       slots[bestCol] = cid;
+    }
+    return slots;
+  }
+
+  // First placer: if Chougou / formation starter exists, place adjacent pair (0,1) or (1,2)
+  if (wantsAdjacentStart) {
+    const pair: [number, number] = rand() < 0.5 ? [0, 1] : [1, 2];
+    if (rand() < 0.5) {
+      slots[pair[0]] = starters[0];
+      slots[pair[1]] = starters[1];
+    } else {
+      slots[pair[1]] = starters[0];
+      slots[pair[0]] = starters[1];
     }
     return slots;
   }
@@ -225,7 +265,7 @@ function scoreDeployAction(
     else if (anyDamaged) s += 6;
     if ((c.counters || []).some((t) => foes.some((f) => f.cardId === t))) s += 5;
     if (sasakiCenterThreat) s += 16;
-    if (act.cardId === 'doctor' && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
+    if ((act.cardId === 'doctor' || act.cardId === 'sweet_lassi') && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
     if (act.cardId === 'sasaki' && state.round >= 2) s += 8;
   }
 
@@ -236,10 +276,26 @@ function scoreDeployAction(
   if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) {
     s -= 40;
   }
+  // Chougou deploy positioning: deploying adjacent to an ally enables immediate Chougou!
+  const adjAllies = myAlive.filter((a) => manhattan({ x: act.x, y: act.y }, a) === 1);
+  if (adjAllies.length > 0 && !isChougouBlockedAt(state, side, act.x, act.y)) {
+    const deployIsChougou = isFormationPartner(act.cardId);
+    const allyIsChougou = adjAllies.some((a) => isFormationPartner(a.cardId) && !a.isCurry);
+    if (deployIsChougou || allyIsChougou) {
+      s += 11;
+    }
+    if (
+      (act.cardId === 'turmeric' && adjAllies.some((a) => a.cardId === 'turmeric_rice' && !a.isCurry)) ||
+      (act.cardId === 'turmeric_rice' && adjAllies.some((a) => a.cardId === 'turmeric'))
+    ) {
+      s += 8;
+    }
+  }
   const colFoe = foes.find((f) => f.x === act.x);
   if (colFoe) {
     if ((c.counters || []).includes(colFoe.cardId)) s += 4;
-    if (act.cardId === 'wani') s += 3;
+    if (act.cardId === 'wani' || act.cardId === 'free_naan') s += 3;
+    if (act.cardId === 'rakkyo' && (colFoe.isCurry || colFoe.hp >= 6)) s += 6;
     if (c.threat && (getCard(colFoe.cardId).counters || []).includes(act.cardId)) s -= 5;
   }
   if (act.x === 1) s += 1.5;
@@ -263,6 +319,7 @@ export function chooseCpuAction(
 
   // Normal match CPU
   if (difficulty === 'normal') {
+    const myAlive = aliveUnits(state, side);
     let best = acts[0];
     let bestScore = -1e9;
 
@@ -272,12 +329,45 @@ export function chooseCpuAction(
         const u = state.units.find((unit) => unit.uid === act.uid)!;
         s -= Math.abs(act.y - CENTER_ROW) * 2;
         if (erosionDamageAt(state.round, act.x, act.y) > 0) s -= 12;
+        if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) s -= 28;
         if (u.cardId === 'sasaki' && act.y === CENTER_ROW) s += 25;
         if (
           u.cardId === 'ham' &&
           foes.some((f) => Math.abs(f.x - act.x) + Math.abs(f.y - act.y) >= 3)
         ) {
           s += 6;
+        }
+        // Chougou movement awareness: move adjacent to allies to set up / maintain Chougou
+        const destAdjAllies = myAlive.filter(
+          (a) => a.uid !== u.uid && manhattan({ x: act.x, y: act.y }, a) === 1,
+        );
+        const destBlocked = isChougouBlockedAt(state, side, act.x, act.y);
+        const selfNeedsChougou = isFormationPartner(u.cardId) && !u.isCurry;
+        const allyNeedsChougou = destAdjAllies.some((a) => isFormationPartner(a.cardId) && !a.isCurry);
+        if (destAdjAllies.length > 0 && !destBlocked && (selfNeedsChougou || allyNeedsChougou)) {
+          s += 8;
+          // Extra priority for setting up Turmeric Rice transformation or Second-Day Pot / Spicy Thali
+          if (
+            (u.cardId === 'turmeric_rice' && !u.isCurry && foes.some((f) => manhattan({ x: act.x, y: act.y }, f) === 1)) ||
+            destAdjAllies.some((a) => a.cardId === 'second_day_pot' || (a.cardId === 'turmeric_rice' && !a.isCurry))
+          ) {
+            s += 7;
+          }
+          if (
+            (u.cardId === 'turmeric_rice' && !u.isCurry && destAdjAllies.some((a) => a.cardId === 'turmeric')) ||
+            (u.cardId === 'turmeric' && destAdjAllies.some((a) => a.cardId === 'turmeric_rice' && !a.isCurry))
+          ) {
+            s += 5;
+          }
+        }
+        if (selfNeedsChougou && isChougouBlockedAt(state, side, u.x, u.y) && !destBlocked) {
+          s += 6;
+        }
+        // Hard Rice: move adjacent to enemy Chougou units to seal their Chougou
+        if (u.cardId === 'hard_rice') {
+          if (foes.some((f) => isChougouCard(f.cardId) && !f.isCurry && manhattan({ x: act.x, y: act.y }, f) === 1)) {
+            s += 9;
+          }
         }
       } else if (act.type === 'ACTIVE') {
         const u = state.units.find((unit) => unit.uid === act.uid)!;
@@ -287,13 +377,47 @@ export function chooseCpuAction(
         if (t && t.side !== side) {
           s += 14;
           if (t.hp <= 2) s += 30;
-          if (getCard(t.cardId).threat) s += 18;
+          if (getCard(t.cardId).threat || t.isCurry) s += 18;
           if (t.cardId === 'sasaki' && t.y === CENTER_ROW) s += 45;
         } else {
           s += 8;
         }
         if (u.cardId === 'ham' && !u.charged) s += 10;
         if (u.cardId === 'doctor') s += 6;
+
+        // Curry expansion active evaluation
+        if (u.cardId === 'turmeric_rice' && !u.isCurry) {
+          if (isChougouActive(state, u)) {
+            s += 28;
+            if (hasAdjacentTurmericAt(state, u, u.x, u.y)) s += 10;
+          } else if (t && t.hp > 1) {
+            // Avoid wasting a weak 1-dmg non-lethal poke when moving to set up Curry is possible
+            s -= 7;
+          }
+        } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u)) {
+          const fy = u.y + frontDir(u.side);
+          const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
+          s += 10 + Math.max(0, hitCount - 1) * 20;
+        } else if (u.cardId === 'empty_retort' && act.x !== undefined && act.y !== undefined) {
+          if (isChougouActiveAt(state, u, act.x, act.y)) s += 12;
+          if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
+        } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
+          s += 12;
+          if (u.cardId === 'sweet_lassi') s += 6;
+        } else if (u.cardId === 'sweet_lassi') {
+          s += 6;
+        } else if (u.cardId === 'rakkyo' && t && (t.isCurry || t.hp >= 6)) {
+          s += 16;
+        } else if (u.cardId === 'fukujinzuke' && t) {
+          // Bonus for breaking enemy Chougou adjacency
+          if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
+            s += 8;
+          }
+        } else if (u.cardId === 'water_drinker' && t) {
+          if (isFormationPartner(t.cardId) || t.cardId === 'hard_rice' || t.charged) {
+            s += 8;
+          }
+        }
       } else if (act.type === 'DEPLOY') {
         s += scoreDeployAction(state, side, act);
       } else {
