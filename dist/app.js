@@ -63,7 +63,7 @@
       move: "diag",
       counters: ["maap"],
       role: "\u5BFE\u7B56\uFF08\u30DE\u30FC\u30D7\u3001\u77F3\uFF09",
-      text: "\u524D1\u30DE\u30B9\u306B\u3001HP6\u4EE5\u4E0A\u306E\u6575\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u3001\u305D\u308C\u4EE5\u59161",
+      text: "\u524D1\u30DE\u30B9\u306B\u3001HP6\u4EE5\u4E0A\u306A\u30894\u3001\u305D\u308C\u4EE5\u59162\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/soutou.jpg",
       keywords: ["\u7279\u52B9"]
     },
@@ -75,7 +75,7 @@
       move: "orth",
       counters: ["ham", "maap", "sasaki"],
       role: "\u5BFE\u7B56\uFF08\u751F\u30CF\u30FC\u30E0\u3001\u30DE\u30FC\u30D7\u3001\u4F50\u3005\u6728\uFF09",
-      text: "\u540C\u5217\u306E\u65751\u4F53\u30921\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u30011\u30C0\u30E1\u30FC\u30B8",
+      text: "\u540C\u5217\u306E\u65751\u4F53\u30921\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1\u30FC\u30B8\u3002\u96A3\u63A5\u3059\u308B\u6575\u306A\u30892\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/wani.jpg",
       keywords: ["\u5F15\u304D\u5BC4\u305B"]
     },
@@ -111,7 +111,7 @@
       move: "orth",
       counters: ["sasaki", "ham", "taakaku"],
       role: "\u5BFE\u7B56\uFF08\u4F50\u3005\u6728\u3001\u751F\u30CF\u30FC\u30E0\u3001\u30BF\u30FC\u89D2\uFF09",
-      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u52B9\u679C\u30921\u30BF\u30FC\u30F3\u5C01\u3058\u308B",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u52B9\u679C\u30921\u30BF\u30FC\u30F3\u5C01\u3058\u308B",
       artPath: "assets/cards/kisei.jpg",
       keywords: ["\u5C01\u3058"]
     },
@@ -527,7 +527,7 @@
         break;
       case "soutou":
         if (isFrontFoe) {
-          const dmg = isFrontFoe.hp >= 6 ? 4 : 1;
+          const dmg = isFrontFoe.hp >= 6 ? 4 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -540,13 +540,14 @@
         break;
       case "wani":
         for (const f of foes.filter((foe) => foe.x === u.x)) {
+          const isAdj = manhattan(u, f) === 1;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `\u30EF\u30CB\uFF08\u672C\u7269\uFF09: \u300C${getCard(f.cardId).name}\u300D\u3092\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u30FC\u30B8`
+            label: isAdj ? `\u30EF\u30CB\uFF08\u672C\u7269\uFF09: \u96A3\u63A5\u3059\u308B\u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8` : `\u30EF\u30CB\uFF08\u672C\u7269\uFF09: \u300C${getCard(f.cardId).name}\u300D\u3092\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -582,7 +583,7 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `\u66F8\u304D\u8FBC\u307F\u898F\u5236: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u5C01\u3058`
+            label: `\u66F8\u304D\u8FBC\u307F\u898F\u5236: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u5C01\u3058`
           });
         }
         break;
@@ -727,11 +728,35 @@
     }
     return acts;
   }
+  function getDeployDestinations(state, side) {
+    if (state.phase !== "battle" || !state.reserve[side]) return [];
+    const y = backRow(side);
+    const out = [];
+    for (let x = 0; x < BOARD_W; x++) {
+      if (!unitAt(state, x, y)) {
+        out.push({ x, y });
+      }
+    }
+    return out;
+  }
+  function getDeployActions(state, side) {
+    const cardId = state.reserve[side];
+    if (!cardId) return [];
+    const card = getCard(cardId);
+    return getDeployDestinations(state, side).map((d) => ({
+      type: "DEPLOY",
+      cardId,
+      x: d.x,
+      y: d.y,
+      label: `\u63A7\u3048\u51FA\u6483: \u300C${card.name}\u300D\u2192 (${d.x + 1},${d.y + 1})`
+    }));
+  }
   function getAllActions(state, side) {
     const acts = [];
     for (const u of aliveUnits(state, side)) {
       acts.push(...getUnitActions(state, u));
     }
+    acts.push(...getDeployActions(state, side));
     if (state.passes[side] < 2) {
       acts.push({ type: "PASS", forced: false, label: "\u4EFB\u610F\u30D1\u30B9" });
     }
@@ -749,6 +774,7 @@
       initialPool: [...state.initialPool],
       pool: [...state.pool],
       picks: { A: [...state.picks.A], B: [...state.picks.B] },
+      reserve: { ...state.reserve },
       units: state.units.map((u) => ({ ...u })),
       traps: state.traps.map((t) => ({ ...t })),
       passes: { ...state.passes },
@@ -836,6 +862,7 @@
       pickTurn,
       battleFirst,
       placeTurn: null,
+      reserve: { A: null, B: null },
       units: [],
       traps: [],
       turnSide: null,
@@ -1099,8 +1126,8 @@
         break;
       case "soutou":
         if (target && target.side !== u.side) {
-          const dmg = target.hp >= 6 ? 4 : 1;
-          emitActiveUse(st, u, dmg === 4 ? "HP6\u4EE5\u4E0A\u7279\u52B9\uFF084\u30C0\u30E1\uFF09" : "\u8001\u306E\u4E00\u6483\uFF081\u30C0\u30E1\uFF09", "attack", {
+          const dmg = target.hp >= 6 ? 4 : 2;
+          emitActiveUse(st, u, dmg === 4 ? "HP6\u4EE5\u4E0A\u7279\u52B9\uFF084\u30C0\u30E1\uFF09" : "\u8001\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
             targetUid: target.uid,
             toX: target.x,
             toY: target.y
@@ -1110,13 +1137,21 @@
         break;
       case "wani":
         if (target && target.side !== u.side) {
-          emitActiveUse(st, u, "\u5F15\u304D\u5BC4\u305B\u54AC\u6483\uFF08\u5F15\u5BC4\uFF0B1\u30C0\u30E1\uFF09", "pull", {
-            targetUid: target.uid,
-            toX: target.x,
-            toY: target.y
-          });
-          applyDamage(st, target, 1, "\u30EF\u30CB\uFF08\u672C\u7269\uFF09", { bySide: u.side });
-          if (target.hp > 0) {
+          const isAdj = manhattan(u, target) === 1;
+          const dmg = isAdj ? 2 : 1;
+          emitActiveUse(
+            st,
+            u,
+            isAdj ? "\u81F3\u8FD1\u54AC\u6483\uFF08\u96A3\u63A52\u30C0\u30E1\uFF09" : "\u5F15\u304D\u5BC4\u305B\u54AC\u6483\uFF08\u5F15\u5BC4\uFF0B1\u30C0\u30E1\uFF09",
+            isAdj ? "attack" : "pull",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          applyDamage(st, target, dmg, "\u30EF\u30CB\uFF08\u672C\u7269\uFF09", { bySide: u.side });
+          if (target.hp > 0 && !isAdj) {
             pushUnit(st, target, 0, target.y < u.y ? 1 : -1, "pull");
           }
         }
@@ -1143,12 +1178,12 @@
         break;
       case "kisei":
         if (target && target.side !== u.side) {
-          emitActiveUse(st, u, "\u66F8\u304D\u8FBC\u307F\u898F\u5236\uFF081\u30C0\u30E1\uFF0B\u5C01\u3058\uFF09", "seal", {
+          emitActiveUse(st, u, "\u66F8\u304D\u8FBC\u307F\u898F\u5236\uFF082\u30C0\u30E1\uFF0B\u5C01\u3058\uFF09", "seal", {
             targetUid: target.uid,
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u66F8\u304D\u8FBC\u307F\u898F\u5236", { bySide: u.side });
+          applyDamage(st, target, 2, "\u66F8\u304D\u8FBC\u307F\u898F\u5236", { bySide: u.side });
           target.sealed = 2;
           if (target.hp > 0) {
             st.lastEvents.push({ type: "status", uid: target.uid, status: "sealed" });
@@ -1363,16 +1398,20 @@
     }
     if (action.type === "COMMIT_PLACEMENT") {
       if (state.phase !== "place" || state.placeTurn !== action.side) return state;
-      const expected = [...state.picks[action.side]].sort();
-      const provided = [...action.slots].sort();
-      if (provided.length !== 3 || expected.length !== 3 || expected.some((id, i) => id !== provided[i])) {
+      const expected = state.picks[action.side];
+      if (expected.length !== 3 || action.slots.length !== 3) return state;
+      const placedEntries = action.slots.map((cardId, x) => ({ cardId, x })).filter((entry) => entry.cardId !== null);
+      if (placedEntries.length !== 2) return state;
+      const placedIds = placedEntries.map((e) => e.cardId);
+      if (placedIds[0] === placedIds[1] || !expected.includes(placedIds[0]) || !expected.includes(placedIds[1])) {
         return state;
       }
+      const reserveCardId = expected.find((id) => !placedIds.includes(id)) ?? null;
+      if (!reserveCardId) return state;
       const st2 = cloneState(state);
       const y = backRow(action.side);
       const placements = [];
-      for (let x = 0; x < 3; x++) {
-        const cardId = action.slots[x];
+      for (const { cardId, x } of placedEntries) {
         const card = getCard(cardId);
         st2.units.push({
           uid: `u_${st2.nextUid++}`,
@@ -1389,13 +1428,17 @@
         });
         placements.push({ cardId, x, y });
       }
+      st2.reserve[action.side] = reserveCardId;
       st2.lastEvents.push({
         type: "place_commit",
         side: action.side,
-        placements
+        placements,
+        reserveCardId
       });
-      st2.log.push(`${sideName(st2, action.side)}\u306E\u521D\u671F\u914D\u7F6E\u304C\u5B8C\u4E86`);
-      if (aliveUnits(st2).length === 6) {
+      st2.log.push(
+        `${sideName(st2, action.side)}\u306E\u521D\u671F\u914D\u7F6E\u304C\u5B8C\u4E86\uFF08\u63A7\u3048\uFF1A${getCard(reserveCardId).name}\uFF09`
+      );
+      if (aliveUnits(st2, "A").length === 2 && aliveUnits(st2, "B").length === 2) {
         st2.phase = "battle";
         st2.placeTurn = null;
         st2.turnSide = st2.battleFirst;
@@ -1417,6 +1460,39 @@
       const u = findUnit(st, action.uid);
       if (!u || u.side !== currentSide) return state;
       executeActive(st, action);
+    } else if (action.type === "DEPLOY") {
+      const reserveId = st.reserve[currentSide];
+      const expectedY = backRow(currentSide);
+      if (!reserveId || reserveId !== action.cardId || action.y !== expectedY || !inBoard(action.x, action.y) || unitAt(st, action.x, action.y)) {
+        return state;
+      }
+      const card = getCard(reserveId);
+      const deployedUnit = {
+        uid: `u_${st.nextUid++}`,
+        cardId: reserveId,
+        side: currentSide,
+        x: action.x,
+        y: action.y,
+        hp: card.hp,
+        maxhp: card.hp,
+        charged: false,
+        sealed: 0,
+        moveLock: 0,
+        centerCount: 0
+      };
+      st.units.push(deployedUnit);
+      st.reserve[currentSide] = null;
+      st.lastEvents.push({
+        type: "deploy",
+        uid: deployedUnit.uid,
+        side: currentSide,
+        cardId: reserveId,
+        cardName: card.name,
+        x: action.x,
+        y: action.y,
+        isThreat: !!card.threat
+      });
+      checkTrap(st, deployedUnit);
     } else if (action.type === "PASS") {
       if (!action.forced) {
         if (st.passes[currentSide] >= 2) return state;
@@ -1556,18 +1632,52 @@
     const rand = makeCpuRng(state, 8738 + (side === "A" ? 1 : 2));
     const picks = [...state.picks[side]];
     const enemy = aliveUnits(state, otherSide(side));
-    if (enemy.length === 3 && difficulty !== "story1" && difficulty !== "story2") {
-      const cols = [0, 1, 2];
+    const slots = [null, null, null];
+    if (difficulty === "story1" || difficulty === "story2") {
+      const shuffledPicks = [...picks];
+      for (let i = shuffledPicks.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [shuffledPicks[i], shuffledPicks[j]] = [shuffledPicks[j], shuffledPicks[i]];
+      }
+      const cols2 = [0, 1, 2];
+      for (let i = cols2.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [cols2[i], cols2[j]] = [cols2[j], cols2[i]];
+      }
+      slots[cols2[0]] = shuffledPicks[0];
+      slots[cols2[1]] = shuffledPicks[1];
+      return slots;
+    }
+    const starterScored = picks.map((cid) => {
+      const c = getCard(cid);
+      let sc = c.hp * 1.1 + rand() * 3.5;
+      if (c.threat) sc += 3.5;
+      if (cid === "doctor") sc -= 5;
+      if (enemy.length > 0) {
+        if ((c.counters || []).some((t) => enemy.some((u) => u.cardId === t))) sc += 7;
+        if (cid === "soutou" && !enemy.some((u) => u.hp >= 6)) sc -= 3;
+        if (c.threat && enemy.some((u) => (getCard(u.cardId).counters || []).includes(cid))) {
+          sc -= 2.5;
+        }
+      } else if (cid === "soutou") {
+        sc -= 2;
+      }
+      return { cid, sc };
+    });
+    starterScored.sort((a, b) => b.sc - a.sc);
+    const starters = [starterScored[0].cid, starterScored[1].cid];
+    if (enemy.length > 0) {
+      const cols2 = [0, 1, 2];
       const used = /* @__PURE__ */ new Set();
-      const slots2 = ["", "", ""];
-      for (const cid of picks) {
+      for (const cid of starters) {
         const c = getCard(cid);
         let bestCol = -1;
         let bestScore = -1e9;
-        for (const x of cols) {
+        for (const x of cols2) {
           if (used.has(x)) continue;
           const foe = enemy.find((u) => u.x === x);
           let sc = rand() * 2;
+          if (x === 1 && cid === "sasaki") sc += 3;
           if (foe && (c.counters || []).includes(foe.cardId)) sc += 10;
           if (foe && c.threat && (getCard(foe.cardId).counters || []).includes(cid)) {
             sc -= 10;
@@ -1578,20 +1688,63 @@
           }
         }
         used.add(bestCol);
-        slots2[bestCol] = cid;
+        slots[bestCol] = cid;
       }
-      return slots2;
+      return slots;
     }
-    const order = [0, 1, 2];
-    for (let i = order.length - 1; i > 0; i--) {
+    const cols = [0, 1, 2];
+    for (let i = cols.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
+      [cols[i], cols[j]] = [cols[j], cols[i]];
     }
-    const slots = ["", "", ""];
-    picks.forEach((cid, i) => {
-      slots[order[i]] = cid;
-    });
+    slots[cols[0]] = starters[0];
+    slots[cols[1]] = starters[1];
     return slots;
+  }
+  function scoreDeployAction(state, side, act) {
+    const myAlive = aliveUnits(state, side);
+    const foes = aliveUnits(state, otherSide(side));
+    const c = getCard(act.cardId);
+    let s = 0;
+    if (myAlive.length <= 1) {
+      const survivor = myAlive[0];
+      s += 42;
+      if (survivor && survivor.hp <= 2) s += 26;
+      else if (survivor && survivor.hp <= 3) s += 14;
+    } else {
+      const anyLow = myAlive.some((u) => u.hp <= 2);
+      const anyDamaged = myAlive.some((u) => u.hp < u.maxhp);
+      const sasakiCenterThreat = foes.some((f) => f.cardId === "sasaki" && f.y === CENTER_ROW) && (c.counters || []).includes("sasaki");
+      if (state.round <= 1) {
+        s -= 2.5;
+      } else if (state.round === 2) {
+        s += 3.5;
+      } else if (state.round <= 4) {
+        s += 9.5;
+      } else {
+        s += 13.5;
+      }
+      if (anyLow) s += 14;
+      else if (anyDamaged) s += 6;
+      if ((c.counters || []).some((t) => foes.some((f) => f.cardId === t))) s += 5;
+      if (sasakiCenterThreat) s += 16;
+      if (act.cardId === "doctor" && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
+      if (act.cardId === "sasaki" && state.round >= 2) s += 8;
+    }
+    if (erosionDamageAt(state.round, act.x, act.y) > 0) {
+      s -= myAlive.length <= 1 ? 6 : 14;
+    }
+    if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) {
+      s -= 40;
+    }
+    const colFoe = foes.find((f) => f.x === act.x);
+    if (colFoe) {
+      if ((c.counters || []).includes(colFoe.cardId)) s += 4;
+      if (act.cardId === "wani") s += 3;
+      if (c.threat && (getCard(colFoe.cardId).counters || []).includes(act.cardId)) s -= 5;
+    }
+    if (act.x === 1) s += 1.5;
+    return s;
   }
   function chooseCpuAction(state, side, difficulty = "normal") {
     const rand = makeCpuRng(state, 13107 + state.round * 97);
@@ -1623,6 +1776,8 @@
           }
           if (u.cardId === "ham" && !u.charged) s += 10;
           if (u.cardId === "doctor") s += 6;
+        } else if (act.type === "DEPLOY") {
+          s += scoreDeployAction(state, side, act);
         } else {
           s -= 5;
         }
@@ -1636,6 +1791,7 @@
     const profile = STORY_DIFFICULTY_PROFILES[difficulty];
     const nonPass = acts.filter((a) => a.type !== "PASS");
     if (nonPass.length === 0) return acts[0];
+    const myAliveCount = aliveUnits(state, side).length;
     const scored = nonPass.map((act) => {
       let tactical = 0;
       if (act.type === "MOVE") {
@@ -1669,6 +1825,10 @@
         if (u.cardId === "doctor") {
           tactical += 6 * profile.tacticalWeight;
         }
+      } else if (act.type === "DEPLOY") {
+        const baseDeploy = scoreDeployAction(state, side, act);
+        const weight = myAliveCount <= 1 ? Math.max(profile.tacticalWeight, difficulty === "story1" ? 0.45 : 0.85) : profile.tacticalWeight;
+        tactical += baseDeploy * weight;
       }
       return {
         act,
@@ -1676,6 +1836,13 @@
         noisy: tactical + rand() * profile.noise
       };
     });
+    if (myAliveCount <= 1 && difficulty !== "story1") {
+      const deploys = scored.filter((item) => item.act.type === "DEPLOY");
+      if (deploys.length > 0 && rand() < 0.78) {
+        deploys.sort((a, b) => b.noisy - a.noisy);
+        return deploys[0].act;
+      }
+    }
     const roll = rand();
     if (roll < profile.blunderChance && scored.length > 1) {
       const byTacticalAsc = [...scored].sort((a, b) => a.tactical - b.tactical);
@@ -2266,6 +2433,11 @@
   // src/data/glossary.ts
   var GLOSSARY_ENTRIES = [
     {
+      term: "\u63A7\u3048\u30FB\u51FA\u6483\uFF08\u30EA\u30B6\u30FC\u30D6\u5236\uFF09",
+      tag: "\u57FA\u672C\u30EB\u30FC\u30EB",
+      desc: "\u30D4\u30C3\u30AF\u3057\u305F3\u679A\u306E\u3046\u30612\u4F53\u3092\u521D\u671F\u914D\u7F6E\u3057\u3001\u6B8B\u308A1\u4F53\u306F\u5B8C\u5168\u516C\u958B\u306E\u300C\u63A7\u3048\u300D\u3068\u306A\u308B\u3002\u81EA\u5206\u306E\u624B\u756A\u306B1\u624B\u756A\u6D88\u8CBB\u3057\u3066\u81EA\u9663\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u51FA\u6483\u3067\u304D\u3001\u51FA\u6483\u30BF\u30FC\u30F3\u306F\u884C\u52D5\u4E0D\u53EF\uFF08\u4FB5\u98DF\u4E2D\u3067\u3082\u51FA\u6483\u53EF\u30FB\u6700\u5F8C\u5217\u304C\u5168\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u51FA\u6483\u4E0D\u53EF\uFF09\u3002\u63A7\u3048\u3092\u51FA\u6483\u3055\u305B\u306A\u3044\u307E\u307E\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3059\u308B\u3068\u6557\u5317\u3068\u306A\u308B\u3002"
+    },
+    {
       term: "\u8981\u6CE8\u610F\u30AB\u30FC\u30C9",
       tag: "\u533A\u5206",
       desc: "\u6731\u8272\u5730\u306E\u5F37\u529B\u306A\u4E3B\u5F79\u672D\u3002\u7AF6\u6280\u62BD\u9078\u3067\u306F3\xD73\u5171\u6709\u30D7\u30FC\u30EB\uFF089\u679A\uFF09\u306E\u4E2D\u306B\u6700\u59272\u679A\u307E\u3067\u51FA\u73FE\u3057\u3001\u5BFE\u5FDC\u3059\u308B\u5BFE\u7B56\u30AB\u30FC\u30C9\u3082\u6700\u4F4E1\u679A\u4FDD\u8A3C\u3055\u308C\u308B\u3002",
@@ -2304,7 +2476,7 @@
     {
       term: "\u5F15\u304D\u5BC4\u305B",
       tag: "\u5F37\u5236\u79FB\u52D5",
-      desc: "\u540C\u3058\u7E26\u5217\uFF08\u540C\u5217\uFF09\u306B\u3044\u308B\u65751\u4F53\u3092\u81EA\u5206\u5074\u30781\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u30011\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u624B\u524D\u304C\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u3057\u306A\u3044\u3002",
+      desc: "\u540C\u3058\u7E26\u5217\uFF08\u540C\u5217\uFF09\u306B\u3044\u308B\u65751\u4F53\u3092\u81EA\u5206\u5074\u30781\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u30011\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u3059\u3067\u306B\u96A3\u63A5\u3059\u308B\u6575\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u624B\u524D\u304C\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u3057\u306A\u3044\u3002",
       cards: ["\u30EF\u30CB\uFF08\u672C\u7269\uFF09"]
     },
     {
@@ -2322,7 +2494,7 @@
     {
       term: "\u5C01\u3058",
       tag: "\u72B6\u614B\u7570\u5E38",
-      desc: "\u5BFE\u8C61\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u304A\u3088\u3073\u30D1\u30C3\u30B7\u30D6\u52B9\u679C\u3092\u6B21\u306E\u624B\u756A\u307E\u3067\u7121\u52B9\u5316\u3059\u308B\uFF08\u901A\u5E38\u79FB\u52D5\u306F\u53EF\u80FD\uFF09\u3002",
+      desc: "2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3064\u3064\u3001\u5BFE\u8C61\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u304A\u3088\u3073\u30D1\u30C3\u30B7\u30D6\u52B9\u679C\u3092\u6B21\u306E\u624B\u756A\u307E\u3067\u7121\u52B9\u5316\u3059\u308B\uFF08\u901A\u5E38\u79FB\u52D5\u306F\u53EF\u80FD\uFF09\u3002",
       cards: ["\u66F8\u304D\u8FBC\u307F\u898F\u5236"]
     },
     {
@@ -2334,7 +2506,7 @@
     {
       term: "\u7279\u52B9\uFF08HP6\u4EE5\u4E0A\uFF09",
       tag: "\u6761\u4EF6\u706B\u529B",
-      desc: "\u5BFE\u8C61\u306E\u73FE\u5728HP\u304C6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u30015\u4EE5\u4E0B\u306A\u30891\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u9AD8HP\u306E\u58C1\u3084\u8981\u6CE8\u610F\u672D\u3078\u306E\u5207\u308A\u672D\u3002",
+      desc: "\u5BFE\u8C61\u306E\u73FE\u5728HP\u304C6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u30015\u4EE5\u4E0B\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u9AD8HP\u306E\u58C1\u3084\u8981\u6CE8\u610F\u672D\u3078\u306E\u5207\u308A\u672D\u3002",
       cards: ["\u76F8\u5F53\u8001"]
     },
     {
@@ -2361,7 +2533,7 @@
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
     }
   ];
-  var APP_VERSION = "v1.5";
+  var APP_VERSION = "v1.6";
   var CURRENT_EXPANSION_ID = "exp01";
   var CURRENT_EXPANSION_TITLE = "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8";
   var CURRENT_EXPANSION_BADGE = "\u73FE\u884C\uFF1A\u7B2C1\u5F3E\uFF08\u516818\u679A\uFF09";
@@ -2504,7 +2676,12 @@
         {
           speaker: "\u5973\u5C06",
           kind: "okami",
-          text: "\u300C\u307E\u305A\u672D\u30923\u679A\u304A\u9078\u3073\u304F\u3060\u3055\u3044\u3002\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
+          text: "\u300C\u672D\u30923\u679A\u9078\u3093\u3060\u3089\u3001\u307E\u305A2\u4F53\u3092\u76E4\u9762\u3078\u3002\u6B8B\u308A1\u4F53\u306F\u300E\u63A7\u3048\u300F\u3068\u3057\u3066\u3001\u304A\u597D\u304D\u306A\u624B\u756A\u3067\u51FA\u6483\u3055\u305B\u3089\u308C\u307E\u3059\u300D"
+        },
+        {
+          speaker: "\u5973\u5C06",
+          kind: "okami",
+          text: "\u300C\u2026\u2026\u3067\u306F\u3001\u3069\u3046\u305E\u3002\u304A\u8336\u306F\u3042\u3068\u3067\u304A\u6301\u3061\u3057\u307E\u3059\u300D"
         }
       ],
       epilogue: [
@@ -3170,8 +3347,10 @@
     placeSlots: [null, null, null],
     placeSelectedCardId: null,
     selectedUnitUid: null,
+    deployMode: false,
     inspectedUnitUid: null,
     inspectedCardId: null,
+    inspectedReserveSide: null,
     actionSubMode: "move",
     nekoRushDest: null,
     modal: null,
@@ -3323,8 +3502,10 @@
     ui.placeSlots = [null, null, null];
     ui.placeSelectedCardId = null;
     ui.selectedUnitUid = null;
+    ui.deployMode = false;
     ui.inspectedUnitUid = null;
     ui.inspectedCardId = null;
+    ui.inspectedReserveSide = null;
     ui.actionSubMode = "move";
     ui.nekoRushDest = null;
     ui.modal = null;
@@ -3389,8 +3570,10 @@
     ui.placeSlots = [null, null, null];
     ui.placeSelectedCardId = null;
     ui.selectedUnitUid = null;
+    ui.deployMode = false;
     ui.inspectedUnitUid = null;
     ui.inspectedCardId = null;
+    ui.inspectedReserveSide = null;
     ui.actionSubMode = "move";
     ui.nekoRushDest = null;
     ui.modal = null;
@@ -3405,6 +3588,7 @@
     let dur = 260;
     const hasActive = events.some((e) => e.type === "active_use");
     const hasMove = events.some((e) => e.type === "move");
+    const hasDeploy = events.some((e) => e.type === "deploy");
     const hasPush = events.some((e) => e.type === "push");
     const hasSwap = events.some((e) => e.type === "swap");
     const hasDamage = events.some((e) => e.type === "damage");
@@ -3413,6 +3597,7 @@
     const hasPassive = events.some((e) => e.type === "passive_trigger");
     const hasTrapTrig = events.some((e) => e.type === "trap_trigger");
     if (hasMove) dur = Math.max(dur, 460);
+    if (hasDeploy) dur = Math.max(dur, 520);
     if (hasActive) dur = Math.max(dur, 760);
     if (hasPush) dur = Math.max(dur, 800);
     if (hasSwap) dur = Math.max(dur, 780);
@@ -3452,17 +3637,20 @@
     ui.game = next;
     ui.animEvents = next.lastEvents;
     ui.destroyedGhosts = ghosts;
+    ui.deployMode = false;
     playEventSounds(next.lastEvents);
     if (prevPhase === "draft" && next.phase === "place") {
       ui.placeSlots = [null, null, null];
       ui.placeSelectedCardId = next.picks.A[0] ?? null;
       ui.inspectedCardId = next.picks.A[0] ?? null;
+      ui.inspectedReserveSide = null;
     }
     if (prevPhase === "place" && next.phase === "battle") {
       ui.placeSelectedCardId = null;
       const firstOwn = aliveUnits(next, "A")[0];
       ui.inspectedUnitUid = firstOwn?.uid ?? null;
       ui.inspectedCardId = firstOwn?.cardId ?? null;
+      ui.inspectedReserveSide = null;
     }
     const animDuration = estimateActionAnimDuration(next.lastEvents);
     if (next.phase === "end" && next.winner) {
@@ -3505,6 +3693,8 @@
         else sfx.playWoodClack(560, 0.16);
       } else if (ev.type === "place_commit") {
         sfx.playWoodClack(460, 0.2);
+      } else if (ev.type === "deploy") {
+        sfx.playWoodClack(470, 0.24);
       } else if (ev.type === "damage" && !playedDmg) {
         playedDmg = true;
         const delay = events.some((e) => e.type === "active_use" && e.kind === "rush") ? ms(350) : events.some((e) => e.type === "active_use") ? ms(190) : 0;
@@ -3753,6 +3943,16 @@
           stampLabel: "\u5E38\u6642",
           kind: "passive"
         });
+      } else if (ev.type === "deploy") {
+        cutins.push({
+          side: ev.side,
+          cardId: ev.cardId,
+          cardName: ev.cardName,
+          effectName: "\u63A7\u3048\u304B\u3089\u6700\u5F8C\u5217\u3078\u51FA\u6483\uFF01",
+          isThreat: !!ev.isThreat,
+          stampLabel: "\u51FA\u6483",
+          kind: "rush"
+        });
       } else if (ev.type === "trap_trigger") {
         const victim = prevUnits.find((u) => u.uid === ev.uid);
         const trapSide = victim ? otherSide(victim.side) : "A";
@@ -3772,7 +3972,7 @@
       if (cutinHost) {
         const targetYs = [];
         for (const ev of events) {
-          if (ev.type === "damage" || ev.type === "heal") {
+          if (ev.type === "damage" || ev.type === "heal" || ev.type === "deploy") {
             targetYs.push(ev.y);
           }
         }
@@ -3808,6 +4008,7 @@
     if (!boardEl || !fxLayer) return;
     const activeEv = events.find((e) => e.type === "active_use");
     const moveEv = events.find((e) => e.type === "move");
+    const deployEv = events.find((e) => e.type === "deploy");
     const pushEvents = events.filter((e) => e.type === "push");
     const swapEv = events.find((e) => e.type === "swap");
     const dmgEvents = events.filter((e) => e.type === "damage");
@@ -3945,6 +4146,33 @@
             { duration: ms(390), easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
           );
         }
+      }
+    }
+    if (deployEv && deployEv.type === "deploy") {
+      const dest = getCellCenter(boardEl, deployEv.x, deployEv.y);
+      const el = boardEl.querySelector(`.piece-wrap[data-uid="${deployEv.uid}"]`);
+      if (dest) {
+        addSvgEl(svg, "circle", {
+          cx: dest.cx,
+          cy: dest.cy,
+          r: Math.min(dest.w, dest.h) * 0.42,
+          stroke: deployEv.side === "A" ? "#6cc8bd" : "#e2553f",
+          class: "fx-ring"
+        });
+        spawnFxTag(fxLayer, dest.cx, dest.cy - 12, "\u51FA\u6483", deployEv.side === "A" ? "heal" : "push");
+      }
+      if (el) {
+        el.classList.add("anim-moving");
+        scheduleAnimTimer(() => el.classList.remove("anim-moving"), ms(480));
+        trackAnim(
+          el,
+          [
+            { transform: "translateY(-18px) scale(1.22)", opacity: 0.2 },
+            { transform: "translateY(3px) scale(0.92)", opacity: 1, offset: 0.68 },
+            { transform: "translateY(0px) scale(1)", opacity: 1 }
+          ],
+          { duration: ms(360), easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
       }
     }
     if (hasActiveAttack && activeEv && activeEv.type === "active_use" && activeEv.toX !== void 0 && activeEv.toY !== void 0) {
@@ -4271,9 +4499,11 @@
         detail: `\u6C7A\u7740\u7406\u7531\uFF1A\u898F\u5B9A\u6483\u7834\u6570\uFF08${st.killsToWin}\u4F53\u7834\u58CA\u6226\uFF09\u306B\u5230\u9054`
       };
     }
+    const loser = st.winner === "A" ? "B" : st.winner === "B" ? "A" : null;
+    const lostWithReserve = loser !== null && st.reserve[loser] !== null;
     return {
-      short: st.winner === "A" ? "\u76F8\u624B\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5" : "\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5",
-      detail: st.winner === "A" ? "\u6C7A\u7740\u7406\u7531\uFF1A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C83\u4F53\u3092\u5168\u6EC5\u3055\u305B\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5\u3057\u305F"
+      short: st.winner === "A" ? lostWithReserve ? "\u76F8\u624B\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u76F8\u624B\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5" : lostWithReserve ? "\u81EA\u8ECD\u76E4\u9762\u5168\u6EC5\uFF08\u63A7\u3048\u6B8B\u3057\uFF09" : "\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u5168\u6EC5",
+      detail: st.winner === "A" ? lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u76F8\u624B\u304C\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u76E4\u9762\u306E2\u4F53\u3092\u5168\u6EC5\u3055\u305B\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u6575\u8ECD\u30E6\u30CB\u30C3\u30C8\u3092\u5168\u6EC5\u3055\u305B\u305F" : lostWithReserve ? "\u6C7A\u7740\u7406\u7531\uFF1A\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u81EA\u8ECD\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3057\u305F" : "\u6C7A\u7740\u7406\u7531\uFF1A\u81EA\u8ECD\u30E6\u30CB\u30C3\u30C8\u304C\u5168\u6EC5\u3057\u305F"
     };
   }
   function renderHeader(st) {
@@ -4296,14 +4526,21 @@
     } else {
       phaseText = st.winner === "draw" ? `\u6C7A\u7740\uFF1A\u5F15\u304D\u5206\u3051\uFF08${st.turnCount}\u624B\uFF09` : `\u6C7A\u7740\uFF1A${st.winner === "A" ? "\u3042\u306A\u305F\u52DD\u5229" : `${oppLabel}\u52DD\u5229`}\uFF08${st.turnCount}\u624B\uFF09`;
     }
-    const enemyPips = [0, 1, 2].map((i) => {
-      const alive = st.phase === "draft" ? i < bTotal : i < bAlive;
-      return `<span class="pip enemy ${alive ? "alive" : "dead"}"></span>`;
-    }).join("");
-    const playerPips = [0, 1, 2].map((i) => {
-      const alive = st.phase === "draft" ? i < aTotal : i < aAlive;
-      return `<span class="pip player ${alive ? "alive" : "dead"}"></span>`;
-    }).join("");
+    const renderSidePips = (side) => {
+      const clsSide = side === "B" ? "enemy" : "player";
+      if (st.phase === "draft") {
+        const picked = st.picks[side].length;
+        return [0, 1, 2].map((i) => `<span class="pip ${clsSide} ${i < picked ? "alive" : "dead"}"></span>`).join("");
+      }
+      const alive = side === "B" ? bAlive : aAlive;
+      const hasReserve = st.reserve[side] !== null ? 1 : 0;
+      return [0, 1, 2].map((i) => {
+        const stateCls = i < alive ? "alive" : i < alive + hasReserve ? "reserve" : "dead";
+        return `<span class="pip ${clsSide} ${stateCls}"></span>`;
+      }).join("");
+    };
+    const enemyPips = renderSidePips("B");
+    const playerPips = renderSidePips("A");
     return `
     <header class="top-header">
       <div class="brand-block">
@@ -4907,9 +5144,103 @@
     </div>
   `;
   }
+  function renderReserveBar(st, side) {
+    const isPlacePhase = st.phase === "place";
+    const reserveId = st.reserve[side];
+    const storyEp = getActiveStoryEpisode();
+    const oppShort = storyEp ? storyEp.opponentShort : "CPU";
+    if (side === "B") {
+      if (isPlacePhase && !reserveId) {
+        return `
+        <div class="reserve-bar side-B is-place-wait">
+          <span class="reserve-bar-note">\u6575\u9663\uFF08${escapeHtml(oppShort)}\uFF09\uFF1A\u521D\u671F\u914D\u7F6E2\u4F53\uFF0B\u63A7\u30481\u4F53</span>
+        </div>
+      `;
+      }
+      const aliveCount2 = aliveUnits(st, "B").length;
+      if (!reserveId) {
+        return `
+        <div class="reserve-bar side-B">
+          <span class="reserve-bar-note">\u6575\u76E4\u9762 ${aliveCount2}\u4F53</span>
+          <div class="reserve-slot side-B is-empty" data-reserve-side="B" data-reserve-state="deployed">
+            <span class="reserve-slot-tag">\u6575\u63A7\u3048</span>
+            <span class="reserve-empty-text">\u51FA\u6483\u6E08</span>
+          </div>
+        </div>
+      `;
+      }
+      const c2 = getCard(reserveId);
+      const isInspected2 = ui.inspectedReserveSide === "B" && ui.inspectedCardId === reserveId;
+      return `
+      <div class="reserve-bar side-B">
+        <span class="reserve-bar-note">${isPlacePhase ? `${escapeHtml(oppShort)} \u914D\u7F6E\u6E08` : `\u6575\u76E4\u9762 ${aliveCount2}\u4F53`}</span>
+        <button type="button"
+                class="reserve-slot side-B ${c2.threat ? "is-threat" : ""} ${isInspected2 ? "is-inspected" : ""}"
+                data-action="inspect-reserve"
+                data-side="B"
+                data-card-id="${c2.id}"
+                data-reserve-side="B"
+                data-reserve-state="ready"
+                title="\u30BF\u30C3\u30D7\u3067\u6575\u306E\u63A7\u3048\u80FD\u529B\u3092\u78BA\u8A8D">
+          <span class="reserve-slot-tag">\u6575\u63A7\u3048</span>
+          <img class="reserve-slot-art" src="${c2.artPath}" alt="${escapeHtml(c2.name)}">
+          <span class="reserve-slot-name">${escapeHtml(c2.name)}</span>
+          <span class="reserve-slot-hp">\u2665${c2.hp}</span>
+        </button>
+      </div>
+    `;
+    }
+    if (isPlacePhase) return "";
+    const aliveCount = aliveUnits(st, "A").length;
+    if (!reserveId) {
+      return `
+      <div class="reserve-bar side-A">
+        <div class="reserve-slot side-A is-empty" data-reserve-side="A" data-reserve-state="deployed">
+          <span class="reserve-slot-tag">\u81EA\u63A7\u3048</span>
+          <span class="reserve-empty-text">\u51FA\u6483\u6E08</span>
+        </div>
+        <span class="reserve-bar-note">\u81EA\u76E4\u9762 ${aliveCount}\u4F53</span>
+      </div>
+    `;
+    }
+    const c = getCard(reserveId);
+    const isMyTurn = st.phase === "battle" && st.turnSide === "A";
+    const deployDests = isMyTurn ? getDeployDestinations(st, "A") : [];
+    const canDeployNow = isMyTurn && deployDests.length > 0;
+    const isBlockedFull = isMyTurn && deployDests.length === 0;
+    const isActiveDeploy = ui.deployMode && canDeployNow;
+    const isInspected = ui.inspectedReserveSide === "A" && ui.inspectedCardId === reserveId;
+    const statusPill = isActiveDeploy ? '<span class="reserve-state-pill is-deploying">\u51FA\u6483\u5148\u9078\u629E</span>' : canDeployNow ? '<span class="reserve-state-pill is-ready">\u51FA\u6483\u53EF</span>' : isBlockedFull ? '<span class="reserve-state-pill is-blocked">\u6700\u5F8C\u5217\u6E80\u54E1</span>' : '<span class="reserve-state-pill is-idle">\u63A7\u3048</span>';
+    const noteText = aliveCount === 1 && st.phase === "battle" ? "\u26A0\u76E4\u97621\u4F53\u30FB\u5168\u6EC5\u3067\u6557\u5317\uFF01" : isActiveDeploy ? "\u9752\u7DD1\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3067\u51FA\u6483" : `\u81EA\u76E4\u9762 ${aliveCount}\u4F53`;
+    return `
+    <div class="reserve-bar side-A">
+      <button type="button"
+              class="reserve-slot side-A ${c.threat ? "is-threat" : ""} ${canDeployNow ? "can-deploy" : ""} ${isActiveDeploy ? "is-deploy-mode" : ""} ${isBlockedFull ? "is-blocked" : ""} ${isInspected ? "is-inspected" : ""}"
+              data-action="tap-own-reserve"
+              data-card-id="${c.id}"
+              data-reserve-side="A"
+              data-reserve-state="${canDeployNow ? "ready" : isBlockedFull ? "blocked" : "waiting"}"
+              title="\u30BF\u30C3\u30D7\u3067\u80FD\u529B\u78BA\u8A8D\u30FB\u81EA\u624B\u756A\u306A\u3089\u51FA\u6483\u5148\u3092\u8868\u793A">
+        <span class="reserve-slot-tag">\u81EA\u63A7\u3048</span>
+        <img class="reserve-slot-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+        <span class="reserve-slot-name">${escapeHtml(c.name)}</span>
+        <span class="reserve-slot-hp">\u2665${c.hp}</span>
+        ${statusPill}
+      </button>
+      <span class="reserve-bar-note ${aliveCount === 1 && st.phase === "battle" ? "is-danger" : ""}">${escapeHtml(noteText)}</span>
+    </div>
+  `;
+  }
   function renderBoard(st) {
     const hl = getSelectedUnitHighlights(st);
     const erosionExpanded = ui.animEvents.some((e) => e.type === "erosion_expand");
+    const deployCells = /* @__PURE__ */ new Set();
+    if (ui.deployMode && st.phase === "battle" && st.turnSide === "A" && st.reserve.A) {
+      for (const d of getDeployDestinations(st, "A")) {
+        deployCells.add(`${d.x},${d.y}`);
+      }
+    }
+    const placedCount = ui.placeSlots.filter((s) => s !== null).length;
     let cellsHtml = "";
     for (let y = 0; y < 5; y++) {
       for (let x = 0; x < 3; x++) {
@@ -4948,7 +5279,8 @@
               animCls: "anim-slam"
             });
           } else {
-            innerContent = `<div class="place-slot-hint">\u5DE6\u4E2D\u53F3<br>${x === 0 ? "\u5DE6" : x === 1 ? "\u4E2D" : "\u53F3"}\u306B\u914D\u7F6E</div>`;
+            const colLabel = x === 0 ? "\u5DE6" : x === 1 ? "\u4E2D" : "\u53F3";
+            innerContent = placedCount >= 2 ? `<div class="place-slot-hint is-spare">${colLabel}\u30FB\u7A7A\u304D<br>\u79FB\u52D5\u5148</div>` : `<div class="place-slot-hint">2\u4F53\u914D\u7F6E<br>${colLabel}\u306B\u7F6E\u304F</div>`;
           }
         } else {
           const isNekoOrigin = ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
@@ -4959,7 +5291,11 @@
           if (isNekoOrigin) {
             classes.push("hl-rush-origin");
           }
-          if (hl.moveCells.has(key)) {
+          if (deployCells.has(key)) {
+            classes.push("hl-deploy");
+            cellAction = `data-cell-deploy="${key}"`;
+            targetTagHtml = `<span class="cell-target-tag is-deploy">\u51FA\u6483</span>`;
+          } else if (hl.moveCells.has(key)) {
             classes.push("hl-move");
             cellAction = `data-cell-move="${key}"`;
           } else if (hl.activeCells.has(key)) {
@@ -5043,17 +5379,23 @@
     }
     const showSkipChip = st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
     const pieceDockHtml = renderPieceActionDock(hl);
+    const topReserveHtml = renderReserveBar(st, "B");
+    const bottomReserveHtml = renderReserveBar(st, "A");
     return `
     <div class="board-wrap">
-      <div class="board-frame" id="board-frame">
-        ${cellsHtml}
-        <div class="board-fx-layer" id="board-fx-layer"></div>
-        ${pieceDockHtml}
+      ${topReserveHtml}
+      <div class="board-stage">
+        <div class="board-frame" id="board-frame">
+          ${cellsHtml}
+          <div class="board-fx-layer" id="board-fx-layer"></div>
+          ${pieceDockHtml}
+        </div>
+        <div class="round-toast-host" id="round-toast-host"></div>
+        <div class="cutin-host" id="cutin-host"></div>
+        <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
+        ${showSkipChip ? `<button class="cpu-skip-chip" data-action="skip-anim">\u6F14\u51FA\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>` : ""}
       </div>
-      <div class="round-toast-host" id="round-toast-host"></div>
-      <div class="cutin-host" id="cutin-host"></div>
-      <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
-      ${showSkipChip ? `<button class="cpu-skip-chip" data-action="skip-anim">\u6F14\u51FA\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>` : ""}
+      ${bottomReserveHtml}
     </div>
   `;
   }
@@ -5067,16 +5409,19 @@
     } else if (st.phase === "place") {
       unit = getInspectedUnit();
       cardId = unit?.cardId ?? ui.inspectedCardId ?? ui.placeSelectedCardId ?? st.picks.A[0] ?? null;
-      ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? "B" : "A";
+      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks.B.includes(cardId) ? "B" : "A");
     } else {
       unit = getInspectedUnit();
       cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, "A")[0]?.cardId ?? st.picks.A[0] ?? null;
-      ownerSide = unit ? unit.side : cardId && st.picks.B.includes(cardId) ? "B" : "A";
+      ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks.B.includes(cardId) ? "B" : "A");
     }
     if (!cardId) return "";
     const c = getCard(cardId);
     const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
     const statusNotes = [];
+    if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
+      statusNotes.push("\u63A7\u3048\uFF08\u672A\u51FA\u6483\uFF09");
+    }
     if (unit?.charged) statusNotes.push("\u30C1\u30E3\u30FC\u30B8\u4E2D");
     if (unit && unit.sealed > 0) statusNotes.push("\u52B9\u679C\u5C01\u3058\u4E2D");
     if (unit && unit.moveLock > 0) statusNotes.push("\u79FB\u52D5\u4E0D\u53EF");
@@ -5133,19 +5478,23 @@
       if (st.placeTurn !== "A") {
         return `<div class="action-deck"><button class="btn" disabled>CPU\u304C\u914D\u7F6E\u4E2D\u2026</button></div>`;
       }
-      const allPlaced = ui.placeSlots.every((s) => s !== null);
+      const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+      const readyToCommit = placedCount === 2;
       const trayHtml = st.picks.A.map((cid) => {
         const c = getCard(cid);
         const isPlaced = ui.placeSlots.includes(cid);
+        const isPendingReserve = readyToCommit && !isPlaced;
         const isSel = ui.placeSelectedCardId === cid;
+        const subText = isPlaced ? `\u2665${c.hp} \u914D\u7F6E\u6E08` : isPendingReserve ? `\u2665${c.hp} \u63A7\u3048` : `\u2665${c.hp} \u30C9\u30E9\u30C3\u30B0\u53EF`;
         return `
-        <div class="tray-card ${c.threat ? "is-threat" : ""} ${isPlaced ? "placed" : ""} ${isSel ? "selected-place" : ""}"
+        <div class="tray-card ${c.threat ? "is-threat" : ""} ${isPlaced ? "placed" : ""} ${isPendingReserve ? "is-reserve-pending" : ""} ${isSel ? "selected-place" : ""}"
              data-tray-card="${cid}">
           <img class="tray-card-art" src="${c.artPath}" alt="${escapeHtml(c.name)}">
           <div class="tray-card-info">
             <span class="tray-card-name">${escapeHtml(c.name)}</span>
-            <span class="tray-card-sub">\u2665${c.hp} ${isPlaced ? "\u914D\u7F6E\u6E08" : "\u30C9\u30E9\u30C3\u30B0\u53EF"}</span>
+            <span class="tray-card-sub">${subText}</span>
           </div>
+          ${isPendingReserve ? '<span class="tray-reserve-badge">\u63A7\u3048</span>' : ""}
         </div>
       `;
       }).join("");
@@ -5153,8 +5502,8 @@
       <div class="place-tray">${trayHtml}</div>
       <div class="action-deck">
         <button class="btn btn-compact" data-action="auto-fill-place">\u304A\u307E\u304B\u305B</button>
-        <button class="btn btn-primary" data-action="commit-placement" ${allPlaced ? "" : "disabled"}>
-          ${allPlaced ? "\u914D\u7F6E\u3092\u78BA\u5B9A\u3057\u3066\u958B\u59CB" : "3\u4F53\u3092\u6700\u4E0B\u6BB5\u3078\u30C9\u30E9\u30C3\u30B0\uFF0F\u30BF\u30C3\u30D7\u914D\u7F6E"}
+        <button class="btn btn-primary" data-action="commit-placement" ${readyToCommit ? "" : "disabled"}>
+          ${readyToCommit ? "\u914D\u7F6E\u5B8C\u4E86\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09" : "\u307E\u305A2\u4F53\u3092\u914D\u7F6E\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09"}
         </button>
       </div>
     `;
@@ -5167,12 +5516,24 @@
         </div>
       `;
       }
+      if (ui.deployMode && st.reserve.A) {
+        const resCard = getCard(st.reserve.A);
+        const deployDests = getDeployDestinations(st, "A");
+        const hintHtml = deployDests.length > 0 ? `<span class="deck-hint is-deploy">\u9752\u7DD1\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3067\u300C${escapeHtml(resCard.name)}\u300D\u3092\u51FA\u6483\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09</span>` : `<span class="deck-hint is-warn">\u81EA\u9663\u6700\u5F8C\u5217\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u305F\u3081\u51FA\u6483\u4E0D\u53EF</span>`;
+        return `
+        <div class="action-deck">
+          ${hintHtml}
+          <button class="btn btn-compact" data-action="cancel-deploy">\u623B\u308B</button>
+        </div>
+      `;
+      }
       const hl = getSelectedUnitHighlights(st);
       const u = hl.unit;
       const buttons = [];
       if (!u) {
+        const hasRes = Boolean(st.reserve.A);
         buttons.push(
-          `<span class="deck-hint">\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09</span>`
+          `<span class="deck-hint">${hasRes ? "\u76E4\u9762\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF0F\u4E0B\u306E\u63A7\u3048\u67A0\u3067\u51FA\u6483" : "\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09"}</span>`
         );
       } else if (!hl.canActivate) {
         buttons.push(
@@ -5349,8 +5710,9 @@
       return picks.map((cid) => {
         const c = getCard(cid);
         const unit = st.units.find((u) => u.side === side && u.cardId === cid);
+        const isReserve = !unit && st.reserve[side] === cid;
         const dead = unit && unit.hp <= 0;
-        const hpLabel = unit ? dead ? "\u7834\u58CA" : `\u2665${unit.hp}` : `\u2665${c.hp}`;
+        const hpLabel = unit ? dead ? "\u7834\u58CA" : `\u2665${unit.hp}` : isReserve ? `\u63A7\u3048 \u2665${c.hp}` : `\u2665${c.hp}`;
         return `
           <div class="pick-slot filled ${c.threat ? "is-threat" : ""}" style="${dead ? "opacity:0.45;" : ""}"
                data-action="open-detail" data-card-id="${cid}" ${unit ? `data-uid="${unit.uid}"` : ""}>
@@ -5428,8 +5790,9 @@
         return picks.map((cid) => {
           const c = getCard(cid);
           const u = st.units.find((x) => x.side === side && x.cardId === cid);
+          const isReserve = !u && st.reserve[side] === cid;
           const dead = u && u.hp <= 0;
-          const hp = u ? dead ? "\u7834\u58CA\u6E08" : `HP ${u.hp}/${u.maxhp}` : `HP ${c.hp}`;
+          const hp = u ? dead ? "\u7834\u58CA\u6E08" : `HP ${u.hp}/${u.maxhp}` : isReserve ? `\u63A7\u3048 (HP ${c.hp})` : `HP ${c.hp}`;
           return `
             <div class="roster-item ${c.threat ? "is-threat" : ""} ${dead ? "is-dead" : ""}"
                  data-action="open-detail" data-card-id="${cid}" ${u ? `data-uid="${u.uid}"` : ""}>
@@ -5524,7 +5887,7 @@
             <div class="settings-group">
               <label for="opt-kills">\u52DD\u5229\u6761\u4EF6</label>
               <select id="opt-kills">
-                <option value="3" ${ui.killsToWin === 3 ? "selected" : ""}>3\u4F53\u5168\u6EC5\uFF08\u6A19\u6E96v0.8\uFF09</option>
+                <option value="3" ${ui.killsToWin === 3 ? "selected" : ""}>\u6A19\u6E96\uFF08\u76E4\u9762\u5168\u6EC5\u30FB3\u4F53\u6483\u7834\uFF09</option>
                 <option value="2" ${ui.killsToWin === 2 ? "selected" : ""}>2\u4F53\u7834\u58CA\u6226\uFF08\u7279\u6B8A\u30EB\u30FC\u30EB\uFF09</option>
               </select>
             </div>
@@ -5694,7 +6057,7 @@
                   data-value="3"
                 >
                   <span class="seg-main">3\u4F53\u5168\u6EC5</span>
-                  <span class="seg-sub">\u6A19\u6E96v0.8\u30EB\u30FC\u30EB</span>
+                  <span class="seg-sub">\u6A19\u6E96v0.9\u30EB\u30FC\u30EB</span>
                 </button>
                 <button
                   type="button"
@@ -5877,13 +6240,13 @@
       contentHtml = `
       <div class="settings-panel rules-panel">
         <div class="rule-block">
-          <h2 class="rule-block-title">\u57FA\u672C\u306E\u6D41\u308C</h2>
-          <p class="rule-block-text">\u2460 3\xD73\u306E\u5171\u6709\u30D7\u30FC\u30EB\uFF089\u679A\uFF09\u304B\u3089\u4EA4\u4E92\u306B3\u679A\u305A\u3064\u30C9\u30E9\u30D5\u30C8\u3002<br>\u2461 \u521D\u671F\u914D\u7F6E\u306F<strong>\u30D0\u30C8\u30EB\u5F8C\u653B\u304C\u5148\u914D\u7F6E\u2192\u30D0\u30C8\u30EB\u5148\u653B\u304C\u5F8C\u51FA\u3057</strong>\u3002<br>\u2462 3\xD75\u76E4\u9762\u30671\u624B\u756A\u306B1\u4F53\u306E\u300C\u79FB\u52D5\u300D\u307E\u305F\u306F\u300C\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u300D\u3092\u5B9F\u884C\uFF08\u4EFB\u610F\u30D1\u30B9\u306F1\u8A66\u54082\u56DE\u307E\u3067\uFF09\u3002</p>
+          <h2 class="rule-block-title">\u57FA\u672C\u306E\u6D41\u308C\uFF08\u51FA\u6483\u30EA\u30B6\u30FC\u30D6\u5236\uFF09</h2>
+          <p class="rule-block-text">\u2460 3\xD73\u306E\u5171\u6709\u30D7\u30FC\u30EB\uFF089\u679A\uFF09\u304B\u3089\u4EA4\u4E92\u306B3\u679A\u305A\u3064\u30C9\u30E9\u30D5\u30C8\u3002<br>\u2461 \u521D\u671F\u914D\u7F6E\u306F<strong>3\u679A\u306E\u3046\u30612\u4F53\u306E\u307F</strong>\u3092\u6700\u5F8C\u5217\u3078\u914D\u7F6E\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\u304C\u5148\u914D\u7F6E\u2192\u5148\u653B\u304C\u5F8C\u51FA\u3057\uFF09\u3002\u6B8B\u308A1\u4F53\u306F\u5B8C\u5168\u516C\u958B\u306E<strong>\u300C\u63A7\u3048\u300D</strong>\u3068\u306A\u308B\u3002<br>\u2462 \u81EA\u624B\u756A\u306B1\u4F53\u306E\u300C\u79FB\u52D5\u300D\u300C\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u300D\u307E\u305F\u306F\u300C\u63A7\u3048\u3092\u81EA\u9663\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u51FA\u6483\u300D\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\u30FB\u4FB5\u98DF\u4E2D\u3067\u3082\u51FA\u6483\u53EF\u30FB\u6700\u5F8C\u5217\u6E80\u54E1\u6642\u306F\u4E0D\u53EF\uFF09\u3092\u5B9F\u884C\u3002</p>
         </div>
 
         <div class="rule-block">
           <h2 class="rule-block-title">\u52DD\u5229\u6761\u4EF6</h2>
-          <p class="rule-block-text">\u30FB<strong>\u6483\u7834\u52DD\u5229</strong>\uFF1A\u76F8\u624B\u30E6\u30CB\u30C3\u30C83\u4F53\u5168\u6EC5\uFF082\u4F53\u7834\u58CA\u6226\u30EB\u30FC\u30EB\u6642\u306F2\u4F53\u6483\u7834\uFF09\u3002<br>\u30FB<strong>\u7279\u6B8A\u52DD\u5229</strong>\uFF1A\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u3067\u81EA\u5206\u306E\u624B\u756A\u7D42\u4E86\u3092\u7D2F\u8A083\u56DE\u8FCE\u3048\u308B\u3002</p>
+          <p class="rule-block-text">\u30FB<strong>\u6483\u7834\u52DD\u5229</strong>\uFF1A\u76F8\u624B\u76E4\u9762\u30E6\u30CB\u30C3\u30C8\u3092\u5168\u6EC5\u3055\u305B\u308B\uFF08<strong>\u63A7\u3048\u672A\u51FA\u6483\u306E\u307E\u307E\u76E4\u97622\u4F53\u304C\u5168\u6EC5\u3057\u3066\u3082\u6557\u5317</strong>\uFF09\u30022\u4F53\u7834\u58CA\u6226\u30EB\u30FC\u30EB\u6642\u306F2\u4F53\u6483\u7834\u3002<br>\u30FB<strong>\u7279\u6B8A\u52DD\u5229</strong>\uFF1A\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u3067\u81EA\u5206\u306E\u624B\u756A\u7D42\u4E86\u3092\u7D2F\u8A083\u56DE\u8FCE\u3048\u308B\u3002</p>
         </div>
 
         <div class="rule-block rule-block-erosion">
@@ -6192,10 +6555,21 @@
       ui.placeSlots[existingIdx] = occupant;
       ui.placeSlots[targetSlot] = cardId;
     } else {
-      ui.placeSlots[targetSlot] = cardId;
+      const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+      if (occupant !== null) {
+        ui.placeSlots[targetSlot] = cardId;
+      } else if (placedCount < 2) {
+        ui.placeSlots[targetSlot] = cardId;
+      } else {
+        const fallbackIdx = ui.placeSlots.findIndex((s) => s !== null);
+        if (fallbackIdx >= 0) ui.placeSlots[fallbackIdx] = null;
+        ui.placeSlots[targetSlot] = cardId;
+      }
     }
     ui.inspectedCardId = cardId;
-    ui.placeSelectedCardId = ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId;
+    ui.inspectedReserveSide = null;
+    const placedNow = ui.placeSlots.filter((s) => s !== null).length;
+    ui.placeSelectedCardId = placedNow < 2 ? ui.game.picks.A.find((id) => !ui.placeSlots.includes(id)) ?? cardId : cardId;
     sfx.playWoodClack(540, 0.16);
     render();
   }
@@ -6550,10 +6924,16 @@
       }
       if (act === "auto-fill-place") {
         if (ui.game.phase === "place" && ui.game.placeTurn === "A") {
+          const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+          if (placedCount >= 2) {
+            ui.placeSlots = [null, null, null];
+          }
           const remaining = ui.game.picks.A.filter((id) => !ui.placeSlots.includes(id));
-          for (let i = 0; i < 3; i++) {
+          let curCount = ui.placeSlots.filter((s) => s !== null).length;
+          for (let i = 0; i < 3 && curCount < 2; i++) {
             if (!ui.placeSlots[i] && remaining.length) {
               ui.placeSlots[i] = remaining.shift();
+              curCount++;
             }
           }
           sfx.playWoodClack(500, 0.16);
@@ -6563,13 +6943,65 @@
         return;
       }
       if (act === "commit-placement") {
-        if (ui.game.phase === "place" && ui.game.placeTurn === "A" && ui.placeSlots.every((s) => s !== null)) {
+        const placedCount = ui.placeSlots.filter((s) => s !== null).length;
+        if (ui.game.phase === "place" && ui.game.placeTurn === "A" && placedCount === 2) {
           dispatch({
             type: "COMMIT_PLACEMENT",
             side: "A",
             slots: [ui.placeSlots[0], ui.placeSlots[1], ui.placeSlots[2]]
           });
         }
+        return;
+      }
+      if (act === "inspect-reserve") {
+        const cid = actionEl.dataset.cardId || null;
+        const rSide = actionEl.dataset.side === "B" ? "B" : "A";
+        if (cid) {
+          const alreadyInspected = ui.inspectedReserveSide === rSide && ui.inspectedCardId === cid;
+          ui.selectedUnitUid = null;
+          ui.deployMode = false;
+          ui.nekoRushDest = null;
+          ui.inspectedUnitUid = null;
+          ui.inspectedCardId = cid;
+          ui.inspectedReserveSide = rSide;
+          ui.animEvents = [];
+          sfx.playWoodClack(560, 0.1);
+          if (alreadyInspected) {
+            ui.modal = "detail";
+            ui.modalCardId = cid;
+            ui.modalUnitUid = null;
+          }
+          render();
+        }
+        return;
+      }
+      if (act === "tap-own-reserve") {
+        const cid = actionEl.dataset.cardId || null;
+        if (cid) {
+          clearTransientAnimations();
+          ui.animEvents = [];
+          ui.destroyedGhosts = [];
+          ui.inspectedUnitUid = null;
+          ui.inspectedCardId = cid;
+          ui.inspectedReserveSide = "A";
+          if (ui.game.phase === "battle" && ui.game.turnSide === "A" && ui.game.reserve.A === cid) {
+            ui.selectedUnitUid = null;
+            ui.nekoRushDest = null;
+            ui.deployMode = !ui.deployMode;
+            sfx.playWoodClack(ui.deployMode ? 600 : 480, 0.14);
+          } else {
+            ui.deployMode = false;
+            sfx.playWoodClack(540, 0.1);
+          }
+          render();
+        }
+        return;
+      }
+      if (act === "cancel-deploy") {
+        ui.deployMode = false;
+        ui.animEvents = [];
+        sfx.playWoodClack(460, 0.1);
+        render();
         return;
       }
       if (act === "set-submode") {
@@ -6660,9 +7092,14 @@
         if (ui.placeSelectedCardId && ui.placeSelectedCardId !== occupant) {
           placeCardInSlot(ui.placeSelectedCardId, slot);
         } else if (occupant) {
+          if (ui.placeSelectedCardId === occupant) {
+            ui.placeSlots[slot] = null;
+            sfx.playWoodClack(460, 0.12);
+          }
           ui.placeSelectedCardId = occupant;
           ui.inspectedCardId = occupant;
           ui.inspectedUnitUid = null;
+          ui.inspectedReserveSide = null;
           ui.animEvents = [];
           render();
         }
@@ -6673,6 +7110,24 @@
       return;
     }
     if (ui.game.phase === "battle" && ui.game.turnSide === "A") {
+      const deployCell = target.closest("[data-cell-deploy]");
+      if (deployCell && ui.game.reserve.A) {
+        const [dx, dy] = deployCell.dataset.cellDeploy.split(",").map(Number);
+        const cid = ui.game.reserve.A;
+        const card = getCard(cid);
+        ui.deployMode = false;
+        ui.selectedUnitUid = null;
+        ui.nekoRushDest = null;
+        ui.inspectedReserveSide = null;
+        dispatch({
+          type: "DEPLOY",
+          cardId: cid,
+          x: dx,
+          y: dy,
+          label: `\u63A7\u3048\u51FA\u6483: \u300C${card.name}\u300D\u2192 (${dx + 1},${dy + 1})`
+        });
+        return;
+      }
       const moveCell = target.closest("[data-cell-move]");
       if (moveCell) {
         const hl = getSelectedUnitHighlights(ui.game);
@@ -6741,6 +7196,8 @@
         ui.destroyedGhosts = [];
         ui.inspectedUnitUid = unit.uid;
         ui.inspectedCardId = unit.cardId;
+        ui.inspectedReserveSide = null;
+        ui.deployMode = false;
         if (ui.game.phase === "battle" && ui.game.turnSide === "A" && unit.side === "A") {
           if (ui.selectedUnitUid === unit.uid) {
             ui.selectedUnitUid = null;
@@ -6808,13 +7265,18 @@
       if (opts && "storyEpisodeId" in opts) {
         ui.activeStoryEpisodeId = opts.storyEpisodeId ?? null;
       }
-      ui.game = next;
+      ui.game = {
+        ...next,
+        reserve: next.reserve ? { ...next.reserve } : { A: null, B: null }
+      };
       ui.selectedUnitUid = null;
+      ui.deployMode = false;
       ui.actionSubMode = "move";
       ui.nekoRushDest = null;
       ui.destroyedGhosts = [];
       ui.inspectedUnitUid = aliveUnits(next, "A")[0]?.uid ?? aliveUnits(next)[0]?.uid ?? null;
       ui.inspectedCardId = ui.inspectedUnitUid ? next.units.find((u) => u.uid === ui.inspectedUnitUid)?.cardId ?? null : next.initialPool[0] ?? null;
+      ui.inspectedReserveSide = null;
       ui.animEvents = next.lastEvents;
       ui.resultOverlayDismissed = false;
       ui.resultOverlayReady = opts?.showResultOverlay ?? (next.phase === "end" && !!next.winner);
