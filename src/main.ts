@@ -1,6 +1,7 @@
 import type {
   ActiveEffectKind,
   BattleAction,
+  Coord,
   GameEvent,
   GameState,
   LotteryMode,
@@ -11,16 +12,23 @@ import type {
 import {
   aliveUnits,
   backRow,
+  BOARD_H,
+  BOARD_W,
   CENTER_ROW,
   chooseCpuAction,
   chooseCpuDraftPick,
   chooseCpuPlacement,
   createInitialState,
   erosionDamageAt,
+  frontCell,
+  frontDir,
   getAllActions,
   getErosionCountdown,
   getUnitActions,
+  inBoard,
   isNewlyScorchedCell,
+  manhattan,
+  moveDestinations,
   otherSide,
   reduceGame,
   unitAt,
@@ -34,6 +42,7 @@ import {
 } from './expansions/registry.ts';
 import { renderMoveDotsSVG } from './ui/moveDots.ts';
 import { sfx } from './audio/sfx.ts';
+import { bgm, type BgmTrack } from './audio/bgm.ts';
 import {
   APP_VERSION,
   CURRENT_EXPANSION_BADGE,
@@ -110,8 +119,10 @@ interface UiState {
   /** Battle: unit or card being inspected (can be enemy or own!) */
   inspectedUnitUid: string | null;
   inspectedCardId: string | null;
-  /** Battle sub-mode for units whose empty cells can be either move or active (ori trap, neko rush) */
+  /** Battle sub-mode for move / active toggling on the selected piece */
   actionSubMode: 'move' | 'active';
+  /** Neko rush intermediate destination when 2+ adjacent enemies exist from that square */
+  nekoRushDest: Coord | null;
   /** Active modal */
   modal: null | 'detail' | 'roster' | 'log' | 'settings' | 'story-soft-guard';
   modalCardId: string | null;
@@ -137,6 +148,13 @@ interface UiState {
 const rootEl = document.getElementById('app')!;
 const initialSettings = loadPersistedSettings();
 sfx.muted = initialSettings.muted;
+bgm.setMuted(initialSettings.muted);
+
+function getDesiredBgmTrack(screen: Screen): BgmTrack {
+  if (screen === 'game') return 'battle';
+  if (screen === 'story-select' || screen === 'story-adv') return 'story';
+  return null;
+}
 
 function pickTitleShowcaseCards(): [string, string, string] {
   const allCards = getCardsForExpansions([CURRENT_EXPANSION_ID]);
@@ -236,6 +254,7 @@ const ui: UiState = {
   inspectedUnitUid: null,
   inspectedCardId: null,
   actionSubMode: 'move',
+  nekoRushDest: null,
   modal: null,
   modalCardId: null,
   modalUnitUid: null,
@@ -402,6 +421,7 @@ function startStoryBattle(epId: number): void {
   ui.inspectedUnitUid = null;
   ui.inspectedCardId = null;
   ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
   ui.modal = null;
   ui.animEvents = [];
   ui.destroyedGhosts = [];
@@ -471,6 +491,7 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   ui.inspectedUnitUid = null;
   ui.inspectedCardId = null;
   ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
   ui.modal = null;
   ui.animEvents = [];
   ui.destroyedGhosts = [];
@@ -1390,7 +1411,7 @@ function renderHeader(st: GameState): string {
       <div class="header-actions">
         <button class="icon-btn ${ui.animSpeed === 'fast' ? 'active' : ''}" data-action="toggle-speed" title="演出速度切替">${ui.animSpeed === 'fast' ? '早送' : '標準'}</button>
         <button class="icon-btn" data-action="open-roster" title="両軍の取得カード一覧">札一覧</button>
-        <button class="icon-btn" data-action="toggle-mute" title="効果音切替">${sfx.muted ? '音切' : '音入'}</button>
+        <button class="icon-btn" data-action="toggle-mute" title="BGM・効果音切替">${sfx.muted ? '音切' : '音入'}</button>
         <button class="icon-btn" data-action="open-settings" title="設定・新しい試合">設定</button>
       </div>
     </header>
@@ -1604,73 +1625,488 @@ function renderPieceHtml(
   `;
 }
 
-function getSelectedUnitHighlights(st: GameState): {
+interface SelectedUnitHighlights {
+  unit: UnitState | null;
   moveCells: Map<string, BattleAction>;
+  rangeCells: Set<string>;
   activeCells: Map<string, BattleAction>;
   healCells: Map<string, BattleAction>;
+  /** For Neko rush: empty squares that have 2+ adjacent enemy targets */
+  nekoMultiDestCells: Map<string, BattleAction[]>;
+  /** For Neko rush: enemies directly tappable when uniquely reachable by 1 rush square */
+  nekoDirectEnemyCells: Map<string, BattleAction>;
+  /** Self-cast active (e.g. Ham uncharged -> Charge) */
+  selfActive: BattleAction | null;
   directActives: BattleAction[];
   hasMoveAndEmptyActive: boolean;
-} {
+  canMove: boolean;
+  moveDisabledReason: string | null;
+  canActivate: boolean;
+  activeDisabledReason: string | null;
+  activeButtonLabel: string;
+  activeGuideText: string | null;
+}
+
+function getActiveButtonLabel(u: UnitState): string {
+  switch (u.cardId) {
+    case 'ham':
+      return u.charged ? '発動(3)' : 'チャージ発動';
+    case 'ori':
+      return '罠設置';
+    case 'neko':
+      return '突進';
+    case 'doctor':
+      return '回復';
+    case 'nafuda':
+      return '入替';
+    default:
+      return '発動';
+  }
+}
+
+function getActiveRangeAndReason(
+  st: GameState,
+  u: UnitState,
+  actives: BattleAction[],
+): { rangeCells: Set<string>; disabledReason: string | null } {
+  const rangeCells = new Set<string>();
+  const addCell = (x: number, y: number) => {
+    if (inBoard(x, y)) rangeCells.add(`${x},${y}`);
+  };
+
+  if (u.sealed > 0) {
+    return { rangeCells, disabledReason: '効果封じ中（この手番は発動不可）' };
+  }
+
+  const foes = aliveUnits(st, otherSide(u.side));
+  const allies = aliveUnits(st, u.side);
+  const fc = frontCell(u);
+
+  switch (u.cardId) {
+    case 'maap':
+    case 'soutou':
+    case 'kekkai':
+    case 'celebu':
+    case 'taakaku':
+    case 'dangan': {
+      addCell(fc.x, fc.y);
+      if (actives.length === 0) {
+        if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
+        const frontU = unitAt(st, fc.x, fc.y);
+        if (frontU && frontU.side === u.side) return { rangeCells, disabledReason: '前に味方がいる（敵なし）' };
+        return { rangeCells, disabledReason: '前1マスに敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'sasaki':
+    case 'sokudo':
+    case 'karaage': {
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        addCell(u.x + dx, u.y + dy);
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '隣接マスに敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'ham': {
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          const d = manhattan(u, { x, y });
+          if (d >= 3 && d <= 4) addCell(x, y);
+        }
+      }
+      if (!u.charged) {
+        return { rangeCells, disabledReason: null };
+      }
+      if (actives.length === 0) {
+        const hasCloseFoe = foes.some((f) => manhattan(u, f) <= 2);
+        return {
+          rangeCells,
+          disabledReason: hasCloseFoe
+            ? '射程外（距離3〜4に敵なし・至近は死角）'
+            : '距離3〜4に敵なし',
+        };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'wani': {
+      for (let y = 0; y < BOARD_H; y++) {
+        if (y !== u.y) addCell(u.x, y);
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '同じ縦列に敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'kisei': {
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          const d = manhattan(u, { x, y });
+          if (d >= 1 && d <= 2) addCell(x, y);
+        }
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '2マス以内に敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'neko': {
+      for (const d of moveDestinations(st, u)) {
+        addCell(d.x, d.y);
+      }
+      if (actives.length === 0) {
+        if (u.moveLock > 0) return { rangeCells, disabledReason: '移動不可（縛）のため突進不可' };
+        if (moveDestinations(st, u).length === 0) {
+          return { rangeCells, disabledReason: '移動先がなく突進不可' };
+        }
+        return { rangeCells, disabledReason: '移動先に隣接する敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'uyu': {
+      for (const dx of [-2, 2]) {
+        addCell(u.x + dx, u.y + 2 * frontDir(u.side));
+      }
+      if (actives.length === 0) {
+        if (rangeCells.size === 0) return { rangeCells, disabledReason: '斜め前2マスが盤外' };
+        return { rangeCells, disabledReason: '斜め前2マスに敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'nafuda': {
+      for (const other of aliveUnits(st).filter((o) => o.uid !== u.uid)) {
+        addCell(other.x, other.y);
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '入れ替える他の駒なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'ori': {
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          if (!unitAt(st, x, y) && !st.traps.some((t) => t.x === x && t.y === y)) {
+            addCell(x, y);
+          }
+        }
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '罠を置ける空きマスなし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'doctor': {
+      const otherAllies = allies.filter((a) => a.uid !== u.uid);
+      for (const a of otherAllies) addCell(a.x, a.y);
+      if (actives.length === 0) {
+        if (otherAllies.length === 0) return { rangeCells, disabledReason: '他に回復できる味方なし' };
+        return { rangeCells, disabledReason: '味方は全員HP満タン' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    case 'ishi': {
+      for (const dist of [1, 2]) {
+        addCell(u.x, u.y + dist * frontDir(u.side));
+      }
+      if (actives.length === 0) {
+        if (rangeCells.size === 0) return { rangeCells, disabledReason: '前方にマスなし' };
+        return { rangeCells, disabledReason: '同列2マス前までに敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
+    default:
+      return { rangeCells, disabledReason: actives.length === 0 ? '発動対象なし' : null };
+  }
+}
+
+function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   const moveCells = new Map<string, BattleAction>();
   const activeCells = new Map<string, BattleAction>();
   const healCells = new Map<string, BattleAction>();
+  const nekoMultiDestCells = new Map<string, BattleAction[]>();
+  const nekoDirectEnemyCells = new Map<string, BattleAction>();
   const directActives: BattleAction[] = [];
 
+  const empty: SelectedUnitHighlights = {
+    unit: null,
+    moveCells,
+    rangeCells: new Set<string>(),
+    activeCells,
+    healCells,
+    nekoMultiDestCells,
+    nekoDirectEnemyCells,
+    selfActive: null,
+    directActives,
+    hasMoveAndEmptyActive: false,
+    canMove: false,
+    moveDisabledReason: null,
+    canActivate: false,
+    activeDisabledReason: null,
+    activeButtonLabel: '発動',
+    activeGuideText: null,
+  };
+
   if (st.phase !== 'battle' || st.turnSide !== 'A' || !ui.selectedUnitUid) {
-    return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+    return empty;
   }
   const u = st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A');
   if (!u) {
-    return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive: false };
+    return empty;
   }
 
+  const card = getCard(u.cardId);
   const acts = getUnitActions(st, u);
   const moves = acts.filter((a) => a.type === 'MOVE');
   const actives = acts.filter((a) => a.type === 'ACTIVE');
 
-  // Cards whose active targets empty cells that overlap with move cells
-  const isDualModeCard = u.cardId === 'ori' || u.cardId === 'neko';
-  const hasMoveAndEmptyActive = isDualModeCard && actives.length > 0;
+  const canMove = moves.length > 0;
+  const moveDisabledReason =
+    card.move === 'none'
+      ? '移動なし'
+      : u.moveLock > 0
+        ? '縛・移動不可'
+        : moves.length === 0
+          ? '移動先なし'
+          : null;
 
-  if (!hasMoveAndEmptyActive || ui.actionSubMode === 'move') {
+  const canActivate = actives.length > 0;
+  const { rangeCells, disabledReason: activeDisabledReason } = getActiveRangeAndReason(st, u, actives);
+  const isDualModeCard = u.cardId === 'ori' || u.cardId === 'neko';
+  const hasMoveAndEmptyActive = isDualModeCard && canActivate;
+
+  // Move highlights only shown when in 'move' mode
+  if (ui.actionSubMode === 'move') {
     for (const m of moves) {
       if (m.type === 'MOVE') moveCells.set(`${m.x},${m.y}`, m);
     }
   }
 
-  for (const a of actives) {
-    if (a.type !== 'ACTIVE') continue;
-    if (u.cardId === 'ham' && !u.charged) {
-      directActives.push(a);
-      continue;
-    }
-    if (u.cardId === 'ori') {
-      if (ui.actionSubMode === 'active' && a.x !== undefined && a.y !== undefined) {
-        activeCells.set(`${a.x},${a.y}`, a);
+  let selfActive: BattleAction | null = null;
+
+  if (u.cardId === 'neko') {
+    if (ui.actionSubMode === 'active' && canActivate) {
+      if (ui.nekoRushDest) {
+        // Step 2: pick which adjacent enemy to strike from the chosen rush square
+        const dest = ui.nekoRushDest;
+        for (const a of actives) {
+          if (a.type !== 'ACTIVE' || a.x !== dest.x || a.y !== dest.y || !a.targetUid) continue;
+          const targetUnit = st.units.find((t) => t.uid === a.targetUid && t.hp > 0);
+          if (targetUnit) {
+            activeCells.set(`${targetUnit.x},${targetUnit.y}`, a);
+            directActives.push(a);
+          }
+        }
+      } else {
+        // Group rush actions by destination empty square
+        const byDest = new Map<string, BattleAction[]>();
+        const byEnemy = new Map<string, BattleAction[]>();
+        for (const a of actives) {
+          if (a.type !== 'ACTIVE' || a.x === undefined || a.y === undefined) continue;
+          directActives.push(a);
+          const dk = `${a.x},${a.y}`;
+          if (!byDest.has(dk)) byDest.set(dk, []);
+          byDest.get(dk)!.push(a);
+          if (a.targetUid) {
+            const enemy = st.units.find((t) => t.uid === a.targetUid && t.hp > 0);
+            if (enemy) {
+              const ek = `${enemy.x},${enemy.y}`;
+              if (!byEnemy.has(ek)) byEnemy.set(ek, []);
+              byEnemy.get(ek)!.push(a);
+            }
+          }
+        }
+        for (const [dk, list] of byDest.entries()) {
+          if (list.length === 1) {
+            activeCells.set(dk, list[0]);
+          } else {
+            nekoMultiDestCells.set(dk, list);
+          }
+        }
+        for (const [ek, list] of byEnemy.entries()) {
+          if (list.length === 1) {
+            nekoDirectEnemyCells.set(ek, list[0]);
+          }
+        }
       }
-      continue;
     }
-    if (u.cardId === 'neko') {
-      if (ui.actionSubMode === 'active') {
+  } else {
+    for (const a of actives) {
+      if (a.type !== 'ACTIVE') continue;
+      if (u.cardId === 'ham' && !u.charged) {
+        selfActive = a;
         directActives.push(a);
-        if (a.x !== undefined && a.y !== undefined && !activeCells.has(`${a.x},${a.y}`)) {
+        continue;
+      }
+      if (u.cardId === 'ori') {
+        if (ui.actionSubMode === 'active' && a.x !== undefined && a.y !== undefined) {
+          activeCells.set(`${a.x},${a.y}`, a);
+        }
+        continue;
+      }
+      if (a.x !== undefined && a.y !== undefined) {
+        const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : undefined;
+        if (targetUnit && targetUnit.side === u.side) {
+          healCells.set(`${a.x},${a.y}`, a);
+        } else {
           activeCells.set(`${a.x},${a.y}`, a);
         }
       }
-      continue;
+      directActives.push(a);
     }
-    if (a.x !== undefined && a.y !== undefined) {
-      const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : undefined;
-      if (targetUnit && targetUnit.side === u.side) {
-        healCells.set(`${a.x},${a.y}`, a);
-      } else {
-        activeCells.set(`${a.x},${a.y}`, a);
-      }
-    }
-    directActives.push(a);
   }
 
-  return { moveCells, activeCells, healCells, directActives, hasMoveAndEmptyActive };
+  let activeGuideText: string | null = null;
+  if (!canActivate) {
+    activeGuideText = activeDisabledReason;
+  } else if (u.cardId === 'ham' && !u.charged) {
+    activeGuideText = '未チャージ：押して溜め（次手番3ダメ）';
+  } else if (ui.actionSubMode === 'active') {
+    if (u.cardId === 'neko') {
+      activeGuideText = ui.nekoRushDest
+        ? '攻撃する敵をタップで突進発動'
+        : '光る突進先（または敵）をタップ';
+    } else if (u.cardId === 'ori') {
+      activeGuideText = '罠を置く空きマスをタップ';
+    } else if (u.cardId === 'doctor') {
+      activeGuideText = '回復する味方をタップ';
+    } else if (u.cardId === 'nafuda') {
+      activeGuideText = '入れ替える駒をタップ';
+    } else if (u.cardId === 'ham') {
+      activeGuideText = '距離3〜4の敵をタップで3ダメ';
+    } else {
+      activeGuideText = '光る対象をタップで発動';
+    }
+  }
+
+  return {
+    unit: u,
+    moveCells,
+    rangeCells,
+    activeCells,
+    healCells,
+    nekoMultiDestCells,
+    nekoDirectEnemyCells,
+    selfActive,
+    directActives,
+    hasMoveAndEmptyActive,
+    canMove,
+    moveDisabledReason,
+    canActivate,
+    activeDisabledReason,
+    activeButtonLabel: getActiveButtonLabel(u),
+    activeGuideText,
+  };
+}
+
+function renderPieceActionDock(hl: SelectedUnitHighlights): string {
+  const u = hl.unit;
+  if (!u) return '';
+
+  // Choose smart anchor position (above / below / inset) so tappable target cells are never covered
+  const aboveKey = `${u.x},${u.y - 1}`;
+  const belowKey = `${u.x},${u.y + 1}`;
+  const isTargetKey = (k: string) =>
+    hl.activeCells.has(k) ||
+    hl.healCells.has(k) ||
+    hl.nekoMultiDestCells.has(k) ||
+    hl.nekoDirectEnemyCells.has(k);
+  const aboveIsTarget = u.y > 0 && isTargetKey(aboveKey);
+  const belowIsTarget = u.y < BOARD_H - 1 && isTargetKey(belowKey);
+  const aboveIsMove = u.y > 0 && hl.moveCells.has(aboveKey);
+  const belowIsMove = u.y < BOARD_H - 1 && hl.moveCells.has(belowKey);
+
+  let posClass = 'pos-above';
+  let posStyle = '';
+
+  if (u.y === 0) {
+    if (!belowIsTarget) {
+      posClass = 'pos-below';
+      posStyle = `top: calc(20% + 4px);`;
+    } else {
+      posClass = 'pos-inset-top';
+      posStyle = `top: 3px;`;
+    }
+  } else if (u.y === BOARD_H - 1) {
+    if (!aboveIsTarget) {
+      posClass = 'pos-above';
+      posStyle = `bottom: calc(20% + 4px);`;
+    } else {
+      posClass = 'pos-inset-bottom';
+      posStyle = `bottom: 3px;`;
+    }
+  } else if (aboveIsTarget && belowIsTarget) {
+    posClass = 'pos-inset-bottom';
+    posStyle = `bottom: calc(${(4 - u.y) * 20}% + 2px);`;
+  } else {
+    const aboveScore = (aboveIsTarget ? -100 : 0) + (aboveIsMove ? -20 : 0) + 2;
+    const belowScore = (belowIsTarget ? -100 : 0) + (belowIsMove ? -20 : 0);
+    if (aboveScore >= belowScore) {
+      posClass = 'pos-above';
+      posStyle = `bottom: calc(${(5 - u.y) * 20}% + 4px);`;
+    } else {
+      posClass = 'pos-below';
+      posStyle = `top: calc(${(u.y + 1) * 20}% + 4px);`;
+    }
+  }
+
+  const colClass = `dock-col-${u.x}`;
+  const isMoveActive = ui.actionSubMode === 'move' && hl.canMove;
+  const isActiveSelected = ui.actionSubMode === 'active' && hl.canActivate;
+  const isSelfReady = Boolean(hl.selfActive);
+
+  const moveLabel = hl.canMove ? '移動' : hl.moveDisabledReason || '移動不可';
+  const activeBtnCls = [
+    'piece-dock-btn',
+    'btn-dock-active',
+    isActiveSelected || isSelfReady ? 'is-on' : '',
+    !hl.canActivate ? 'is-disabled' : 'is-ready',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const moveBtnCls = [
+    'piece-dock-btn',
+    'btn-dock-move',
+    isMoveActive ? 'is-on' : '',
+    !hl.canMove ? 'is-disabled' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const reasonHtml = hl.activeGuideText
+    ? `<div class="piece-dock-reason ${!hl.canActivate ? 'is-blocked' : isSelfReady ? 'is-charge' : 'is-guide'}">${escapeHtml(hl.activeGuideText)}</div>`
+    : '';
+
+  return `
+    <div class="piece-action-dock ${posClass} ${colClass}" style="${posStyle}" data-stop-prop="1" role="toolbar" aria-label="駒の行動切替">
+      <div class="piece-dock-btns">
+        <button type="button" class="${moveBtnCls}" data-action="dock-mode-move" ${hl.canMove ? '' : 'disabled'}>
+          ${escapeHtml(moveLabel)}
+        </button>
+        <button type="button" class="${activeBtnCls}" data-action="dock-mode-active" ${hl.canActivate ? '' : 'disabled'}>
+          ${escapeHtml(hl.activeButtonLabel)}
+        </button>
+      </div>
+      ${reasonHtml}
+    </div>
+  `;
 }
 
 function renderBoard(st: GameState): string {
@@ -1704,6 +2140,7 @@ function renderBoard(st: GameState): string {
 
       let cellAction = '';
       let innerContent = '';
+      let targetTagHtml = '';
 
       if (st.phase === 'place' && st.placeTurn === 'A' && y === backRow('A')) {
         classes.push('hl-place-slot');
@@ -1722,15 +2159,50 @@ function renderBoard(st: GameState): string {
           innerContent = `<div class="place-slot-hint">左中右<br>${x === 0 ? '左' : x === 1 ? '中' : '右'}に配置</div>`;
         }
       } else {
+        const isNekoOrigin =
+          ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
+        if (hl.rangeCells.has(key)) {
+          classes.push('hl-range');
+          if (ui.actionSubMode === 'active') classes.push('hl-range-focus');
+        }
+        if (isNekoOrigin) {
+          classes.push('hl-rush-origin');
+        }
+
         if (hl.moveCells.has(key)) {
           classes.push('hl-move');
           cellAction = `data-cell-move="${key}"`;
         } else if (hl.activeCells.has(key)) {
           classes.push('hl-active');
+          if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-active="${key}"`;
+          const tagText =
+            hl.unit?.cardId === 'ori'
+              ? '罠設置'
+              : hl.unit?.cardId === 'neko'
+                ? ui.nekoRushDest
+                  ? '突進'
+                  : '突進先'
+                : hl.unit?.cardId === 'nafuda'
+                  ? '入替'
+                  : '発動';
+          targetTagHtml = `<span class="cell-target-tag is-active">${tagText}</span>`;
+        } else if (hl.nekoMultiDestCells.has(key)) {
+          classes.push('hl-active');
+          if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
+          cellAction = `data-cell-neko-dest="${key}"`;
+          targetTagHtml = `<span class="cell-target-tag is-active">突進先</span>`;
+        } else if (hl.nekoDirectEnemyCells.has(key)) {
+          classes.push('hl-active');
+          if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
+          cellAction = `data-cell-neko-enemy="${key}"`;
+          targetTagHtml = `<span class="cell-target-tag is-active">突進</span>`;
         } else if (hl.healCells.has(key)) {
           classes.push('hl-heal');
+          if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-heal="${key}"`;
+          const tagText = hl.unit?.cardId === 'nafuda' ? '入替' : '回復';
+          targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
         }
 
         if (u) {
@@ -1787,6 +2259,7 @@ function renderBoard(st: GameState): string {
           ${watermark}
           ${innerContent}
           ${trapBadge}
+          ${targetTagHtml}
         </div>
       `;
     }
@@ -1796,11 +2269,14 @@ function renderBoard(st: GameState): string {
     (st.phase === 'battle' && st.turnSide === 'B') ||
     (st.phase === 'end' && !ui.resultOverlayReady);
 
+  const pieceDockHtml = renderPieceActionDock(hl);
+
   return `
     <div class="board-wrap">
       <div class="board-frame" id="board-frame">
         ${cellsHtml}
         <div class="board-fx-layer" id="board-fx-layer"></div>
+        ${pieceDockHtml}
       </div>
       <div class="round-toast-host" id="round-toast-host"></div>
       <div class="cutin-host" id="cutin-host"></div>
@@ -1958,40 +2434,29 @@ function renderActionDeck(st: GameState): string {
     }
 
     const hl = getSelectedUnitHighlights(st);
-    const u = ui.selectedUnitUid
-      ? st.units.find((x) => x.uid === ui.selectedUnitUid && x.hp > 0 && x.side === 'A')
-      : undefined;
+    const u = hl.unit;
 
     const buttons: string[] = [];
 
-    if (u && hl.hasMoveAndEmptyActive) {
-      const activeName = u.cardId === 'ori' ? '罠設置' : '突進攻撃';
-      buttons.push(`
-        <button class="btn ${ui.actionSubMode === 'move' ? 'btn-teal' : ''}" data-action="set-submode" data-mode="move">移動</button>
-        <button class="btn ${ui.actionSubMode === 'active' ? 'btn-vermilion' : ''}" data-action="set-submode" data-mode="active">${activeName}</button>
-      `);
-    }
-
-    if (u && u.cardId === 'ham' && !u.charged && hl.directActives.length > 0) {
+    if (!u) {
       buttons.push(
-        `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">チャージする（次手番3ダメ）</button>`,
+        `<span class="deck-hint">自軍の駒をタップで移動・発動（敵の駒で効果確認）</span>`,
       );
-    } else if (u && u.cardId === 'neko' && ui.actionSubMode === 'active') {
-      hl.directActives.slice(0, 3).forEach((act, idx) => {
-        const targetCard = act.targetUid
-          ? getCard(st.units.find((x) => x.uid === act.targetUid)!.cardId).name
-          : '';
-        buttons.push(
-          `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="${idx}">(${(act.x ?? 0) + 1},${(act.y ?? 0) + 1})→${escapeHtml(targetCard)}</button>`,
-        );
-      });
-    } else if (u && hl.directActives.length === 1 && u.cardId !== 'ori') {
+    } else if (!hl.canActivate) {
       buttons.push(
-        `<button class="btn btn-vermilion" data-action="run-direct-active" data-idx="0">${escapeHtml(hl.directActives[0].label)}</button>`,
+        `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || '発動不可')}</span>`,
       );
-    } else if (!u) {
+    } else if (hl.selfActive) {
       buttons.push(
-        `<span style="font-size:11px;font-weight:700;flex:1 1 auto;">自軍の駒をタップして移動・行動（敵の駒で効果確認）</span>`,
+        `<span class="deck-hint">駒上の「${escapeHtml(hl.activeButtonLabel)}」で溜め（次手番3ダメ）</span>`,
+      );
+    } else if (ui.actionSubMode === 'active') {
+      buttons.push(
+        `<span class="deck-hint is-active">${escapeHtml(hl.activeGuideText || '光る対象をタップで発動')}</span>`,
+      );
+    } else {
+      buttons.push(
+        `<span class="deck-hint">青緑マスで移動／駒上の「${escapeHtml(hl.activeButtonLabel)}」または朱枠タップで発動</span>`,
       );
     }
 
@@ -2794,8 +3259,8 @@ function renderSettingsScreen(): string {
       <div class="settings-panel">
         <div class="setting-row-card">
           <div class="setting-row-info">
-            <div class="setting-row-title">効果音</div>
-            <div class="setting-row-desc">木打音・発動・侵食などの合成効果音</div>
+            <div class="setting-row-title">音（BGM・効果音）</div>
+            <div class="setting-row-desc">対局・ストーリーBGMおよび木打音・発動効果音</div>
           </div>
           <div class="seg-group seg-compact">
             <button type="button" class="seg-btn ${!sfx.muted ? 'active' : ''}" data-action="set-mute" data-value="on">ON</button>
@@ -3135,6 +3600,7 @@ function renderStoryAdvScreen(): string {
 
 function render(): void {
   rootEl.dataset.screen = ui.screen;
+  bgm.setTrack(getDesiredBgmTrack(ui.screen));
 
   if (ui.screen === 'title') {
     rootEl.innerHTML = `${renderTitleScreen()}${renderModal(ui.game)}`;
@@ -3489,6 +3955,7 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'set-mute') {
       sfx.muted = actionEl.dataset.value === 'off';
+      bgm.setMuted(sfx.muted);
       persistSettings();
       if (!sfx.muted) sfx.playWoodClack(560, 0.16);
       render();
@@ -3545,6 +4012,7 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'toggle-mute') {
       sfx.muted = !sfx.muted;
+      bgm.setMuted(sfx.muted);
       persistSettings();
       if (!sfx.muted) sfx.playWoodClack(560, 0.16);
       ui.animEvents = [];
@@ -3623,7 +4091,53 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'set-submode') {
       ui.actionSubMode = actionEl.dataset.mode === 'active' ? 'active' : 'move';
+      ui.nekoRushDest = null;
       ui.animEvents = [];
+      render();
+      return;
+    }
+    if (act === 'dock-mode-move') {
+      const hl = getSelectedUnitHighlights(ui.game);
+      if (hl.canMove) {
+        ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
+        ui.animEvents = [];
+        sfx.playWoodClack(520, 0.1);
+        render();
+      }
+      return;
+    }
+    if (act === 'dock-mode-active') {
+      const hl = getSelectedUnitHighlights(ui.game);
+      if (!hl.canActivate) return;
+      // Self-cast active (e.g. Ham Charge): fire immediately on tap
+      if (hl.selfActive) {
+        const battleAct = hl.selfActive;
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
+        dispatch(battleAct);
+        return;
+      }
+      // If already in active mode and there is exactly 1 target (excluding ori/neko), tapping again confirms it
+      if (
+        ui.actionSubMode === 'active' &&
+        hl.unit &&
+        hl.unit.cardId !== 'ori' &&
+        hl.unit.cardId !== 'neko' &&
+        hl.directActives.length === 1
+      ) {
+        const battleAct = hl.directActives[0];
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
+        dispatch(battleAct);
+        return;
+      }
+      ui.actionSubMode = 'active';
+      ui.nekoRushDest = null;
+      ui.animEvents = [];
+      sfx.playWoodClack(620, 0.12);
       render();
       return;
     }
@@ -3634,6 +4148,7 @@ rootEl.addEventListener('click', (e) => {
       if (battleAct) {
         ui.selectedUnitUid = null;
         ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
         dispatch(battleAct);
       }
       return;
@@ -3642,6 +4157,7 @@ rootEl.addEventListener('click', (e) => {
       const forced = actionEl.dataset.forced === '1';
       ui.selectedUnitUid = null;
       ui.actionSubMode = 'move';
+      ui.nekoRushDest = null;
       dispatch({
         type: 'PASS',
         forced,
@@ -3682,6 +4198,11 @@ rootEl.addEventListener('click', (e) => {
     }
   }
 
+  // Ignore non-action clicks inside the on-piece action dock so they don't fall through to cells behind
+  if (target.closest('.piece-action-dock')) {
+    return;
+  }
+
   // Battle cell move / active execution
   if (ui.game.phase === 'battle' && ui.game.turnSide === 'A') {
     const moveCell = target.closest('[data-cell-move]') as HTMLElement | null;
@@ -3691,6 +4212,7 @@ rootEl.addEventListener('click', (e) => {
       if (act) {
         ui.selectedUnitUid = null;
         ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
         dispatch(act);
         return;
       }
@@ -3702,6 +4224,28 @@ rootEl.addEventListener('click', (e) => {
       if (act) {
         ui.selectedUnitUid = null;
         ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
+        dispatch(act);
+        return;
+      }
+    }
+    const nekoDestCell = target.closest('[data-cell-neko-dest]') as HTMLElement | null;
+    if (nekoDestCell) {
+      const [nx, ny] = nekoDestCell.dataset.cellNekoDest!.split(',').map(Number);
+      ui.nekoRushDest = { x: nx, y: ny };
+      ui.animEvents = [];
+      sfx.playWoodClack(580, 0.12);
+      render();
+      return;
+    }
+    const nekoEnemyCell = target.closest('[data-cell-neko-enemy]') as HTMLElement | null;
+    if (nekoEnemyCell) {
+      const hl = getSelectedUnitHighlights(ui.game);
+      const act = hl.nekoDirectEnemyCells.get(nekoEnemyCell.dataset.cellNekoEnemy!);
+      if (act) {
+        ui.selectedUnitUid = null;
+        ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
         dispatch(act);
         return;
       }
@@ -3713,6 +4257,7 @@ rootEl.addEventListener('click', (e) => {
       if (act) {
         ui.selectedUnitUid = null;
         ui.actionSubMode = 'move';
+        ui.nekoRushDest = null;
         dispatch(act);
         return;
       }
@@ -3733,9 +4278,12 @@ rootEl.addEventListener('click', (e) => {
       if (ui.game.phase === 'battle' && ui.game.turnSide === 'A' && unit.side === 'A') {
         if (ui.selectedUnitUid === unit.uid) {
           ui.selectedUnitUid = null;
+          ui.nekoRushDest = null;
         } else {
           ui.selectedUnitUid = unit.uid;
-          ui.actionSubMode = 'move';
+          ui.nekoRushDest = null;
+          const moves = moveDestinations(ui.game, unit);
+          ui.actionSubMode = moves.length === 0 ? 'active' : 'move';
         }
       }
       render();
@@ -3757,6 +4305,7 @@ window.addEventListener('keydown', (e) => {
 (window as unknown as { __TURN_TA__?: unknown }).__TURN_TA__ = {
   getScreen: () => ui.screen,
   getShowcase: () => [...ui.titleShowcase],
+  getBgmState: () => bgm.getDebugState(),
   getSettings: () => ({
     muted: sfx.muted,
     animSpeed: ui.animSpeed,
@@ -3802,6 +4351,8 @@ window.addEventListener('keydown', (e) => {
     }
     ui.game = next;
     ui.selectedUnitUid = null;
+    ui.actionSubMode = 'move';
+    ui.nekoRushDest = null;
     ui.destroyedGhosts = [];
     ui.inspectedUnitUid = aliveUnits(next, 'A')[0]?.uid ?? aliveUnits(next)[0]?.uid ?? null;
     ui.inspectedCardId = ui.inspectedUnitUid
