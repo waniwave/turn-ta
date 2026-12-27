@@ -54,6 +54,7 @@ import {
   GLOSSARY_ENTRIES,
 } from './data/glossary.ts';
 import {
+  EP2_EROSION_WARNING_TEXT,
   getStoryEpisode,
   isEpisodeUnlocked,
   STORY_EPISODES,
@@ -126,6 +127,9 @@ interface UiState {
   tutorialLines: TutorialLine[];
   tutorialLineIndex: number;
   tutorialActionHint: string | null;
+  /** Ep2 non-blocking erosion warning bubble (shown once at 12R preview / R11) */
+  ep2ErosionWarningShown: boolean;
+  ep2ErosionWarningVisible: boolean;
   game: GameState;
   /** Draft: currently focused card in pool or pick ribbon */
   draftFocusId: string | null;
@@ -268,6 +272,8 @@ const ui: UiState = {
   tutorialLines: [],
   tutorialLineIndex: 0,
   tutorialActionHint: null,
+  ep2ErosionWarningShown: false,
+  ep2ErosionWarningVisible: false,
   game: createInitialState({
     mode: 'cpu',
     lottery: initialSettings.lottery,
@@ -413,6 +419,8 @@ function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
   }
   if (screen === 'title' && opts?.reshuffleTitle !== false) {
     ui.titleShowcase = pickTitleShowcaseCards();
@@ -571,6 +579,8 @@ function startStoryBattle(epId: number): void {
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
 
   if (ep.isFixedTutorial) {
     ui.game = createInitialState({
@@ -659,6 +669,8 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
   ui.screen = 'game';
   ui.game = createInitialState({
     mode: 'cpu',
@@ -683,6 +695,19 @@ function startNewGame(opts?: { lottery?: LotteryMode; killsToWin?: 3 | 2; seed?:
   ui.resultOverlayDismissed = false;
   render();
   scheduleCpuIfNeeded(0);
+}
+
+function syncEp2ErosionWarning(st: GameState): void {
+  if (ui.activeStoryEpisodeId !== 2 || st.phase !== 'battle' || st.winner) {
+    ui.ep2ErosionWarningVisible = false;
+    return;
+  }
+  if (st.round === 11 && !ui.ep2ErosionWarningShown) {
+    ui.ep2ErosionWarningShown = true;
+    ui.ep2ErosionWarningVisible = true;
+  } else if (st.round >= 13) {
+    ui.ep2ErosionWarningVisible = false;
+  }
 }
 
 function estimateActionAnimDuration(events: GameEvent[]): number {
@@ -820,6 +845,9 @@ function dispatch(action: Parameters<typeof reduceGame>[1]): void {
       }
     }
   }
+
+  // Ep2 free battle: show Okami's non-blocking erosion warning once at R11 (12R preview)
+  syncEp2ErosionWarning(next);
 
   // Handle match end overlay timing so player sees the final blow first
   const animDuration = estimateActionAnimDuration(next.lastEvents);
@@ -1986,7 +2014,8 @@ function renderErosionHud(st: GameState): string {
     .join('');
 
   const isImminent = cd.urgent && cd.nextRound !== null;
-  const tutHighlightEro = Boolean(getCurrentTutorialLine()?.highlightErosion);
+  const tutHighlightEro =
+    Boolean(getCurrentTutorialLine()?.highlightErosion) || ui.ep2ErosionWarningVisible;
   const hudCls = [
     'erosion-hud',
     cd.currentLevel === 1 ? 'lv-1' : cd.currentLevel === 2 ? 'lv-2' : '',
@@ -2048,6 +2077,26 @@ function renderErosionHud(st: GameState): string {
           ${markersHtml}
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderEp2ErosionWarningBar(): string {
+  if (!ui.ep2ErosionWarningVisible || ui.activeStoryEpisodeId !== 2 || ui.game.phase !== 'battle') {
+    return '';
+  }
+  return `
+    <div class="tut-guide-bar kind-okami ep2-erosion-tip" data-ep2-erosion-warning="1" role="status" aria-live="polite">
+      <div class="tut-guide-head">
+        <div class="tut-guide-head-left">
+          <span class="tut-speaker-pill kind-okami">女将</span>
+          <span class="tut-step-pill ep2-erosion-tag">侵食予告・12R開始</span>
+        </div>
+        <div class="tut-guide-head-right">
+          <button type="button" class="tut-skip-btn ep2-erosion-dismiss" data-action="dismiss-ep2-erosion-warning" title="吹き出しを閉じる">了解 ✕</button>
+        </div>
+      </div>
+      <div class="tut-guide-body">${escapeHtml(EP2_EROSION_WARNING_TEXT)}</div>
     </div>
   `;
 }
@@ -4738,6 +4787,7 @@ function render(): void {
   const latestLog = st.log[st.log.length - 1] || '';
   const isFixedTut = isEp1TutorialActive();
   const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : '';
+  const ep2WarnHtml = !isFixedTut ? renderEp2ErosionWarningBar() : '';
 
   const stageHtml =
     st.phase === 'draft'
@@ -4747,7 +4797,8 @@ function render(): void {
         ${
           isFixedTut
             ? tutBarHtml
-            : `<div class="log-ticker" data-action="open-log">
+            : ep2WarnHtml ||
+              `<div class="log-ticker" data-action="open-log">
                  <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
                  <span class="log-ticker-btn">記録 ▸</span>
                </div>`
@@ -5135,6 +5186,13 @@ rootEl.addEventListener('click', (e) => {
     }
     if (act === 'skip-tutorial') {
       skipEp1Tutorial();
+      return;
+    }
+    if (act === 'dismiss-ep2-erosion-warning') {
+      ui.ep2ErosionWarningVisible = false;
+      ui.animEvents = [];
+      sfx.playWoodClack(500, 0.1);
+      render();
       return;
     }
     if (act === 'toggle-speed') {
@@ -5690,6 +5748,8 @@ window.addEventListener('keydown', (e) => {
     clearedEpisodes: [...ui.storyClearedEpisodes],
     storyFirstClear: ui.storyFirstClear,
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
+    ep2ErosionWarningShown: ui.ep2ErosionWarningShown,
+    ep2ErosionWarningVisible: ui.ep2ErosionWarningVisible,
   }),
   getTutorialState: () => ({
     active: isEp1TutorialActive(),
@@ -5724,11 +5784,14 @@ window.addEventListener('keydown', (e) => {
     ui.screen = 'game';
     if (opts && 'storyEpisodeId' in opts) {
       ui.activeStoryEpisodeId = opts.storyEpisodeId ?? null;
+      ui.ep2ErosionWarningShown = false;
+      ui.ep2ErosionWarningVisible = false;
     }
     ui.game = {
       ...next,
       reserve: next.reserve ? { ...next.reserve } : { A: null, B: null },
     };
+    syncEp2ErosionWarning(ui.game);
     ui.selectedUnitUid = null;
     ui.deployMode = false;
     ui.actionSubMode = 'move';
