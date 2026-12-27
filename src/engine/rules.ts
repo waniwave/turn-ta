@@ -648,16 +648,26 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       } else {
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        for (const f of adjFoes) {
+        if (adjFoes.length > 0) {
+          for (const f of adjFoes) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: chougou
+                ? `ターメリックライス【調合】: 「${getCard(f.cardId).name}」に${1 + bonus}ダメージ＋『カレー』変身`
+                : `ターメリックライス: 「${getCard(f.cardId).name}」に1ダメージ`,
+            });
+          }
+        } else if (chougou) {
           acts.push({
             type: 'ACTIVE',
             uid: u.uid,
-            targetUid: f.uid,
-            x: f.x,
-            y: f.y,
-            label: chougou
-              ? `ターメリックライス【調合】: 「${getCard(f.cardId).name}」に${1 + bonus}ダメージ＋『カレー』変身`
-              : `ターメリックライス: 「${getCard(f.cardId).name}」に1ダメージ`,
+            x: u.x,
+            y: u.y,
+            label: `ターメリックライス【調合】: 『カレー』に変身`,
           });
         }
       }
@@ -679,7 +689,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
               targetUid: primary.uid,
               x: primary.x,
               y: primary.y,
-              label: `激辛ターリー【調合】: 横3マス範囲に${2 + bonus}ダメージ（${targets.length}体）`,
+              label: `激辛ターリー【調合】: 横3マス範囲に${3 + bonus}ダメージ（${targets.length}体）`,
             });
           }
         }
@@ -699,7 +709,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
     case 'second_day_pot': {
       const chougou = isChougouActive(state, u);
       const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-      const dmg = (chougou ? 3 : 2) + bonus;
+      const dmg = 2 + bonus;
       for (const f of foes.filter((foe) => {
         const dy = (foe.y - u.y) * frontDir(u.side);
         return foe.x === u.x && dy >= 1 && dy <= 2;
@@ -711,7 +721,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           x: f.x,
           y: f.y,
           label: chougou
-            ? `二日目の鍋【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ`
+            ? `二日目の鍋【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋押し出し`
             : `二日目の鍋: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
@@ -732,15 +742,15 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
 
     case 'rakkyo':
-      if (isFrontFoe) {
-        const dmg = isFrontFoe.isCurry || isFrontFoe.hp >= 6 ? 4 : 2;
+      for (const f of adjFoes) {
+        const dmg = f.isCurry || f.hp >= 6 ? 4 : 2;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
-          label: `らっきょう: 前に${dmg}ダメージ`,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `らっきょう: 「${getCard(f.cardId).name}」に${dmg}ダメージ`,
         });
       }
       break;
@@ -871,7 +881,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           x: isFrontFoe.x,
           y: isFrontFoe.y,
           label: chougou
-            ? `焼きたてのナン【調合】: 前に${dmg}ダメージ＋自HP2回復`
+            ? `焼きたてのナン【調合】: 前に${dmg}ダメージ＋自HP1回復`
             : `焼きたてのナン: 前に1ダメージ`,
         });
       }
@@ -881,7 +891,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       if (isFrontFoe) {
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
+        const dmg = (chougou ? 4 : 3) + bonus;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
@@ -890,7 +900,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           y: isFrontFoe.y,
           label: chougou
             ? `ガラムマサラ【調合】: 前に${dmg}ダメージ`
-            : `ガラムマサラ: 前に2ダメージ`,
+            : `ガラムマサラ: 前に3ダメージ`,
         });
       }
       break;
