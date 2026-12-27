@@ -1,0 +1,5 @@
+node_modules/
+assets/cards-fullsize-backup/
+screenshots/
+*.log
+agy-*.txt
