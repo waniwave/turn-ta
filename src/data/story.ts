@@ -1,0 +1,677 @@
+import type { Side } from '../types.ts';
+
+export type StorySceneId = 'entrance' | 'bath' | 'hall' | 'annex';
+
+export type StorySpeakerKind =
+  | 'protagonist'
+  | 'okami'
+  | 'opponent'
+  | 'voice'
+  | 'narration'
+  | 'finale';
+
+export interface StoryLine {
+  /** Speaker nameplate text; null for narration/stage direction or finale card */
+  speaker: string | null;
+  kind: StorySpeakerKind;
+  text: string;
+  /** Optional card IDs to display as wooden pieces on the stage */
+  showcaseCards?: string[];
+  /** Optional visual mood override */
+  mood?: 'dark' | 'finale';
+}
+
+export interface StoryEpisode {
+  id: number;
+  numeral: string;
+  title: string;
+  opponentName: string;
+  opponentShort: string;
+  themeSummary: string;
+  scene: StorySceneId;
+  sceneLabel: string;
+  /** Fixed 3-card CPU composition per script specification */
+  cpuPicks: [string, string, string];
+  /** Guided 9-card 3x3 draft pool guaranteeing the script-specified player cards */
+  playerDraftPool: [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  /** Cards highlighted as recommended picks during this chapter's draft */
+  recommendedCards: string[];
+  /** Short hint shown on the story draft banner */
+  draftHint: string;
+  /** Which side goes first in battle (other side places first per official rules) */
+  battleFirst: Side;
+  intro: StoryLine[];
+  epilogue: StoryLine[];
+}
+
+/**
+ * 第1弾ストーリーモード脚本正本（全4話）
+ * Source of truth: story-exp01-script-v1.md
+ * すべてのセリフ・ト書きは脚本正本と完全一致。勝手な改変・追加禁止。
+ * 女将＝マープの正体は第4話結末まで伏せる。
+ */
+export const STORY_EPISODES: StoryEpisode[] = [
+  {
+    id: 1,
+    numeral: '第一話',
+    title: '隣の穴と、唐揚げと、猫パンチ',
+    opponentName: '常連客・タナカ',
+    opponentShort: 'タナカ',
+    themeSummary: '基本操作・突進・押し出し・侵食',
+    scene: 'entrance',
+    sceneLabel: 'ター宿・玄関廊下',
+    cpuPicks: ['karaage', 'neko', 'celebu'],
+    playerDraftPool: [
+      'karaage',
+      'neko',
+      'celebu',
+      'ishi',
+      'uyu',
+      'doctor',
+      'dangan',
+      'nafuda',
+      'taakaku',
+    ],
+    recommendedCards: ['karaage', 'neko', 'celebu'],
+    draftHint: '札を3枚選択（唐揚げコンボ・猫パンチ・ターマー等が揃います）',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（暗い画面。遠くで誰かが喋っている声）',
+        mood: 'dark',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「家の隣に穴ができていた。昨日までは駐車場だった気がする」',
+        mood: 'dark',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「降りてみたら、廊下だった。やけに明るい」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（暖簾に『ター宿』の文字。奥から声が聞こえる）',
+      },
+      {
+        speaker: '奥の声A',
+        kind: 'voice',
+        text: '「だからエアプは黙ってろ。唐揚げコンボの隣接2ダメを舐めるな」',
+        showcaseCards: ['karaage'],
+      },
+      {
+        speaker: '奥の声B',
+        kind: 'voice',
+        text: '「猫パンチで突進したら先手取れるだろ。机上論乙」',
+        showcaseCards: ['karaage', 'neko'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……うるさいな」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（暖簾の奥から女将が現れる）',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「いらっしゃいませ。『ター宿』へようこそ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「ここは宿屋ですか」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「はい。特異点の宿屋でございます。皆さま、奥で『ターム強さ議論スレ』の続きをなさっています」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「そうですか」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お部屋と、議論用の木札をご用意いたしました。どうぞ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（浴衣姿の男・タナカが近づいてくる）',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「おい、新入り。お前、唐揚げコンボと猫パンチ、どっちが強いと思う」',
+        showcaseCards: ['karaage', 'neko'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「唐揚げは食べ物ですよね」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「はあ？　エアプか。いいから座れ。盤面で分からせてやる」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「当館では『ターンタ』で決着をつけます。1ターンに1体、移動か技のどちらか1つだけ」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「まず札を3枚お選びください。お茶はあとでお持ちします」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「……マジかよ。押し出されて侵食で落ちた」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「勝ちました」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「チッ、相性悪すぎ。ちょっと大浴場で構築練り直してくるわ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（タナカ、去る）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……『アイロボットとセレブ婚したターマー』って、誰なんですか」',
+        showcaseCards: ['celebu'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「さあ。館内の廊下は広うございますので、よろしければ奥もご覧ください」',
+      },
+    ],
+  },
+
+  {
+    id: 2,
+    numeral: '第二話',
+    title: '湯けむりと、宝石をちりばめた生ハーム',
+    opponentName: '長風呂客・ミズノ',
+    opponentShort: 'ミズノ',
+    themeSummary: '要注意カード・引き寄せ・ワープ対策',
+    scene: 'bath',
+    sceneLabel: '大浴場前の廊下',
+    cpuPicks: ['ham', 'ishi', 'doctor'],
+    playerDraftPool: [
+      'wani',
+      'sokudo',
+      'karaage',
+      'neko',
+      'celebu',
+      'dangan',
+      'uyu',
+      'doctor',
+      'ishi',
+    ],
+    recommendedCards: ['wani', 'sokudo'],
+    draftHint: '対策札の『ワニ（本物）』『秒速5タームメートル』で生ハームの死角へ',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（大浴場の前の廊下。湯気が漂っている）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「廊下を30分歩いたが、また風呂の前に出た」',
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「おい兄ちゃん。さっきタナカを倒した奴だろ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「はい」',
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「近接なんて古いんだよ。これを見ろ。『宝石をちりばめた生ハーム』だ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ミズノ、朱色の木札を出す）',
+        showcaseCards: ['ham'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「赤い札ですね」',
+        showcaseCards: ['ham'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「朱色の札は『要注意』でございます。放置しますと、だいたい負けます」',
+        showcaseCards: ['ham'],
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「1ターン溜めれば、3〜4マス先の敵に3ダメージだ。近寄る前に終わる」',
+        showcaseCards: ['ham'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「それは困りますね」',
+        showcaseCards: ['ham'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「生ハーム様は至近距離が死角で、動くとチャージも解けますので」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『ワニ（本物）』で引き寄せるか、『秒速5タームメートルで通り過ぎた何か』で懐へ入るとよろしいかと」',
+        showcaseCards: ['wani', 'sokudo'],
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「おい女将、攻略法を喋るな。……まあいい、やれるもんならやってみろ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。ワニにします」',
+        showcaseCards: ['wani'],
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「うわ、生ハームがワニに引きずり出された。クソゲー。修正しろ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「至近距離だと撃てないんですね」',
+      },
+      {
+        speaker: 'ミズノ',
+        kind: 'opponent',
+        text: '「メタ札ピン刺しとか性格悪いな、お前。……まあ、次は通すからな」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ミズノ、風呂へ戻る）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「メタ札、か」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お上手でしたよ。奥の座敷も、そろそろ賑やかになってまいりました」',
+      },
+    ],
+  },
+
+  {
+    id: 3,
+    numeral: '第三話',
+    title: '中央列の論破王',
+    opponentName: '座敷のコテハン',
+    opponentShort: 'コテハン',
+    themeSummary: '特殊勝利・ター角・書き込み規制・罠',
+    scene: 'hall',
+    sceneLabel: '天井の見えない大広間',
+    cpuPicks: ['sasaki', 'kekkai', 'nafuda'],
+    playerDraftPool: [
+      'kisei',
+      'taakaku',
+      'ori',
+      'wani',
+      'karaage',
+      'neko',
+      'celebu',
+      'uyu',
+      'dangan',
+    ],
+    recommendedCards: ['kisei', 'taakaku', 'ori'],
+    draftHint: '『書き込み規制』『ター角』『ゆ虐の檻』で中央列の特殊勝利を阻止',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（天井が見えないほど高い大広間。隅で男が木の板を叩いている）',
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「カタカタ……はい論破。中央列3ターン、お疲れ様でした」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「何を叩いているんですか」',
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「ん？　生ハームをワニで狩った新入りか」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「はい」',
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「殴り合いとか原始人だよ。今の時代は『佐々木強さ議論スレ』で特殊勝利だ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（コテハン、朱色の札を置く）',
+        showcaseCards: ['sasaki'],
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「中央列で自分の手番を3回終えたら、俺の勝ち。お前が何点削ろうが関係ない。はいGG」',
+        showcaseCards: ['sasaki'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「スレッドが盤面に乗っているんですか」',
+        showcaseCards: ['sasaki'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「中央列に居座るなら、『ター角』で毎ラウンド削るか、『書き込み規制』で1ターン黙らせるとよろしいですよ」',
+        showcaseCards: ['taakaku', 'kisei'],
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「規制とか運営の犬か。言論の自由を侵害するな」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「じゃあ、規制で」',
+        showcaseCards: ['kisei'],
+      },
+    ],
+    epilogue: [
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「規制入れられてカウント止まった。管理人呼べ。不当規制だ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「書き込み規制、強いですね」',
+      },
+      {
+        speaker: '座敷のコテハン',
+        kind: 'opponent',
+        text: '「次スレ立てて出直してくるわ。覚えとけ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（コテハン、広間の霧の奥へ消える）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……さっきすれ違った客、少し光っていませんでしたか」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「長くお泊まりの方は、皆さま少しずつお光りになりますの」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「離れにいらっしゃる『最古参のお客様』が、お客様と一局打ちたいと申しておりましたよ」',
+      },
+    ],
+  },
+
+  {
+    id: 4,
+    numeral: '第四話',
+    title: '離れの客とマープ',
+    opponentName: '最古参の客',
+    opponentShort: '最古参の客',
+    themeSummary: '総まとめ・相当老特効・初期配置の読み合い',
+    scene: 'annex',
+    sceneLabel: '宿の最奥の離れ',
+    cpuPicks: ['maap', 'neko', 'uyu'],
+    playerDraftPool: [
+      'soutou',
+      'wani',
+      'kisei',
+      'karaage',
+      'neko',
+      'sokudo',
+      'celebu',
+      'ori',
+      'dangan',
+    ],
+    recommendedCards: ['soutou', 'wani', 'kisei'],
+    draftHint: '『相当老』（HP6以上に4ダメ）・『ワニ（本物）』『書き込み規制』でボス戦に挑む',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（宿の最奥の離れ。畳の向こうが暗い夜空に続いている。男が一人座っている）',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「……来たか」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（男の輪郭が、行灯の光の中でわずかに淡く滲んでいる）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「最古参の方ですか」',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「昔は名前もあった気がするがな。今はもう、盤面のことしか覚えていない」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「そうですか」',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「お前、座敷で『書き込み規制』を刺したらしいな。悪くない」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（男が朱色の木札を置く。『マープ』）',
+        showcaseCards: ['maap'],
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「俺の『マープ』だ。HP6、前1マスに2ダメージ＋押し出し。……まあ、エアプには止められんよ」',
+        showcaseCards: ['maap'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「HP6は高いですね」',
+        showcaseCards: ['maap'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『マープ』には『相当老』がよく効きますよ。HP6以上の敵に4ダメージでございますから」',
+        showcaseCards: ['soutou'],
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「女将、余計なことを。……さあ、ドラフトを始めよう。お前の『最強』を見せてみろ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。相当老を探します」',
+        showcaseCards: ['soutou'],
+      },
+    ],
+    epilogue: [
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「……相当老の斜め移動から正面を取ったか。やるな」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「HP6を4点で削れるのは大きいですね」',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「いや、今の試合は俺の初期配置が甘かっただけだ。参考記録だな」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「そうですか。じゃあ、もう一回やりますか」',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「次は『完全ランダム抽選』にしよう。相当老が来ない盤面で、お前がどう動くか見たい」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「来なかったら、ワニと押し出しで侵食に落とします」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（主人公が札を握る。その指先が、ほんの一瞬だけ行灯の光のように淡く滲む）',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お二方、お茶をお持ちいたしました。お好きなお時間まで、ごゆっくりどうぞ」',
+      },
+      {
+        speaker: '最古参の客',
+        kind: 'opponent',
+        text: '「ああ、すまないな、マープ」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「いいえ、お気になさらず。……では、また後ほど」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（女将、一礼して襖を閉める）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「…………」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……とりあえず、あと一局だけ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（暗転。行灯の火が揺れる）',
+        mood: 'dark',
+      },
+      {
+        speaker: null,
+        kind: 'finale',
+        text: '―― 第1弾ストーリー『ター宿・入門編』 完 ――',
+        mood: 'finale',
+      },
+    ],
+  },
+];
+
+export function getStoryEpisode(id: number): StoryEpisode | undefined {
+  return STORY_EPISODES.find((ep) => ep.id === id);
+}
+
+export function isEpisodeUnlocked(episodeId: number, clearedEpisodes: number[]): boolean {
+  if (episodeId <= 1) return true;
+  return clearedEpisodes.includes(episodeId - 1);
+}
