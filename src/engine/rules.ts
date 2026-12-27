@@ -1,0 +1,509 @@
+import type { BattleAction, Coord, GameState, Side, UnitState } from '../types.ts';
+import { getCard } from '../expansions/registry.ts';
+
+export const BOARD_W = 3;
+export const BOARD_H = 5;
+export const CENTER_ROW = 2;
+
+export function inBoard(x: number, y: number): boolean {
+  return x >= 0 && x < BOARD_W && y >= 0 && y < BOARD_H;
+}
+
+export function manhattan(a: Coord, b: Coord): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+/** A is player at bottom (y=4) moving up (-1); B is CPU at top (y=0) moving down (+1) */
+export function frontDir(side: Side): -1 | 1 {
+  return side === 'A' ? -1 : 1;
+}
+
+export function backRow(side: Side): number {
+  return side === 'A' ? BOARD_H - 1 : 0;
+}
+
+export function otherSide(side: Side): Side {
+  return side === 'A' ? 'B' : 'A';
+}
+
+export function unitAt(state: GameState, x: number, y: number): UnitState | undefined {
+  return state.units.find((u) => u.hp > 0 && u.x === x && u.y === y);
+}
+
+export function aliveUnits(state: GameState, side?: Side): UnitState[] {
+  return state.units.filter((u) => u.hp > 0 && (!side || u.side === side));
+}
+
+export function erosionDamageAt(round: number, _x: number, y: number): 0 | 1 | 2 {
+  if (round >= 12) return 2;
+  if (round >= 10) return 1;
+  if (round >= 8 && (y <= 1 || y >= 3)) return 1;
+  if (round >= 6 && (y === 0 || y === 4)) return 1;
+  return 0;
+}
+
+export function erosionPhaseLabel(round: number): string {
+  if (round >= 12) return '滅・全マス2';
+  if (round >= 10) return '焦・全マス1';
+  if (round >= 8) return '焦・2列目1';
+  if (round >= 6) return '焦・最後列1';
+  return '侵食なし';
+}
+
+export interface ErosionCountdown {
+  currentLevel: 0 | 1 | 2;
+  currentLabel: string;
+  currentScope: string;
+  nextRound: number | null;
+  roundsRemaining: number | null;
+  nextSummary: string;
+  shortText: string;
+  urgent: boolean;
+}
+
+export function getErosionCountdown(round: number): ErosionCountdown {
+  if (round < 6) {
+    const rem = 6 - round;
+    return {
+      currentLevel: 0,
+      currentLabel: '侵食なし',
+      currentScope: '安全',
+      nextRound: 6,
+      roundsRemaining: rem,
+      nextSummary: '第6巡で最後列に焦げ目(1ダメ)',
+      shortText:
+        rem === 1
+          ? '次巡から侵食開始！（第6巡・最後列1）'
+          : `侵食開始まであと${rem}巡（第6巡・最後列1）`,
+      urgent: rem === 1,
+    };
+  }
+  if (round < 8) {
+    const rem = 8 - round;
+    return {
+      currentLevel: 1,
+      currentLabel: '焦・最後列1',
+      currentScope: '最後列1ダメ',
+      nextRound: 8,
+      roundsRemaining: rem,
+      nextSummary: '第8巡で2列目まで焦げ目(1ダメ)',
+      shortText:
+        rem === 1
+          ? '次は第8巡で2列目まで焦げ目（あと1巡）'
+          : `次は第8巡で2列目まで焦げ目（あと${rem}巡）`,
+      urgent: rem === 1,
+    };
+  }
+  if (round < 10) {
+    const rem = 10 - round;
+    return {
+      currentLevel: 1,
+      currentLabel: '焦・2列目1',
+      currentScope: '2列目まで1ダメ',
+      nextRound: 10,
+      roundsRemaining: rem,
+      nextSummary: '第10巡で全15マス焦げ目(1ダメ)',
+      shortText:
+        rem === 1
+          ? '次は第10巡で全マス焦げ目（あと1巡）'
+          : `次は第10巡で全マス焦げ目（あと${rem}巡）`,
+      urgent: rem === 1,
+    };
+  }
+  if (round < 12) {
+    const rem = 12 - round;
+    return {
+      currentLevel: 1,
+      currentLabel: '焦・全マス1',
+      currentScope: '全マス1ダメ',
+      nextRound: 12,
+      roundsRemaining: rem,
+      nextSummary: '第12巡で全マス「滅」(2ダメ加速)',
+      shortText:
+        rem === 1
+          ? '次は第12巡「滅」全マス2ダメ（あと1巡）'
+          : `次は第12巡「滅」全マス2ダメ（あと${rem}巡）`,
+      urgent: rem === 1,
+    };
+  }
+  return {
+    currentLevel: 2,
+    currentLabel: '滅・全マス2',
+    currentScope: '全マス2ダメ',
+    nextRound: null,
+    roundsRemaining: null,
+    nextSummary: '最大侵食（毎巡終了時・全マス2ダメ）',
+    shortText: '最大侵食「滅」発動中（毎巡全マス2ダメ）',
+    urgent: true,
+  };
+}
+
+export function isNewlyScorchedCell(round: number, x: number, y: number): boolean {
+  return erosionDamageAt(round, x, y) > erosionDamageAt(round - 1, x, y);
+}
+
+export function moveDestinations(state: GameState, u: UnitState): Coord[] {
+  if (u.moveLock > 0 || u.hp <= 0) return [];
+  const moveType = getCard(u.cardId).move;
+  const out: Coord[] = [];
+  const dirMap: Partial<Record<typeof moveType, Array<[number, number]>>> = {
+    orth: [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ],
+    side: [
+      [1, 0],
+      [-1, 0],
+    ],
+    diag: [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ],
+    none: [],
+  };
+  const dirs = dirMap[moveType];
+  if (dirs) {
+    for (const [dx, dy] of dirs) {
+      const x = u.x + dx;
+      const y = u.y + dy;
+      if (inBoard(x, y) && !unitAt(state, x, y)) {
+        out.push({ x, y });
+      }
+    }
+  } else if (moveType === 'warp') {
+    for (let y = 0; y < BOARD_H; y++) {
+      for (let x = 0; x < BOARD_W; x++) {
+        if (!unitAt(state, x, y) && !(x === u.x && y === u.y)) {
+          out.push({ x, y });
+        }
+      }
+    }
+  } else if (moveType === 'jump') {
+    for (let y = 0; y < BOARD_H; y++) {
+      for (let x = 0; x < BOARD_W; x++) {
+        if (manhattan(u, { x, y }) === 2 && !unitAt(state, x, y)) {
+          out.push({ x, y });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function frontCell(u: Pick<UnitState, 'x' | 'y' | 'side'>): Coord {
+  return { x: u.x, y: u.y + frontDir(u.side) };
+}
+
+export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
+  if (u.hp <= 0) return [];
+  const acts: BattleAction[] = [];
+  const card = getCard(u.cardId);
+  const foes = aliveUnits(state, otherSide(u.side));
+  const allies = aliveUnits(state, u.side);
+
+  for (const d of moveDestinations(state, u)) {
+    acts.push({
+      type: 'MOVE',
+      uid: u.uid,
+      x: d.x,
+      y: d.y,
+      label: `「${card.name}」移動 → (${d.x + 1},${d.y + 1})`,
+    });
+  }
+
+  // Sealed blocks active abilities on this turn
+  if (u.sealed > 0) return acts;
+
+  const fc = frontCell(u);
+  const frontEnemy = inBoard(fc.x, fc.y) ? unitAt(state, fc.x, fc.y) : undefined;
+  const isFrontFoe = frontEnemy && frontEnemy.side !== u.side ? frontEnemy : undefined;
+  const adjFoes = foes.filter((f) => manhattan(u, f) === 1);
+
+  switch (u.cardId) {
+    case 'maap':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `マープ: 前に2ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'sasaki':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `佐々木強さ議論スレ: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'ham':
+      if (!u.charged) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          x: u.x,
+          y: u.y,
+          label: `生ハーム: チャージ`,
+        });
+      } else {
+        for (const f of foes.filter((foe) => {
+          const d = manhattan(u, foe);
+          return d >= 3 && d <= 4;
+        })) {
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `生ハーム: 「${getCard(f.cardId).name}」に3ダメージ`,
+          });
+        }
+      }
+      break;
+
+    case 'soutou':
+      if (isFrontFoe) {
+        const dmg = isFrontFoe.hp >= 6 ? 4 : 1;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `相当老: 前に${dmg}ダメージ`,
+        });
+      }
+      break;
+
+    case 'wani':
+      for (const f of foes.filter((foe) => foe.x === u.x)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `ワニ（本物）: 「${getCard(f.cardId).name}」を引き寄せ1ダメージ`,
+        });
+      }
+      break;
+
+    case 'kekkai':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `宿の結界: 前に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'sokudo':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `秒速の何か: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'kisei':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `書き込み規制: 「${getCard(f.cardId).name}」に1ダメージ＋封じ`,
+        });
+      }
+      break;
+
+    case 'karaage':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `唐揚げコンボ: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'neko':
+      for (const d of moveDestinations(state, u)) {
+        for (const f of foes) {
+          if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: d.x,
+              y: d.y,
+              label: `猫パンチ突進: (${d.x + 1},${d.y + 1})から「${getCard(f.cardId).name}」に1ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'uyu':
+      for (const dx of [-2, 2]) {
+        const x = u.x + dx;
+        const y = u.y + 2 * frontDir(u.side);
+        if (inBoard(x, y)) {
+          const f = unitAt(state, x, y);
+          if (f && f.side !== u.side) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: `う゛ゅ゛: 「${getCard(f.cardId).name}」に2ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'celebu':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `セレブ婚ターマー: 前に1ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'nafuda':
+      for (const a of aliveUnits(state).filter((other) => other.uid !== u.uid)) {
+        const suffix = a.side !== u.side ? '（1ダメ）' : '（1回復）';
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: a.uid,
+          x: a.x,
+          y: a.y,
+          label: `佐々木の名札: 「${getCard(a.cardId).name}」と入替${suffix}`,
+        });
+      }
+      break;
+
+    case 'ori':
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          if (!unitAt(state, x, y) && !state.traps.some((t) => t.x === x && t.y === y)) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              x,
+              y,
+              label: `ゆ虐の檻: (${x + 1},${y + 1})に罠を置く`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'doctor':
+      for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: a.uid,
+          x: a.x,
+          y: a.y,
+          label: `ドクターム: 「${getCard(a.cardId).name}」を2回復`,
+        });
+      }
+      break;
+
+    case 'taakaku':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `ター角: 前に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'ishi':
+      for (const f of foes.filter((foe) => {
+        const dy = (foe.y - u.y) * frontDir(u.side);
+        return foe.x === u.x && dy >= 1 && dy <= 2;
+      })) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `石: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'dangan':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `レオンの弾丸: 前に3ダメージ`,
+        });
+      }
+      break;
+  }
+
+  return acts;
+}
+
+export function getAllActions(state: GameState, side: Side): BattleAction[] {
+  const acts: BattleAction[] = [];
+  for (const u of aliveUnits(state, side)) {
+    acts.push(...getUnitActions(state, u));
+  }
+  if (state.passes[side] < 2) {
+    acts.push({ type: 'PASS', forced: false, label: '任意パス' });
+  }
+  if (acts.length === 0) {
+    acts.push({ type: 'PASS', forced: true, label: '強制パス' });
+  }
+  return acts;
+}
