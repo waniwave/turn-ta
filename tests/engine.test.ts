@@ -6,6 +6,8 @@ import {
   createInitialState,
   erosionDamageAt,
   getAllActions,
+  getDeployActions,
+  getDeployDestinations,
   getUnitActions,
   reduceGame,
 } from '../src/engine/index.ts';
@@ -50,7 +52,7 @@ function makeBattleState(
   };
 }
 
-test('EXP01 has exactly 18 cards with exact v0.8 stats and shogi piece shape', () => {
+test('EXP01 has exactly 18 cards with exact v0.9 stats and shogi piece shape', () => {
   assert.equal(EXP01_CARDS.length, 18);
   assert.equal(EXP01_CARDS.filter((c) => c.threat).length, 3);
   assert.equal(getPieceShapeForCard('maap'), 'shogi');
@@ -60,6 +62,9 @@ test('EXP01 has exactly 18 cards with exact v0.8 stats and shogi piece shape', (
   assert.equal(getCard('taakaku').hp, 4);
   assert.equal(getCard('ishi').hp, 5);
   assert.equal(getCard('dangan').hp, 3);
+  assert.match(getCard('soutou').text, /それ以外2ダメージ/);
+  assert.match(getCard('wani').text, /隣接する敵なら2ダメージ/);
+  assert.match(getCard('kisei').text, /2ダメージ＋効果を1ターン封じる/);
 });
 
 test('Reducer is pure: does not mutate input state', () => {
@@ -86,7 +91,7 @@ test('Competitive lottery: max 2 threats and counter guarantee budget <= 3', () 
   }
 });
 
-test('Placement order rule: battle-second (draftFirst) places first, battle-first places second', () => {
+test('Placement order & v0.9 reserve rule: place 2 of 3, remaining 1 becomes open reserve', () => {
   let st = createInitialState({ seed: 7 });
   for (let i = 0; i < 6; i++) {
     st = reduceGame(st, { type: 'DRAFT_PICK', cardId: st.pool[0] });
@@ -96,23 +101,34 @@ test('Placement order rule: battle-second (draftFirst) places first, battle-firs
   assert.notEqual(st.placeTurn, st.battleFirst);
 
   const firstPlacer = st.placeTurn!;
-  st = reduceGame(st, {
+  // Placing 3 cards is rejected under v0.9 reserve rule
+  const rejected3 = reduceGame(st, {
     type: 'COMMIT_PLACEMENT',
     side: firstPlacer,
     slots: [st.picks[firstPlacer][0], st.picks[firstPlacer][1], st.picks[firstPlacer][2]],
   });
+  assert.equal(rejected3, st);
+
+  // Placing 2 cards succeeds and sets the 3rd card as open reserve
+  st = reduceGame(st, {
+    type: 'COMMIT_PLACEMENT',
+    side: firstPlacer,
+    slots: [st.picks[firstPlacer][0], null, st.picks[firstPlacer][1]],
+  });
   assert.equal(st.phase, 'place');
   assert.equal(st.placeTurn, st.battleFirst);
+  assert.equal(st.reserve[firstPlacer], st.picks[firstPlacer][2]);
 
   const secondPlacer = st.placeTurn!;
   st = reduceGame(st, {
     type: 'COMMIT_PLACEMENT',
     side: secondPlacer,
-    slots: [st.picks[secondPlacer][0], st.picks[secondPlacer][1], st.picks[secondPlacer][2]],
+    slots: [st.picks[secondPlacer][0], st.picks[secondPlacer][1], null],
   });
   assert.equal(st.phase, 'battle');
   assert.equal(st.turnSide, st.battleFirst);
-  assert.equal(st.units.length, 6);
+  assert.equal(st.units.length, 4);
+  assert.equal(st.reserve[secondPlacer], st.picks[secondPlacer][2]);
 });
 
 test('生ハーム: Manhattan range 3..4 and moving cancels charge', () => {
@@ -134,7 +150,7 @@ test('生ハーム: Manhattan range 3..4 and moving cancels charge', () => {
   assert.equal(st.units.find((u) => u.uid === 'hamA')!.charged, false);
 });
 
-test('相当老: checks CURRENT HP >= 6 (not maxhp)', () => {
+test('相当老 (v0.9): checks CURRENT HP >= 6 (4 dmg) else 2 dmg', () => {
   const stFull = makeBattleState([
     { uid: 's', cardId: 'soutou', side: 'A', x: 1, y: 3 },
     { uid: 'm', cardId: 'maap', side: 'B', x: 1, y: 2, hp: 6 },
@@ -151,7 +167,29 @@ test('相当老: checks CURRENT HP >= 6 (not maxhp)', () => {
   ]);
   const actInjured = getUnitActions(stInjured, stInjured.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterInjured = reduceGame(stInjured, actInjured);
-  assert.equal(afterInjured.units.find((u) => u.uid === 'm')!.hp, 4); // 5 - 1 = 4
+  assert.equal(afterInjured.units.find((u) => u.uid === 'm')!.hp, 3); // v0.9: 5 - 2 = 3
+});
+
+test('ワニ（本物）(v0.9): ranged same-col pull+1 dmg, adjacent deals 2 dmg', () => {
+  const stRanged = makeBattleState([
+    { uid: 'w', cardId: 'wani', side: 'A', x: 1, y: 4 },
+    { uid: 'f', cardId: 'ishi', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'b2', cardId: 'karaage', side: 'B', x: 0, y: 0 },
+  ]);
+  const pullAct = getUnitActions(stRanged, stRanged.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterPull = reduceGame(stRanged, pullAct);
+  assert.equal(afterPull.units.find((u) => u.uid === 'f')!.hp, 4); // 5 - 1 = 4
+  assert.equal(afterPull.units.find((u) => u.uid === 'f')!.y, 2); // pulled 1 cell closer
+
+  const stAdj = makeBattleState([
+    { uid: 'w', cardId: 'wani', side: 'A', x: 1, y: 3 },
+    { uid: 'f', cardId: 'ishi', side: 'B', x: 1, y: 2, hp: 5 },
+    { uid: 'b2', cardId: 'karaage', side: 'B', x: 0, y: 0 },
+  ]);
+  const biteAct = getUnitActions(stAdj, stAdj.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterBite = reduceGame(stAdj, biteAct);
+  assert.equal(afterBite.units.find((u) => u.uid === 'f')!.hp, 3); // v0.9: adjacent 5 - 2 = 3
+  assert.equal(afterBite.units.find((u) => u.uid === 'f')!.y, 2);
 });
 
 test('宿の結界: blocks ター角 passive in same column, does NOT block erosion', () => {
@@ -254,9 +292,10 @@ test('封じ・移動不可: takes effect on target NEXT turn and expires after'
   ]);
   const sealAct = getUnitActions(st, st.units[0]).find((a) => a.type === 'ACTIVE')!;
   st = reduceGame(st, sealAct);
-  // Now it's B's turn: foeB should have sealed === 1 (blocks active!)
+  // Now it's B's turn: foeB should have taken 2 dmg (v0.9) and sealed === 1 (blocks active!)
   assert.equal(st.turnSide, 'B');
   const foeB = st.units.find((u) => u.uid === 'foeB')!;
+  assert.equal(foeB.hp, 3); // 5 - 2 = 3
   assert.equal(foeB.sealed, 1);
   assert.equal(getUnitActions(st, foeB).filter((a) => a.type === 'ACTIVE').length, 0);
 
@@ -284,7 +323,7 @@ test('封じ・移動不可: takes effect on target NEXT turn and expires after'
   );
 });
 
-test('Erosion schedule matches v1.5 spec exactly (12R/14R/16R/18R)', () => {
+test('Erosion schedule matches v1.5/v1.6 spec exactly (12R/14R/16R/18R)', () => {
   assert.equal(erosionDamageAt(6, 0, 0), 0);
   assert.equal(erosionDamageAt(11, 0, 0), 0);
   assert.equal(erosionDamageAt(12, 0, 0), 1);
@@ -298,4 +337,108 @@ test('Erosion schedule matches v1.5 spec exactly (12R/14R/16R/18R)', () => {
   assert.equal(erosionDamageAt(16, 1, 2), 1);
   assert.equal(erosionDamageAt(17, 1, 2), 1);
   assert.equal(erosionDamageAt(18, 1, 2), 2);
+});
+
+test('Reserve deploy: consumes 1 turn, cannot act same turn, and cannot deploy onto non-back-row or occupied cells', () => {
+  let st = makeBattleState(
+    [
+      { uid: 'a1', cardId: 'karaage', side: 'A', x: 0, y: 4 },
+      { uid: 'a2', cardId: 'neko', side: 'A', x: 1, y: 3 },
+      { uid: 'b1', cardId: 'ishi', side: 'B', x: 0, y: 0 },
+      { uid: 'b2', cardId: 'uyu', side: 'B', x: 2, y: 0 },
+    ],
+    { reserve: { A: 'wani', B: 'doctor' } },
+  );
+
+  // Empty back-row cells for A (y=4) are x=1 and x=2
+  const dests = getDeployDestinations(st, 'A');
+  assert.deepEqual(
+    dests.map((d) => `${d.x},${d.y}`),
+    ['1,4', '2,4'],
+  );
+
+  // Invalid deploy to non-back-row (y=3) or occupied back-row (0,4) is ignored
+  assert.equal(
+    reduceGame(st, { type: 'DEPLOY', cardId: 'wani', x: 2, y: 3, label: 'invalid row' }),
+    st,
+  );
+  assert.equal(
+    reduceGame(st, { type: 'DEPLOY', cardId: 'wani', x: 0, y: 4, label: 'occupied' }),
+    st,
+  );
+
+  // Valid deploy consumes A's turn (switches immediately to B -> deployed unit cannot act on deploy turn)
+  const deployAct = getDeployActions(st, 'A').find((a) => a.type === 'DEPLOY' && a.x === 2)!;
+  st = reduceGame(st, deployAct);
+  assert.equal(st.turnSide, 'B');
+  assert.equal(st.turnCount, 1);
+  assert.equal(st.reserve.A, null);
+  const wani = st.units.find((u) => u.side === 'A' && u.cardId === 'wani');
+  assert.ok(wani);
+  assert.equal(wani.x, 2);
+  assert.equal(wani.y, 4);
+  assert.equal(wani.hp, 4);
+  assert.ok(st.lastEvents.some((e) => e.type === 'deploy' && e.cardId === 'wani' && e.x === 2 && e.y === 4));
+});
+
+test('Reserve deploy blocked when all 3 back-row cells are occupied', () => {
+  const st = makeBattleState(
+    [
+      { uid: 'a1', cardId: 'karaage', side: 'A', x: 0, y: 4 },
+      { uid: 'a2', cardId: 'neko', side: 'A', x: 1, y: 4 },
+      { uid: 'b_blocker', cardId: 'ishi', side: 'B', x: 2, y: 4 }, // enemy occupying A's 3rd back-row cell
+      { uid: 'b2', cardId: 'uyu', side: 'B', x: 0, y: 0 },
+    ],
+    { reserve: { A: 'wani', B: null } },
+  );
+
+  assert.equal(getDeployDestinations(st, 'A').length, 0);
+  assert.equal(getDeployActions(st, 'A').length, 0);
+  assert.equal(
+    getAllActions(st, 'A').some((a) => a.type === 'DEPLOY'),
+    false,
+  );
+});
+
+test('Reserve deploy IS allowed under erosion (12R+) and takes erosion damage at round end', () => {
+  let st = makeBattleState(
+    [
+      { uid: 'a1', cardId: 'karaage', side: 'A', x: 0, y: 2 },
+      { uid: 'a2', cardId: 'neko', side: 'A', x: 1, y: 2 },
+      { uid: 'b1', cardId: 'ishi', side: 'B', x: 0, y: 1 },
+      { uid: 'b2', cardId: 'uyu', side: 'B', x: 2, y: 1 },
+    ],
+    { round: 12, battleFirst: 'B', turnSide: 'A', reserve: { A: 'wani', B: null } },
+  );
+
+  // Round 12: y=4 is eroded (1 dmg), but deploying to (1,4) is still legal
+  const dests = getDeployDestinations(st, 'A');
+  assert.equal(dests.length, 3);
+  // Since battleFirst='B', A is battle-second -> deploying finishes Round 12 and triggers erosion tick!
+  st = reduceGame(st, { type: 'DEPLOY', cardId: 'wani', x: 1, y: 4, label: '侵食下出撃' });
+  const wani = st.units.find((u) => u.side === 'A' && u.cardId === 'wani')!;
+  assert.equal(wani.hp, 3); // deployed at HP 4, took 1 erosion damage at end of R12
+  assert.equal(st.round, 13);
+});
+
+test('Defeat condition (Kazuki ruling): losing all 2 board units with reserve undeployed causes immediate defeat', () => {
+  let st = makeBattleState(
+    [
+      { uid: 'a1', cardId: 'karaage', side: 'A', x: 1, y: 2, hp: 5 },
+      { uid: 'b1', cardId: 'dangan', side: 'B', x: 1, y: 1, hp: 1 }, // last surviving board unit for B (1 unit already dead)
+    ],
+    {
+      killsToWin: 3,
+      kills: { A: 1, B: 1 },
+      reserve: { A: null, B: 'maap' }, // B STILL has Maap undeployed in reserve!
+    },
+  );
+
+  // A destroys B's last unit on board -> B immediately loses even though B still has Maap in reserve
+  const atk = getUnitActions(st, st.units[0]).find((a) => a.type === 'ACTIVE')!;
+  st = reduceGame(st, atk);
+  assert.equal(st.phase, 'end');
+  assert.equal(st.winner, 'A');
+  assert.equal(st.winReason, 'annihilation');
+  assert.equal(st.reserve.B, 'maap');
 });
