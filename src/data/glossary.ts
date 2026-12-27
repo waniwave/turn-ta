@@ -7,9 +7,14 @@ export interface GlossaryEntry {
 
 /**
  * 第1弾のカードテキストおよび基本ルールに登場する用語解説一覧
- * （数値・裁定は v0.8 正本と完全一致）
+ * （数値・裁定は v0.9 正本と完全一致）
  */
 export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
+  {
+    term: '控え・出撃（リザーブ制）',
+    tag: '基本ルール',
+    desc: 'ピックした3枚のうち2体を初期配置し、残り1体は完全公開の「控え」となる。自分の手番に1手番消費して自陣最後列の空きマスへ出撃でき、出撃ターンは行動不可（侵食中でも出撃可・最後列が全て埋まっている場合は出撃不可）。控えを出撃させないまま盤面の2体が全滅すると敗北となる。',
+  },
   {
     term: '要注意カード',
     tag: '区分',
@@ -49,7 +54,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   {
     term: '引き寄せ',
     tag: '強制移動',
-    desc: '同じ縦列（同列）にいる敵1体を自分側へ1マス引き寄せ、1ダメージを与える。手前が塞がっている場合は移動しない。',
+    desc: '同じ縦列（同列）にいる敵1体を自分側へ1マス引き寄せ、1ダメージを与える。すでに隣接する敵なら2ダメージを与える。手前が塞がっている場合は移動しない。',
     cards: ['ワニ（本物）'],
   },
   {
@@ -67,7 +72,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   {
     term: '封じ',
     tag: '状態異常',
-    desc: '対象のアクティブ効果およびパッシブ効果を次の手番まで無効化する（通常移動は可能）。',
+    desc: '2ダメージを与えつつ、対象のアクティブ効果およびパッシブ効果を次の手番まで無効化する（通常移動は可能）。',
     cards: ['書き込み規制'],
   },
   {
@@ -79,7 +84,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   {
     term: '特効（HP6以上）',
     tag: '条件火力',
-    desc: '対象の現在HPが6以上なら4ダメージ、5以下なら1ダメージを与える。高HPの壁や要注意札への切り札。',
+    desc: '対象の現在HPが6以上なら4ダメージ、5以下なら2ダメージを与える。高HPの壁や要注意札への切り札。',
     cards: ['相当老'],
   },
   {
@@ -107,7 +112,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   },
 ];
 
-export const APP_VERSION = 'v1.5';
+export const APP_VERSION = 'v1.6';
 export const CURRENT_EXPANSION_ID = 'exp01';
 export const CURRENT_EXPANSION_TITLE = '第1弾：基本セット';
 export const CURRENT_EXPANSION_BADGE = '現行：第1弾（全18枚）';
