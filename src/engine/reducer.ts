@@ -768,22 +768,24 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
 
     // ===== EXP02 カレー編（18枚） =====
     case 'turmeric_rice':
-      if (target && target.side !== u.side) {
-        if (u.isCurry) {
+      if (u.isCurry) {
+        if (target && target.side !== u.side) {
           emitActiveUse(st, u, 'カレー（隣接3ダメ）', 'attack', {
             targetUid: target.uid,
             toX: target.x,
             toY: target.y,
           });
           applyDamage(st, target, 3, 'カレー', { bySide: u.side });
-        } else {
-          const chougou = isChougouActive(st, u);
-          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = 1 + bonus;
-          if (chougou) {
-            st.stats.chougouCount++;
-            st.stats.curryTransformCount++;
-            const withTurmeric = hasAdjacentTurmericAt(st, u, u.x, u.y);
+        }
+      } else {
+        const chougou = isChougouActive(st, u);
+        if (chougou) {
+          st.stats.chougouCount++;
+          st.stats.curryTransformCount++;
+          const withTurmeric = hasAdjacentTurmericAt(st, u, u.x, u.y);
+          if (target && target.side !== u.side) {
+            const bonus = getChougouDamageBonusAt(st, u, u.x, u.y);
+            const dmg = 1 + bonus;
             emitActiveUse(
               st,
               u,
@@ -799,40 +801,54 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
               },
             );
             applyDamage(st, target, dmg, 'ターメリックライス（調合）', { bySide: u.side });
-            u.isCurry = true;
-            u.maxhp = 6;
-            const beforeHp = u.hp;
-            u.hp = withTurmeric ? 6 : Math.min(6, u.hp + 2);
-            st.log.push(
-              withTurmeric
-                ? `『ターメリックライス』が『ターメリック』と調合し『カレー』に変身！（HP6全回復）`
-                : `『ターメリックライス』が調合で『カレー』に変身！（HP${beforeHp}→${u.hp}/6）`,
-            );
-            st.lastEvents.push({
-              type: 'curry_transform',
-              uid: u.uid,
-              side: u.side,
-              hp: u.hp,
-              fullHeal: withTurmeric,
-            });
-            if (u.hp > beforeHp) {
-              st.lastEvents.push({
-                type: 'heal',
-                uid: u.uid,
-                cardId: u.cardId,
-                amount: u.hp - beforeHp,
-                x: u.x,
-                y: u.y,
-              });
-            }
           } else {
-            emitActiveUse(st, u, 'ライス打ち（1ダメ）', 'attack', {
-              targetUid: target.uid,
-              toX: target.x,
-              toY: target.y,
-            });
-            applyDamage(st, target, 1, 'ターメリックライス', { bySide: u.side });
+            emitActiveUse(
+              st,
+              u,
+              withTurmeric
+                ? `調合・『カレー』変身（HP6全回復）`
+                : `調合・『カレー』変身（HP+2）`,
+              'transform',
+              {
+                toX: u.x,
+                toY: u.y,
+                chougou: true,
+              },
+            );
           }
+          u.isCurry = true;
+          u.maxhp = 6;
+          const beforeHp = u.hp;
+          u.hp = withTurmeric ? 6 : Math.min(6, u.hp + 2);
+          st.log.push(
+            withTurmeric
+              ? `『ターメリックライス』が『ターメリック』と調合し『カレー』に変身！（HP6全回復）`
+              : `『ターメリックライス』が調合で『カレー』に変身！（HP${beforeHp}→${u.hp}/6）`,
+          );
+          st.lastEvents.push({
+            type: 'curry_transform',
+            uid: u.uid,
+            side: u.side,
+            hp: u.hp,
+            fullHeal: withTurmeric,
+          });
+          if (u.hp > beforeHp) {
+            st.lastEvents.push({
+              type: 'heal',
+              uid: u.uid,
+              cardId: u.cardId,
+              amount: u.hp - beforeHp,
+              x: u.x,
+              y: u.y,
+            });
+          }
+        } else if (target && target.side !== u.side) {
+          emitActiveUse(st, u, 'ライス打ち（1ダメ）', 'attack', {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          });
+          applyDamage(st, target, 1, 'ターメリックライス', { bySide: u.side });
         }
       }
       break;
@@ -848,7 +864,7 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
           );
           if (hits.length > 0) {
             st.stats.chougouCount++;
-            const dmg = 2 + bonus;
+            const dmg = 3 + bonus;
             emitActiveUse(st, u, `調合・横3マス激辛（${dmg}ダメ）`, 'aoe', {
               targetUid: hits[0].uid,
               toX: u.x,
@@ -878,13 +894,13 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
       if (target && target.side !== u.side) {
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
+        const dmg = 2 + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・二日目の煮込み（${dmg}ダメ）` : '煮込み射撃（2ダメ）',
-          'attack',
+          chougou ? `調合・二日目の煮込み（${dmg}ダメ＋押出）` : '煮込み射撃（2ダメ）',
+          chougou ? 'push' : 'attack',
           {
             targetUid: target.uid,
             toX: target.x,
@@ -893,6 +909,9 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
           },
         );
         applyDamage(st, target, dmg, '二日目の鍋', { bySide: u.side });
+        if (chougou && target.hp > 0) {
+          pushUnit(st, target, 0, frontDir(u.side), 'push');
+        }
       }
       break;
 
@@ -1076,7 +1095,7 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・焼きたて大ナン（${dmg}ダメ＋自2回復）` : 'ナン打ち（1ダメ）',
+          chougou ? `調合・焼きたて大ナン（${dmg}ダメ＋自1回復）` : 'ナン打ち（1ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1088,7 +1107,7 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
         applyDamage(st, target, dmg, '焼きたてのナン（でかい）', { bySide: u.side });
         if (chougou && u.hp > 0) {
           const before = u.hp;
-          u.hp = Math.min(u.maxhp, u.hp + 2);
+          u.hp = Math.min(u.maxhp, u.hp + 1);
           const healed = u.hp - before;
           if (healed > 0) {
             st.log.push(`「${unitDisplayName(u)}」回復 残HP${u.hp}`);
@@ -1109,12 +1128,12 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
       if (target && target.side !== u.side) {
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
+        const dmg = (chougou ? 4 : 3) + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（2ダメ）',
+          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（3ダメ）',
           'attack',
           {
             targetUid: target.uid,
