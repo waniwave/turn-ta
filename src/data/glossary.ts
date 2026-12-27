@@ -107,7 +107,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   },
 ];
 
-export const APP_VERSION = 'v1.0';
+export const APP_VERSION = 'v1.2';
 export const CURRENT_EXPANSION_ID = 'exp01';
 export const CURRENT_EXPANSION_TITLE = '第1弾：基本セット';
 export const CURRENT_EXPANSION_BADGE = '現行：第1弾（全18枚）';
