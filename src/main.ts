@@ -24,6 +24,7 @@ import {
   frontDir,
   getAllActions,
   getErosionCountdown,
+  getErosionGaugePercent,
   getErosionPreviewAt,
   getUnitActions,
   inBoard,
@@ -985,10 +986,10 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
   const roundStartEv = events.find((e) => e.type === 'round_start');
   if (expandEv && expandEv.type === 'erosion_expand') {
     const expandMsgMap: Record<number, { badge: string; text: string }> = {
-      6: { badge: '第6巡 侵食開始', text: '最後列（上下端）が焦げた！（毎巡終了1ダメ）' },
-      8: { badge: '第8巡 侵食拡大', text: '2列目まで焦げ目が拡大！（毎巡終了1ダメ）' },
-      10: { badge: '第10巡 全盤侵食', text: '全15マスに焦げ目が拡大！（毎巡終了1ダメ）' },
-      12: { badge: '第12巡 侵食加速', text: '全15マスが「滅」に変化！（毎巡終了2ダメ）' },
+      12: { badge: '第12巡 侵食開始', text: '最後列（上下端）が焦げた！（毎巡終了1ダメ）' },
+      14: { badge: '第14巡 侵食拡大', text: '2列目まで焦げ目が拡大！（毎巡終了1ダメ）' },
+      16: { badge: '第16巡 全盤侵食', text: '全15マスに焦げ目が拡大！（毎巡終了1ダメ）' },
+      18: { badge: '第18巡 侵食加速', text: '全15マスが「滅」に変化！（毎巡終了2ダメ）' },
     };
     const info = expandMsgMap[expandEv.round] ?? {
       badge: `第${expandEv.round}巡 侵食拡大`,
@@ -1583,7 +1584,7 @@ function renderHeader(st: GameState): string {
   } else if (st.phase === 'battle') {
     const turnTag = st.turnSide === 'A' ? 'あなたの手番' : `${oppLabel}の手番`;
     phaseText = `第${st.round}巡・${turnTag}`;
-    if (st.round >= 6) erosionCls = 'erosion-active';
+    if (st.round >= 12) erosionCls = 'erosion-active';
   } else {
     phaseText =
       st.winner === 'draw'
@@ -1631,20 +1632,34 @@ function renderHeader(st: GameState): string {
 function renderErosionHud(st: GameState): string {
   if (st.phase !== 'battle' && st.phase !== 'end') return '';
   const cd = getErosionCountdown(st.round);
+  const pct = getErosionGaugePercent(st.round);
   const milestones = [
-    { r: 6, label: '6R' },
-    { r: 8, label: '8R' },
-    { r: 10, label: '10R' },
-    { r: 12, label: '12R' },
+    { r: 12, label: '12R', pos: 52 },
+    { r: 14, label: '14R', pos: 68 },
+    { r: 16, label: '16R', pos: 84 },
+    { r: 18, label: '18R', pos: 100 },
   ];
 
-  const stepsHtml = milestones
+  const ticksHtml = milestones
     .map((m) => {
       const reached = st.round >= m.r;
       const isNext = !reached && cd.nextRound === m.r;
       const nextSoon = isNext && cd.roundsRemaining === 1;
       const cls = reached ? 'reached' : nextSoon ? 'next-soon' : isNext ? 'is-next' : '';
-      return `<span class="erosion-step ${cls}">${m.label}</span>`;
+      const edgeCls = m.pos === 100 ? 'is-end' : '';
+      return `<span class="erosion-gauge-tick ${cls} ${edgeCls}" style="left:${m.pos}%"></span>`;
+    })
+    .join('');
+
+  const markersHtml = milestones
+    .map((m) => {
+      const reached = st.round >= m.r;
+      const isNext = !reached && cd.nextRound === m.r;
+      const nextSoon = isNext && cd.roundsRemaining === 1;
+      const cls = reached ? 'reached' : nextSoon ? 'next-soon' : isNext ? 'is-next' : '';
+      const posStyle = m.pos === 100 ? 'right:0' : `left:${m.pos}%`;
+      const edgeCls = m.pos === 100 ? 'is-end' : '';
+      return `<span class="erosion-step erosion-gauge-marker ${cls} ${edgeCls}" data-milestone="${m.r}" style="${posStyle}">${m.label}</span>`;
     })
     .join('');
 
@@ -1658,11 +1673,20 @@ function renderErosionHud(st: GameState): string {
     .filter(Boolean)
     .join(' ');
 
+  const fillCls =
+    cd.currentLevel === 2
+      ? 'is-lv2'
+      : cd.currentLevel === 1
+        ? 'is-lv1'
+        : isImminent
+          ? 'is-imminent'
+          : 'is-calm';
+
   const nextScopeMap: Record<number, string> = {
-    6: '最後列に焦(-1)',
-    8: '2列目へ焦(-1)',
-    10: '全15マス焦(-1)',
-    12: '全15マス滅(-2)',
+    12: '最後列に焦(-1)',
+    14: '2列目へ焦(-1)',
+    16: '全15マス焦(-1)',
+    18: '全15マス滅(-2)',
   };
 
   const cdPillHtml =
@@ -1677,14 +1701,29 @@ function renderErosionHud(st: GameState): string {
       ? `<span class="erosion-preview-swatch ${isImminent ? 'is-imminent' : ''}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>`
       : `<span>全15マス毎巡2ダメ</span>`;
 
+  const roundReadout = st.round >= 18 ? `${st.round}R/MAX` : `${st.round}/18R`;
+
   return `
-    <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}">
-      <div class="erosion-hud-left">
-        <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
-        ${cdPillHtml}
-        <span class="erosion-countdown-text">${descHtml}</span>
+    <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}" data-erosion-round="${st.round}" data-erosion-pct="${pct.toFixed(1)}">
+      <div class="erosion-hud-top">
+        <div class="erosion-hud-left">
+          <span class="erosion-stage-tag">${escapeHtml(cd.currentLabel)}</span>
+          ${cdPillHtml}
+          <span class="erosion-countdown-text">${descHtml}</span>
+        </div>
+        <span class="erosion-round-readout">${roundReadout}</span>
       </div>
-      <div class="erosion-steps">${stepsHtml}</div>
+      <div class="erosion-gauge-wrap" role="progressbar" aria-label="侵食進行ゲージ" aria-valuemin="0" aria-valuemax="18" aria-valuenow="${Math.min(st.round, 18)}">
+        <div class="erosion-gauge-track">
+          <div class="erosion-gauge-fill ${fillCls}" style="width:${pct.toFixed(2)}%"></div>
+          ${ticksHtml}
+          <span class="erosion-gauge-pip ${fillCls}" style="left:${pct.toFixed(2)}%"></span>
+        </div>
+        <div class="erosion-gauge-markers">
+          <span class="erosion-gauge-origin">1R</span>
+          ${markersHtml}
+        </div>
+      </div>
     </div>
   `;
 }
@@ -2484,7 +2523,7 @@ function renderBoard(st: GameState): string {
         const badgeText = preview.isEscalation
           ? preview.imminent
             ? '次滅-2'
-            : '12R滅-2'
+            : `${preview.nextRound}R滅-2`
           : preview.imminent
             ? `次${preview.nextRound}R焦`
             : `${preview.nextRound}R焦`;
@@ -3142,7 +3181,7 @@ function renderModal(st: GameState): string {
               </select>
             </div>
             <div style="font-size:11.5px;line-height:1.45;color:var(--ink-muted);">
-              侵食ペナルティ：6R最後列1ダメ → 8R2列目まで1ダメ → 10R全マス1ダメ → 12R全マス2ダメ（ラウンド終了時・両者同時）
+              侵食ペナルティ：12R最後列1ダメ → 14R2列目まで1ダメ → 16R全マス1ダメ → 18R全マス2ダメ（ラウンド終了時・両者同時）
             </div>
             <button class="btn btn-primary" data-action="apply-settings">この設定で新しい試合を始める</button>
             <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
@@ -3563,10 +3602,10 @@ function renderSettingsScreen(): string {
         <div class="rule-block rule-block-erosion">
           <h2 class="rule-block-title">侵食ペナルティ（毎巡終了時・両軍同時）</h2>
           <div class="erosion-schedule-grid">
-            <div class="ero-sched-cell"><strong>第6巡〜</strong><span>最後列に1ダメ（焦）</span></div>
-            <div class="ero-sched-cell"><strong>第8巡〜</strong><span>2列目まで1ダメ（焦）</span></div>
-            <div class="ero-sched-cell"><strong>第10巡〜</strong><span>全15マス1ダメ（焦）</span></div>
-            <div class="ero-sched-cell is-lv2"><strong>第12巡〜</strong><span>全15マス2ダメ（滅）</span></div>
+            <div class="ero-sched-cell"><strong>第12巡〜</strong><span>最後列に1ダメ（焦）</span></div>
+            <div class="ero-sched-cell"><strong>第14巡〜</strong><span>2列目まで1ダメ（焦）</span></div>
+            <div class="ero-sched-cell"><strong>第16巡〜</strong><span>全15マス1ダメ（焦）</span></div>
+            <div class="ero-sched-cell is-lv2"><strong>第18巡〜</strong><span>全15マス2ダメ（滅）</span></div>
           </div>
         </div>
       </div>
