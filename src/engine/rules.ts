@@ -337,7 +337,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
 
     case 'wani':
-      for (const f of foes.filter((foe) => foe.x === u.x)) {
+      for (const f of foes.filter((foe) => foe.x === u.x || manhattan(u, foe) === 1)) {
         const isAdj = manhattan(u, f) === 1;
         acts.push({
           type: 'ACTIVE',
