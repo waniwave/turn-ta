@@ -204,24 +204,39 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「当館では『ターンタ』で決着をつけます。1ターンに1体、移動か技のどちらか1つだけ」',
+        text: '「タナカ様、お客様はまだお着きになったばかりでございます。まずは当館の『基本の型』を一局、なぞっていただきます」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「あ？　またアレかよ。俺は唐揚げと猫パンチで殴り合いたいんだが」',
       },
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「札を3枚選んだら、まず2体を盤面へ。残り1体は『控え』として、お好きな手番で出撃させられます」',
+        text: '「お手が空いておりましたので、いつもの稽古役をお願いできますでしょうか」',
+      },
+      {
+        speaker: 'タナカ',
+        kind: 'opponent',
+        text: '「……チッ、分かったよ。台本どおり『生ハーム』側をやればいいんだろ」',
       },
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「初めてでございましょうから、この一局はわたくしが横でご案内いたします。……お茶はあとでお持ちします」',
+        text: '「実際の対局では、札選びも配置もすべてお客様の自由でございますが、初回のみ練習用の型として手順をご案内いたします。お茶はあとでお持ちします」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました」',
       },
     ],
     epilogue: [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「……マジかよ。生ハームがワニに引きずり出されて、そのまま押し切られた」',
+        text: '「……マジかよ。稽古役なのに普通に負けると腹立つな」',
       },
       {
         speaker: '主人公',
@@ -231,12 +246,22 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「チッ、相性悪すぎ。ちょっと大浴場で構築練り直してくるわ」',
+        text: '「チッ、生ハームは俺の本職じゃねえんだ。次は唐揚げと猫パンチで相手してやるからな」',
       },
       {
         speaker: null,
         kind: 'narration',
         text: '（タナカ、去る）',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お疲れさまでございました。基本の型は以上でございます」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「この先の対局は、ドラフトも配置もすべてお客様の自由でございます。お好きなようにお打ちください」',
       },
       {
         speaker: '主人公',
@@ -291,7 +316,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: 'ミズノ',
         kind: 'opponent',
-        text: '「おい兄ちゃん。さっきタナカを倒した奴だろ」',
+        text: '「おい兄ちゃん。さっきタナカの稽古台をボコった新入りだろ」',
       },
       {
         speaker: '主人公',
@@ -301,7 +326,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: 'ミズノ',
         kind: 'opponent',
-        text: '「タナカの雑な使い方とは違うんだよ。これを見ろ。『宝石をちりばめた生ハーム』の本気の構築だ」',
+        text: '「あいつの生ハームはただの型だ。本物の『宝石をちりばめた生ハーム』構築ってやつを見せてやるよ」',
       },
       {
         speaker: null,
@@ -312,20 +337,14 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '主人公',
         kind: 'protagonist',
-        text: '「さっきも見た赤い札ですね」',
-        showcaseCards: ['ham'],
-      },
-      {
-        speaker: '女将',
-        kind: 'okami',
-        text: '「はい。朱色の札は『要注意』でございます。放置しますと、だいたい負けます」',
+        text: '「さっきも見ました」',
         showcaseCards: ['ham'],
       },
       {
         speaker: 'ミズノ',
         kind: 'opponent',
-        text: '「1ターン溜めれば、3〜4マス先の敵に3ダメージだ。近寄る前に終わる」',
-        showcaseCards: ['ham'],
+        text: '「壁の『石』と回復の『ドクターム』で固めたガチ編成だ。ここからは自由ドラフトだからな、都合よくワニが取れると思うなよ」',
+        showcaseCards: ['ham', 'ishi', 'doctor'],
         eventArt: {
           src: 'assets/story/ep2-bath-ham.jpg',
           alt: '湯けむりの風呂場と湯船の縁の宝石をちりばめた生ハーム',
@@ -344,7 +363,7 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「生ハーム様は至近距離が死角で、動くとチャージも解けますので」',
+        text: '「ここからは型ではなく実戦でございます。お好きな札を選び、ご自由に配置なさってください」',
         eventArt: {
           src: 'assets/story/ep2-bath-ham.jpg',
           alt: '湯けむりの風呂場と湯船の縁の宝石をちりばめた生ハーム',
@@ -353,19 +372,18 @@ export const STORY_EPISODES: StoryEpisode[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「『ワニ（本物）』で引き寄せるか、『秒速5タームメートルで通り過ぎた何か』で懐へ入るとよろしいかと」',
+        text: '「もし『ワニ（本物）』がお手元になくとも、『秒速5タームメートルで通り過ぎた何か』で懐へ入る手もございます」',
         showcaseCards: ['wani', 'sokudo'],
       },
       {
         speaker: 'ミズノ',
         kind: 'opponent',
-        text: '「おい女将、攻略法を喋るな。……まあいい、やれるもんならやってみろ」',
+        text: '「おい女将、別の攻略法を喋るな。……まあいい、かかってこい」',
       },
       {
         speaker: '主人公',
         kind: 'protagonist',
-        text: '「わかりました。ワニにします」',
-        showcaseCards: ['wani'],
+        text: '「わかりました。考えて選びます」',
       },
     ],
     epilogue: [
@@ -731,6 +749,12 @@ export const STORY_EPISODES: StoryEpisode[] = [
     ],
   },
 ];
+
+/**
+ * 第2話 対戦中（12R侵食予告タイミング＝第11巡開始時）に1回だけ出す女将の警告吹き出し文言（v1.8）
+ */
+export const EP2_EROSION_WARNING_TEXT =
+  '「次の12ラウンド目から、両端の最後列で『侵食』が始まり毎巡1ダメージが入ります。上のゲージと斜線の予告をご覧ください」';
 
 export function getStoryEpisode(id: number): StoryEpisode | undefined {
   return STORY_EPISODES.find((ep) => ep.id === id);
