@@ -155,7 +155,7 @@ test('相当老: checks CURRENT HP >= 6 (not maxhp)', () => {
 });
 
 test('宿の結界: blocks ター角 passive in same column, does NOT block erosion', () => {
-  // Round 6 end: back row (y=0,4) takes 1 erosion; taakaku hits center row (y=2)
+  // Round 12 end: back row (y=0,4) takes 1 erosion; taakaku hits center row (y=2)
   let st = makeBattleState(
     [
       { uid: 'kekkaiA', cardId: 'kekkai', side: 'A', x: 1, y: 4, hp: 5 },
@@ -163,10 +163,10 @@ test('宿の結界: blocks ター角 passive in same column, does NOT block eros
       { uid: 'taakakuB', cardId: 'taakaku', side: 'B', x: 0, y: 0, hp: 4 },
       { uid: 'allyOther', cardId: 'karaage', side: 'A', x: 0, y: 2, hp: 5 }, // NOT in col 1 -> takes taakaku passive
     ],
-    { round: 6, battleFirst: 'A', turnSide: 'B' },
+    { round: 12, battleFirst: 'A', turnSide: 'B' },
   );
 
-  // B passes -> triggers end of Round 6 (taakaku passive + erosion)
+  // B passes -> triggers end of Round 12 (taakaku passive + erosion)
   st = reduceGame(st, { type: 'PASS', label: '任意パス' });
   // allyCenter protected from taakaku passive -> still HP 5
   assert.equal(st.units.find((u) => u.uid === 'allyCenter')!.hp, 5);
@@ -284,14 +284,18 @@ test('封じ・移動不可: takes effect on target NEXT turn and expires after'
   );
 });
 
-test('Erosion schedule matches v0.8 spec exactly', () => {
-  assert.equal(erosionDamageAt(5, 0, 0), 0);
-  assert.equal(erosionDamageAt(6, 0, 0), 1);
-  assert.equal(erosionDamageAt(6, 0, 4), 1);
-  assert.equal(erosionDamageAt(6, 0, 1), 0);
-  assert.equal(erosionDamageAt(8, 0, 1), 1);
-  assert.equal(erosionDamageAt(8, 0, 3), 1);
-  assert.equal(erosionDamageAt(8, 0, 2), 0);
-  assert.equal(erosionDamageAt(10, 1, 2), 1);
-  assert.equal(erosionDamageAt(12, 1, 2), 2);
+test('Erosion schedule matches v1.5 spec exactly (12R/14R/16R/18R)', () => {
+  assert.equal(erosionDamageAt(6, 0, 0), 0);
+  assert.equal(erosionDamageAt(11, 0, 0), 0);
+  assert.equal(erosionDamageAt(12, 0, 0), 1);
+  assert.equal(erosionDamageAt(12, 0, 4), 1);
+  assert.equal(erosionDamageAt(12, 0, 1), 0);
+  assert.equal(erosionDamageAt(13, 0, 1), 0);
+  assert.equal(erosionDamageAt(14, 0, 1), 1);
+  assert.equal(erosionDamageAt(14, 0, 3), 1);
+  assert.equal(erosionDamageAt(14, 0, 2), 0);
+  assert.equal(erosionDamageAt(15, 1, 2), 0);
+  assert.equal(erosionDamageAt(16, 1, 2), 1);
+  assert.equal(erosionDamageAt(17, 1, 2), 1);
+  assert.equal(erosionDamageAt(18, 1, 2), 2);
 });
