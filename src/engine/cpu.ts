@@ -96,23 +96,63 @@ export function chooseCpuDraftPick(state: GameState): string {
 }
 
 /**
- * Matches prototype.html CPU placement evaluation (reactive if opponent already placed).
+ * v0.9 Reserve-aware CPU placement: selects 2 of 3 drafted cards to place on back row
+ * (leaving 1 empty cell; the unplaced 3rd card automatically becomes open reserve).
  * Story difficulties 'story1'/'story2' skip reactive counter-alignment.
  */
 export function chooseCpuPlacement(
   state: GameState,
   side: Side,
   difficulty: CpuDifficulty = 'normal',
-): [string, string, string] {
+): [string | null, string | null, string | null] {
   const rand = makeCpuRng(state, 0x2222 + (side === 'A' ? 1 : 2));
   const picks = [...state.picks[side]];
   const enemy = aliveUnits(state, otherSide(side));
+  const slots: [string | null, string | null, string | null] = [null, null, null];
 
-  if (enemy.length === 3 && difficulty !== 'story1' && difficulty !== 'story2') {
+  if (difficulty === 'story1' || difficulty === 'story2') {
+    const shuffledPicks = [...picks];
+    for (let i = shuffledPicks.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [shuffledPicks[i], shuffledPicks[j]] = [shuffledPicks[j], shuffledPicks[i]];
+    }
+    const cols = [0, 1, 2];
+    for (let i = cols.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [cols[i], cols[j]] = [cols[j], cols[i]];
+    }
+    slots[cols[0]] = shuffledPicks[0];
+    slots[cols[1]] = shuffledPicks[1];
+    return slots;
+  }
+
+  // Choose which 2 cards start on the board vs 1 kept in reserve
+  const starterScored = picks.map((cid) => {
+    const c = getCard(cid);
+    let sc = c.hp * 1.1 + rand() * 3.5;
+    if (c.threat) sc += 3.5;
+    if (cid === 'doctor') sc -= 5; // healer gets more value once allies take damage
+    if (enemy.length > 0) {
+      if ((c.counters || []).some((t) => enemy.some((u) => u.cardId === t))) sc += 7;
+      if (cid === 'soutou' && !enemy.some((u) => u.hp >= 6)) sc -= 3;
+      if (
+        c.threat &&
+        enemy.some((u) => (getCard(u.cardId).counters || []).includes(cid))
+      ) {
+        sc -= 2.5;
+      }
+    } else if (cid === 'soutou') {
+      sc -= 2;
+    }
+    return { cid, sc };
+  });
+  starterScored.sort((a, b) => b.sc - a.sc);
+  const starters = [starterScored[0].cid, starterScored[1].cid];
+
+  if (enemy.length > 0) {
     const cols = [0, 1, 2];
     const used = new Set<number>();
-    const slots: [string, string, string] = ['', '', ''];
-    for (const cid of picks) {
+    for (const cid of starters) {
       const c = getCard(cid);
       let bestCol = -1;
       let bestScore = -1e9;
@@ -120,6 +160,7 @@ export function chooseCpuPlacement(
         if (used.has(x)) continue;
         const foe = enemy.find((u) => u.x === x);
         let sc = rand() * 2;
+        if (x === 1 && cid === 'sasaki') sc += 3;
         if (foe && (c.counters || []).includes(foe.cardId)) sc += 10;
         if (foe && c.threat && (getCard(foe.cardId).counters || []).includes(cid)) {
           sc -= 10;
@@ -135,23 +176,81 @@ export function chooseCpuPlacement(
     return slots;
   }
 
-  // Random shuffle of [0, 1, 2]
-  const order = [0, 1, 2];
-  for (let i = order.length - 1; i > 0; i--) {
+  // First placer: pick 2 random columns for the 2 chosen starters
+  const cols = [0, 1, 2];
+  for (let i = cols.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
+    [cols[i], cols[j]] = [cols[j], cols[i]];
   }
-  const slots: [string, string, string] = ['', '', ''];
-  picks.forEach((cid, i) => {
-    slots[order[i]] = cid;
-  });
+  slots[cols[0]] = starters[0];
+  slots[cols[1]] = starters[1];
   return slots;
 }
 
+function scoreDeployAction(
+  state: GameState,
+  side: Side,
+  act: Extract<BattleAction, { type: 'DEPLOY' }>,
+): number {
+  const myAlive = aliveUnits(state, side);
+  const foes = aliveUnits(state, otherSide(side));
+  const c = getCard(act.cardId);
+  let s = 0;
+
+  if (myAlive.length <= 1) {
+    // Critical: losing the last board unit with reserve undeployed causes immediate defeat!
+    const survivor = myAlive[0];
+    s += 42;
+    if (survivor && survivor.hp <= 2) s += 26;
+    else if (survivor && survivor.hp <= 3) s += 14;
+  } else {
+    // 2 units on board: let the 2v2 opening breathe before bringing in reserve unless needed
+    const anyLow = myAlive.some((u) => u.hp <= 2);
+    const anyDamaged = myAlive.some((u) => u.hp < u.maxhp);
+    const sasakiCenterThreat =
+      foes.some((f) => f.cardId === 'sasaki' && f.y === CENTER_ROW) &&
+      (c.counters || []).includes('sasaki');
+
+    if (state.round <= 1) {
+      s -= 2.5;
+    } else if (state.round === 2) {
+      s += 3.5;
+    } else if (state.round <= 4) {
+      s += 9.5;
+    } else {
+      s += 13.5;
+    }
+
+    if (anyLow) s += 14;
+    else if (anyDamaged) s += 6;
+    if ((c.counters || []).some((t) => foes.some((f) => f.cardId === t))) s += 5;
+    if (sasakiCenterThreat) s += 16;
+    if (act.cardId === 'doctor' && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
+    if (act.cardId === 'sasaki' && state.round >= 2) s += 8;
+  }
+
+  // Cell evaluation
+  if (erosionDamageAt(state.round, act.x, act.y) > 0) {
+    s -= myAlive.length <= 1 ? 6 : 14;
+  }
+  if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) {
+    s -= 40;
+  }
+  const colFoe = foes.find((f) => f.x === act.x);
+  if (colFoe) {
+    if ((c.counters || []).includes(colFoe.cardId)) s += 4;
+    if (act.cardId === 'wani') s += 3;
+    if (c.threat && (getCard(colFoe.cardId).counters || []).includes(act.cardId)) s -= 5;
+  }
+  if (act.x === 1) s += 1.5;
+
+  return s;
+}
+
 /**
- * Matches prototype.html CPU battle action evaluation when difficulty === 'normal'.
+ * v0.9 Reserve-aware CPU battle action evaluation.
  * For story tutorial episodes ('story1'..'story4'), weakens decision-making in stages
- * while keeping normal-match CPU 100% identical to the baseline.
+ * while ensuring the CPU deploys its reserve sensibly instead of losing by over-hoarding.
  */
 export function chooseCpuAction(
   state: GameState,
@@ -162,7 +261,7 @@ export function chooseCpuAction(
   const acts = getAllActions(state, side);
   const foes = aliveUnits(state, otherSide(side));
 
-  // Normal match CPU: strictly identical to v0.8 baseline (exact RNG & scoring)
+  // Normal match CPU
   if (difficulty === 'normal') {
     let best = acts[0];
     let bestScore = -1e9;
@@ -195,6 +294,8 @@ export function chooseCpuAction(
         }
         if (u.cardId === 'ham' && !u.charged) s += 10;
         if (u.cardId === 'doctor') s += 6;
+      } else if (act.type === 'DEPLOY') {
+        s += scoreDeployAction(state, side, act);
       } else {
         s -= 5;
       }
@@ -210,6 +311,7 @@ export function chooseCpuAction(
   const profile = STORY_DIFFICULTY_PROFILES[difficulty];
   const nonPass = acts.filter((a) => a.type !== 'PASS');
   if (nonPass.length === 0) return acts[0];
+  const myAliveCount = aliveUnits(state, side).length;
 
   // Score every non-pass action with scaled tactical awareness
   const scored = nonPass.map((act) => {
@@ -250,6 +352,14 @@ export function chooseCpuAction(
       if (u.cardId === 'doctor') {
         tactical += 6 * profile.tacticalWeight;
       }
+    } else if (act.type === 'DEPLOY') {
+      const baseDeploy = scoreDeployAction(state, side, act);
+      // Keep survival instinct on story2..story4 so CPU doesn't throw matches by forgetting reserve
+      const weight =
+        myAliveCount <= 1
+          ? Math.max(profile.tacticalWeight, difficulty === 'story1' ? 0.45 : 0.85)
+          : profile.tacticalWeight;
+      tactical += baseDeploy * weight;
     }
     return {
       act,
@@ -257,6 +367,15 @@ export function chooseCpuAction(
       noisy: tactical + rand() * profile.noise,
     };
   });
+
+  // Emergency deploy check for story2..story4 when down to 1 low-HP unit
+  if (myAliveCount <= 1 && difficulty !== 'story1') {
+    const deploys = scored.filter((item) => item.act.type === 'DEPLOY');
+    if (deploys.length > 0 && rand() < 0.78) {
+      deploys.sort((a, b) => b.noisy - a.noisy);
+      return deploys[0].act;
+    }
+  }
 
   // 1) Blunder: deliberately pick from the weaker half of legal non-pass actions
   const roll = rand();
