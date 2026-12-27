@@ -626,18 +626,23 @@ function playEventSounds(events: GameEvent[]): void {
   }
 }
 
+function getActiveCpuDifficulty() {
+  return getActiveStoryEpisode()?.cpuDifficulty ?? 'normal';
+}
+
 function runPendingCpuStepNow(): void {
   const st = ui.game;
   if (st.winner || st.mode !== 'cpu') return;
+  const cpuDiff = getActiveCpuDifficulty();
   if (st.phase === 'draft' && st.pickTurn === 'B') {
     const pick = chooseCpuDraftPick(ui.game);
     ui.draftFocusId = pick;
     dispatch({ type: 'DRAFT_PICK', cardId: pick });
   } else if (st.phase === 'place' && st.placeTurn === 'B') {
-    const slots = chooseCpuPlacement(ui.game, 'B');
+    const slots = chooseCpuPlacement(ui.game, 'B', cpuDiff);
     dispatch({ type: 'COMMIT_PLACEMENT', side: 'B', slots });
   } else if (st.phase === 'battle' && st.turnSide === 'B') {
-    const act = chooseCpuAction(ui.game, 'B');
+    const act = chooseCpuAction(ui.game, 'B', cpuDiff);
     dispatch(act);
   }
 }
@@ -1431,6 +1436,7 @@ function renderErosionHud(st: GameState): string {
 }
 
 function renderDraftRibbon(st: GameState): string {
+  const storyEp = getActiveStoryEpisode();
   const renderSlots = (side: Side) => {
     const picks = st.picks[side];
     return [0, 1, 2]
@@ -1441,9 +1447,11 @@ function renderDraftRibbon(st: GameState): string {
         }
         const c = getCard(cid);
         const focused = ui.draftFocusId === cid ? 'focused' : '';
+        const enemyFixedCls = side === 'B' && storyEp ? 'is-enemy-fixed' : '';
+        const sideCls = side === 'B' ? 'is-enemy-slot' : 'is-player-slot';
         return `
-          <div class="pick-slot filled ${c.threat ? 'is-threat' : ''} ${focused}"
-               data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}の詳細を見る">
+          <div class="pick-slot filled ${sideCls} ${enemyFixedCls} ${c.threat ? 'is-threat' : ''} ${focused}"
+               data-action="inspect-pick" data-card-id="${cid}" title="${escapeHtml(c.name)}の効果を見る">
             <img class="pick-slot-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
             <span class="pick-slot-name">${escapeHtml(c.name)}</span>
           </div>
@@ -1452,24 +1460,24 @@ function renderDraftRibbon(st: GameState): string {
       .join('');
   };
 
-  const storyEp = getActiveStoryEpisode();
   const enemyLabel = storyEp
-    ? `敵軍(${escapeHtml(storyEp.opponentShort)}) 固定 ${st.picks.B.length}/3`
-    : `敵軍(CPU)ピック ${st.picks.B.length}/3`;
+    ? `<span class="strip-hanko enemy">相手</span><span>${escapeHtml(storyEp.opponentShort)} 固定 ${st.picks.B.length}/3</span>`
+    : `<span class="strip-hanko enemy">相手</span><span>CPU ${st.picks.B.length}/3</span>`;
+  const playerLabel = `<span class="strip-hanko player">自分</span><span>あなた ${st.picks.A.length}/3</span>`;
 
   return `
     <div class="draft-ribbon">
-      <div class="pick-strip enemy ${st.pickTurn === 'B' ? 'active-turn' : ''}">
+      <div class="pick-strip enemy ${storyEp ? 'is-story-fixed' : ''} ${st.pickTurn === 'B' ? 'active-turn' : ''}">
         <div class="pick-strip-head">
-          <span>${enemyLabel}</span>
-          <span>${st.battleFirst === 'B' ? 'バトル先攻' : 'バトル後攻'}</span>
+          <span class="pick-strip-title">${enemyLabel}</span>
+          <span>${st.battleFirst === 'B' ? '先攻' : '後攻'}</span>
         </div>
         <div class="pick-slots">${renderSlots('B')}</div>
       </div>
       <div class="pick-strip player ${st.pickTurn === 'A' ? 'active-turn' : ''}">
         <div class="pick-strip-head">
-          <span>自軍(あなた)ピック ${st.picks.A.length}/3</span>
-          <span>${st.battleFirst === 'A' ? 'バトル先攻' : 'バトル後攻'}</span>
+          <span class="pick-strip-title">${playerLabel}</span>
+          <span>${st.battleFirst === 'A' ? '先攻' : '後攻'}</span>
         </div>
         <div class="pick-slots">${renderSlots('A')}</div>
       </div>
@@ -1485,6 +1493,7 @@ function renderDraftPool(st: GameState): string {
     .map((cid) => {
       const c = getCard(cid);
       const owner = sidePickedOwner(st, cid);
+      const isStoryEnemyFixed = !owner && Boolean(storyEp) && st.picks.B.includes(cid);
       const isFocused = ui.draftFocusId === cid;
       const isRecommended = !owner && !!storyEp?.recommendedCards.includes(cid);
       const isJustStamped =
@@ -1495,8 +1504,27 @@ function renderDraftPool(st: GameState): string {
           : 'just-stamped'
         : '';
 
+      const ownerCls =
+        owner === 'A'
+          ? 'picked picked-player'
+          : owner === 'B'
+            ? 'picked picked-enemy'
+            : isStoryEnemyFixed
+              ? 'is-story-enemy-fixed'
+              : '';
+
+      const stampHtml = owner
+        ? `<div class="picked-stamp side-${owner} ${stampAnim}">
+             <span class="picked-stamp-mark">${owner === 'A' ? '自分' : '相手'}</span>
+           </div>`
+        : isStoryEnemyFixed
+          ? `<div class="picked-stamp side-B is-story-fixed-stamp">
+               <span class="picked-stamp-mark">相手</span>
+             </div>`
+          : '';
+
       return `
-        <div class="draft-card ${c.threat ? 'is-threat' : ''} ${owner ? 'picked' : ''} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''}"
+        <div class="draft-card ${c.threat ? 'is-threat' : ''} ${ownerCls} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''}"
              data-action="focus-draft-card" data-card-id="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
@@ -1512,13 +1540,7 @@ function renderDraftPool(st: GameState): string {
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
           <div class="draft-card-text">${escapeHtml(c.text)}</div>
-          ${
-            owner
-              ? `<div class="picked-stamp side-${owner} ${stampAnim}">
-                   <span class="picked-stamp-mark">${owner === 'A' ? '自軍' : '敵軍'}</span>
-                 </div>`
-              : ''
-          }
+          ${stampHtml}
         </div>
       `;
     })
@@ -1821,12 +1843,18 @@ function renderCardInspector(st: GameState): string {
     statusNotes.push(`中央カウント ${unit.centerCount}/3`);
   }
 
+  const storyEp = getActiveStoryEpisode();
+  const isStoryFixedEnemyFocus =
+    st.phase === 'draft' && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
+
   const sideTag =
     ownerSide === 'A'
-      ? '<span class="inspector-tag tag-A">自軍</span>'
+      ? '<span class="inspector-tag tag-A">自分</span>'
       : ownerSide === 'B'
-        ? '<span class="inspector-tag tag-B">敵軍</span>'
-        : '';
+        ? '<span class="inspector-tag tag-B">相手</span>'
+        : isStoryFixedEnemyFocus
+          ? '<span class="inspector-tag tag-B">相手固定</span>'
+          : '';
 
   return `
     <div class="banzuke-card ${c.threat ? 'is-threat' : ''}">
@@ -1862,12 +1890,17 @@ function renderActionDeck(st: GameState): string {
     const isPickable =
       st.pickTurn === 'A' && focusId !== null && st.pool.includes(focusId);
     const focusName = focusId ? getCard(focusId).name : '';
+    const focusOwner = focusId ? sidePickedOwner(st, focusId) : null;
     const statusMsg =
       st.pickTurn === 'B'
         ? 'CPUが札を選んでいます…'
         : isPickable
           ? `「${focusName}」を選択中`
-          : '未取得の札をタップして選択';
+          : focusOwner === 'B'
+            ? `相手取得済み（${focusName}）`
+            : focusOwner === 'A'
+              ? `自分取得済み（${focusName}）`
+              : '未取得の札をタップして選択';
 
     return `
       <div class="action-deck">
@@ -2463,20 +2496,12 @@ function renderTitleScreen(): string {
     <div class="title-screen">
       <div class="title-inner">
         <header class="title-hero">
-          <div class="title-logo-lockup">
-            <h1 class="title-main-logo"><img class="title-logo-img" src="assets/logo.png" alt="ターンタ"></h1>
-            <span class="title-hanko-stamp" aria-label="TURN-TA">TURN-TA</span>
-          </div>
+          <h1 class="title-logo-lockup" aria-label="ターンタ（TURN-TA）">
+            <img class="title-logo-img" src="assets/logo.png" alt="ターンタ TURN-TA">
+          </h1>
           <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
           <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
         </header>
-
-        <section class="title-showcase" aria-label="第1弾の駒ショーケース">
-          <div class="title-showcase-row">
-            ${ui.titleShowcase.map((cid, idx) => renderTitleShowcasePiece(cid, idx)).join('')}
-          </div>
-          <div class="title-showcase-hint">駒をタップで裏返し</div>
-        </section>
 
         <nav class="title-menu" aria-label="メインメニュー">
           <button
