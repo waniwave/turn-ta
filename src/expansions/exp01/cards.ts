@@ -1,8 +1,8 @@
 import type { CardDef } from '../../types.ts';
 
 /**
- * 第1弾サンプルカード正本 v0.8（18枚）
- * Source of truth: exp01-sample-cards-v0.8.md & v0.8-verification-and-build-spec.md
+ * 第1弾サンプルカード正本 v0.9（18枚）
+ * Source of truth: exp01-sample-cards-v0.8.md + spec-v0.9-reserve-buff.md（対策カード3枚底上げ）
  * 数値・テキスト・カテゴリは正本と完全一致。勝手な変更禁止。
  */
 export const EXP01_CARDS: CardDef[] = [
@@ -52,7 +52,7 @@ export const EXP01_CARDS: CardDef[] = [
     move: "diag",
     counters: ["maap"],
     role: "対策（マープ、石）",
-    text: "前1マスに、HP6以上の敵なら4ダメージ、それ以外1",
+    text: "前1マスに、HP6以上なら4、それ以外2ダメージ",
     artPath: "assets/cards/soutou.jpg",
     keywords: ["特効"]
   },
@@ -64,7 +64,7 @@ export const EXP01_CARDS: CardDef[] = [
     move: "orth",
     counters: ["ham", "maap", "sasaki"],
     role: "対策（生ハーム、マープ、佐々木）",
-    text: "同列の敵1体を1マス引き寄せ、1ダメージ",
+    text: "同列の敵1体を1マス引き寄せ＋1ダメージ。隣接する敵なら2ダメージ",
     artPath: "assets/cards/wani.jpg",
     keywords: ["引き寄せ"]
   },
@@ -100,7 +100,7 @@ export const EXP01_CARDS: CardDef[] = [
     move: "orth",
     counters: ["sasaki", "ham", "taakaku"],
     role: "対策（佐々木、生ハーム、ター角）",
-    text: "2マス以内の敵1体に1ダメージ＋効果を1ターン封じる",
+    text: "2マス以内の敵1体に2ダメージ＋効果を1ターン封じる",
     artPath: "assets/cards/kisei.jpg",
     keywords: ["封じ"]
   },
