@@ -73,13 +73,13 @@ export const EP1_TUTORIAL_DRAFT_STEPS: TutorialDraftStep[] = [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「まずは最強の『宝石をちりばめた生ハーム』を貰うぜ。遠くから3ダメで終わりだ」',
+        text: '「えーと、最初は『宝石をちりばめた生ハーム』だな。遠くから3ダメで終わりだ、と」',
         focusCardId: 'ham',
       },
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「お相手が朱色の『要注意』札をお選びになりました。お相手のピックはすべて見えております」',
+        text: '「実際の対局でも、お相手のピックはすべて見えております。朱色の『要注意』札が選ばれましたね」',
         focusCardId: 'ham',
       },
     ],
@@ -93,7 +93,7 @@ export const EP1_TUTORIAL_DRAFT_STEPS: TutorialDraftStep[] = [
       {
         speaker: '女将',
         kind: 'okami',
-        text: '「生ハーム様は遠くから3ダメージを放ちますが、近くが死角です。引き寄せられる対策札『ワニ（本物）』をお取りください」',
+        text: '「生ハーム様は遠くから3ダメージを放ちますが、近くが死角です。今回は型どおり、引き寄せられる対策札『ワニ（本物）』をお取りください」',
         reply: { speaker: '主人公', text: '「ワニですね」' },
         focusCardId: 'wani',
       },
@@ -107,7 +107,7 @@ export const EP1_TUTORIAL_DRAFT_STEPS: TutorialDraftStep[] = [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「じゃあワープできる『秒速5タームメートル』だ」',
+        text: '「次はワープの『秒速5タームメートル』。……これ普段使わねえんだよな」',
         focusCardId: 'sokudo',
       },
     ],
@@ -135,7 +135,7 @@ export const EP1_TUTORIAL_DRAFT_STEPS: TutorialDraftStep[] = [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「最後は『佐々木の名札』でいいや」',
+        text: '「最後は『佐々木の名札』。よし、台本どおりだ」',
         focusCardId: 'nafuda',
       },
     ],
@@ -179,7 +179,7 @@ export const EP1_TUTORIAL_PLACE_LINES: TutorialLine[] = [
   {
     speaker: '女将',
     kind: 'okami',
-    text: '「バトル先攻のお客様は、お相手の配置を見てから後出しできます。生ハーム様と同じ左列に『ワニ（本物）』、中央に『ターマー』をお置きください」',
+    text: '「バトル先攻のお客様は、お相手の配置を見てから後出しできます。本番ではお好きなマスに置けますが、今回は生ハーム様と同じ左列に『ワニ（本物）』、中央に『ターマー』をお置きください」',
     reply: { speaker: '主人公', text: '「わかりました」' },
   },
 ];
@@ -214,7 +214,7 @@ export const EP1_TUTORIAL_BATTLE_STEPS: TutorialBattleStep[] = [
       {
         speaker: 'タナカ',
         kind: 'opponent',
-        text: '「よし、射程3に入ったな！ 生ハーム、チャージ完了！」',
+        text: '「よし、射程3。型どおりチャージ完了だ」',
       },
       {
         speaker: '女将',
