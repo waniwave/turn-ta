@@ -1,0 +1,202 @@
+export type Side = 'A' | 'B';
+
+export type MoveType = 'orth' | 'side' | 'diag' | 'warp' | 'jump' | 'none';
+
+/**
+ * Piece silhouette is defined per expansion (design-spec-c.md Section 9).
+ * Shape identifies the card's expansion origin, never gameplay stats.
+ * All shapes share the same HP & name anchor layout.
+ */
+export type PieceShape = 'shogi' | 'kifuda' | 'koban' | 'kikko' | 'fan';
+
+export type LotteryMode = 'competitive' | 'random';
+
+export type GameMode = 'cpu' | 'hotseat';
+
+export type Phase = 'draft' | 'place' | 'battle' | 'end';
+
+export interface Coord {
+  x: number;
+  y: number;
+}
+
+export interface CardDef {
+  id: string;
+  expansionId: string;
+  name: string;
+  hp: number;
+  move: MoveType;
+  threat?: boolean;
+  counters?: string[];
+  role?: string;
+  text: string;
+  artPath: string;
+  keywords?: string[];
+}
+
+export interface ExpansionDef {
+  id: string;
+  name: string;
+  pieceShape: PieceShape;
+  cards: CardDef[];
+}
+
+export interface UnitState {
+  uid: string;
+  cardId: string;
+  side: Side;
+  x: number;
+  y: number;
+  hp: number;
+  maxhp: number;
+  charged: boolean;
+  sealed: number;
+  moveLock: number;
+  centerCount: number;
+}
+
+export interface TrapState {
+  id: string;
+  x: number;
+  y: number;
+  side: Side;
+}
+
+export type WinDetail =
+  | 'annihilation'
+  | 'kills'
+  | 'sasaki'
+  | 'erosion'
+  | 'trap'
+  | 'turn_limit'
+  | 'draw';
+
+export type ActiveEffectKind =
+  | 'attack'
+  | 'charge'
+  | 'heal'
+  | 'trap'
+  | 'swap'
+  | 'rush'
+  | 'seal'
+  | 'pull'
+  | 'push';
+
+export type GameEvent =
+  | { type: 'draft_pick'; side: Side; cardId: string; isThreat: boolean }
+  | { type: 'place_commit'; side: Side; placements: Array<{ cardId: string; x: number; y: number }> }
+  | {
+      type: 'active_use';
+      uid: string;
+      side: Side;
+      cardId: string;
+      cardName: string;
+      effectName: string;
+      targetUid?: string;
+      fromX: number;
+      fromY: number;
+      toX?: number;
+      toY?: number;
+      isThreat?: boolean;
+      kind?: ActiveEffectKind;
+    }
+  | {
+      type: 'passive_trigger';
+      uid: string;
+      side: Side;
+      cardId: string;
+      cardName: string;
+      effectName: string;
+    }
+  | { type: 'move'; uid: string; cardId: string; fromX: number; fromY: number; toX: number; toY: number; moveType?: MoveType }
+  | { type: 'damage'; uid: string; cardId: string; amount: number; source: string; destroyed: boolean; x: number; y: number }
+  | { type: 'heal'; uid: string; cardId: string; amount: number; x: number; y: number }
+  | { type: 'push'; uid: string; cardId: string; fromX: number; fromY: number; toX: number; toY: number; kind?: 'push' | 'pull' }
+  | { type: 'swap'; uidA: string; uidB: string; ax: number; ay: number; bx: number; by: number }
+  | { type: 'trap_set'; x: number; y: number; side: Side }
+  | { type: 'trap_trigger'; uid: string; cardId: string; x: number; y: number }
+  | { type: 'status'; uid: string; status: 'charged' | 'sealed' | 'moveLock' }
+  | { type: 'kekkai_block'; uid: string; cardId: string }
+  | { type: 'sasaki_count'; uid: string; count: number }
+  | { type: 'round_start'; round: number }
+  | { type: 'erosion_tick'; round: number; level: 1 | 2; damagedUids: string[] }
+  | { type: 'erosion_expand'; round: number; level: 1 | 2 }
+  | { type: 'pass'; side: Side; forced: boolean }
+  | { type: 'win'; winner: Side | 'draw'; reason: 'annihilation' | 'kills' | 'sasaki' | 'draw'; detail?: WinDetail };
+
+export interface GameState {
+  phase: Phase;
+  mode: GameMode;
+  lottery: LotteryMode;
+  killsToWin: 3 | 2;
+  expansionIds: string[];
+  /** All 9 cards in their fixed 3x3 draft grid positions */
+  initialPool: string[];
+  /** Remaining unpicked card IDs */
+  pool: string[];
+  picks: Record<Side, string[]>;
+  draftFirst: Side;
+  pickTurn: Side;
+  battleFirst: Side;
+  /** Whose turn it is to commit placement during 'place' phase */
+  placeTurn: Side | null;
+  units: UnitState[];
+  traps: TrapState[];
+  turnSide: Side | null;
+  round: number;
+  turnCount: number;
+  passes: Record<Side, number>;
+  kills: Record<Side, number>;
+  winner: Side | 'draw' | null;
+  winReason: 'annihilation' | 'kills' | 'sasaki' | 'draw' | null;
+  winDetail?: WinDetail | null;
+  log: string[];
+  lastEvents: GameEvent[];
+  rngState: number;
+  nextUid: number;
+  stats: {
+    karaageHits: number;
+    nekoHits: number;
+  };
+}
+
+export type BattleAction =
+  | {
+      type: 'MOVE';
+      uid: string;
+      x: number;
+      y: number;
+      label: string;
+    }
+  | {
+      type: 'ACTIVE';
+      uid: string;
+      targetUid?: string;
+      x?: number;
+      y?: number;
+      label: string;
+    }
+  | {
+      type: 'PASS';
+      forced?: boolean;
+      label: string;
+    };
+
+export type GameAction =
+  | { type: 'DRAFT_PICK'; cardId: string }
+  | { type: 'COMMIT_PLACEMENT'; side: Side; slots: [string, string, string] }
+  | BattleAction;
+
+export interface NewGameOptions {
+  mode?: GameMode;
+  lottery?: LotteryMode;
+  killsToWin?: 3 | 2;
+  expansionIds?: string[];
+  seed?: number;
+  /** Story mode: fixed 9-card guided draft pool (does not alter standard lottery rules) */
+  fixedPool?: string[];
+  /** Story mode: fixed 3-card CPU composition pre-picked before player drafts */
+  fixedCpuPicks?: [string, string, string];
+  /** Story mode: deterministic battle-first side (other side places first per official rules) */
+  battleFirst?: Side;
+}
