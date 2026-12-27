@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import type { GameState, UnitState } from '../src/types.ts';
 import {
   CENTER_ROW,
+  chooseCpuAction,
+  chooseCpuDraftPick,
+  chooseCpuPlacement,
   createInitialState,
   erosionDamageAt,
   getAllActions,
@@ -10,10 +13,18 @@ import {
   getDeployDestinations,
   getUnitActions,
   reduceGame,
+  reduceGameForSide,
 } from '../src/engine/index.ts';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
-import { getCard, getPieceShapeForCard } from '../src/expansions/registry.ts';
+import {
+  EXPANSION_SLOTS,
+  formatActiveExpansionsSummary,
+  getCard,
+  getPieceShapeForCard,
+  getTotalCardsForExpansions,
+  normalizeExpansionIds,
+} from '../src/expansions/registry.ts';
 import {
   EP1_TUTORIAL_BATTLE_STEPS,
   EP1_TUTORIAL_CPU_PLACEMENT,
@@ -948,4 +959,150 @@ test('Competitive lottery works cleanly for exp02 only and mixed (exp01 + exp02)
       }
     }
   }
+});
+
+test('9-slot expansion catalog & normalization enforce >=1 active expansion and auto pool count', () => {
+  assert.equal(EXPANSION_SLOTS.length, 9);
+  assert.equal(EXPANSION_SLOTS.filter((s) => s.implemented).length, 2);
+  assert.equal(EXPANSION_SLOTS.filter((s) => !s.implemented).length, 7);
+
+  // Empty or invalid lists fall back to ['exp01']
+  assert.deepEqual(normalizeExpansionIds([]), ['exp01']);
+  assert.deepEqual(normalizeExpansionIds(['exp99']), ['exp01']);
+  // Deduplicates and preserves catalog order
+  assert.deepEqual(normalizeExpansionIds(['exp02', 'exp01', 'exp02', 'exp03']), ['exp01', 'exp02']);
+  assert.equal(getTotalCardsForExpansions(['exp01']), 18);
+  assert.equal(getTotalCardsForExpansions(['exp02']), 18);
+  assert.equal(getTotalCardsForExpansions(['exp01', 'exp02']), 36);
+  assert.match(formatActiveExpansionsSummary(['exp01', 'exp02']), /36枚/);
+});
+
+test('Online action validation rejects out-of-turn and illegal actions in engine', () => {
+  // 1) Out-of-turn draft pick rejected
+  let st = createInitialState({ mode: 'online', seed: 123, battleFirst: 'B' });
+  assert.equal(st.draftFirst, 'A');
+  assert.equal(st.pickTurn, 'A');
+  const rejectedDraft = reduceGameForSide(st, { type: 'DRAFT_PICK', cardId: st.pool[0] }, 'B');
+  assert.equal(rejectedDraft, st);
+  st = reduceGameForSide(st, { type: 'DRAFT_PICK', cardId: st.pool[0] }, 'A');
+  assert.equal(st.pickTurn, 'B');
+
+  // Complete draft
+  while (st.phase === 'draft') {
+    const side = st.pickTurn;
+    st = reduceGameForSide(st, { type: 'DRAFT_PICK', cardId: st.pool[0] }, side);
+  }
+  assert.equal(st.phase, 'place');
+  assert.equal(st.placeTurn, 'A');
+
+  // 2) Out-of-turn placement rejected
+  const rejectedPlace = reduceGameForSide(
+    st,
+    { type: 'COMMIT_PLACEMENT', side: 'B', slots: [st.picks.B[0], st.picks.B[1], null] },
+    'B',
+  );
+  assert.equal(rejectedPlace, st);
+
+  // 3) Battle: out-of-turn, illegal move, illegal active (sealed / out-of-range), illegal forced pass rejected
+  const battleSt = makeBattleState([
+    { uid: 'a1', cardId: 'maap', side: 'A', x: 1, y: 4 },
+    { uid: 'a2', cardId: 'karaage', side: 'A', x: 0, y: 4, sealed: 1, moveLock: 1 },
+    { uid: 'b1', cardId: 'ishi', side: 'B', x: 1, y: 0 },
+    { uid: 'b2', cardId: 'karaage', side: 'B', x: 2, y: 0 },
+  ]);
+
+  // Out-of-turn B action rejected
+  assert.equal(
+    reduceGameForSide(battleSt, { type: 'MOVE', uid: 'b1', x: 1, y: 1, label: 'illegal turn' }, 'B'),
+    battleSt,
+  );
+  // Illegal move: maap jumping 2 cells (orth only)
+  assert.equal(
+    reduceGameForSide(battleSt, { type: 'MOVE', uid: 'a1', x: 1, y: 2, label: 'illegal jump' }, 'A'),
+    battleSt,
+  );
+  // Illegal move: moveLocked unit
+  assert.equal(
+    reduceGameForSide(battleSt, { type: 'MOVE', uid: 'a2', x: 0, y: 3, label: 'locked move' }, 'A'),
+    battleSt,
+  );
+  // Illegal active: maap hitting distant enemy (not in front cell)
+  assert.equal(
+    reduceGameForSide(
+      battleSt,
+      { type: 'ACTIVE', uid: 'a1', targetUid: 'b1', x: 1, y: 0, label: 'out of range' },
+      'A',
+    ),
+    battleSt,
+  );
+  // Illegal active: sealed unit
+  assert.equal(
+    reduceGameForSide(
+      battleSt,
+      { type: 'ACTIVE', uid: 'a2', targetUid: 'b1', label: 'sealed active' },
+      'A',
+    ),
+    battleSt,
+  );
+  // Illegal forced pass when legal actions exist
+  assert.equal(
+    reduceGameForSide(battleSt, { type: 'PASS', forced: true, label: 'fake forced pass' }, 'A'),
+    battleSt,
+  );
+});
+
+test('Online action-sync determinism: Host and Guest stay 100% identical from Draft to End', () => {
+  const seed = 20261228;
+  const expansionIds = ['exp01', 'exp02'];
+  let host = createInitialState({
+    mode: 'online',
+    expansionIds,
+    lottery: 'competitive',
+    killsToWin: 3,
+    seed,
+    battleFirst: 'B',
+  });
+  let guest = createInitialState({
+    mode: 'online',
+    expansionIds,
+    lottery: 'competitive',
+    killsToWin: 3,
+    seed,
+    battleFirst: host.battleFirst,
+  });
+  assert.deepEqual(guest.initialPool, host.initialPool);
+  assert.deepEqual(guest, host);
+
+  // Draft
+  while (host.phase === 'draft') {
+    const actor = host.pickTurn;
+    const cardId = chooseCpuDraftPick(actor === 'A' ? host : guest);
+    const act = { type: 'DRAFT_PICK' as const, cardId };
+    host = reduceGameForSide(host, act, actor);
+    guest = reduceGameForSide(guest, act, actor);
+    assert.deepEqual(guest, host);
+  }
+
+  // Placement
+  while (host.phase === 'place') {
+    const actor = host.placeTurn!;
+    const slots = chooseCpuPlacement(actor === 'A' ? host : guest, actor, 'normal');
+    const act = { type: 'COMMIT_PLACEMENT' as const, side: actor, slots };
+    host = reduceGameForSide(host, act, actor);
+    guest = reduceGameForSide(guest, act, actor);
+    assert.deepEqual(guest, host);
+  }
+
+  // Battle to End
+  while (host.phase === 'battle') {
+    const actor = host.turnSide!;
+    const act = chooseCpuAction(actor === 'A' ? host : guest, actor, 'normal');
+    host = reduceGameForSide(host, act, actor);
+    guest = reduceGameForSide(guest, act, actor);
+    assert.deepEqual(guest, host);
+  }
+
+  assert.equal(host.phase, 'end');
+  assert.ok(host.winner !== null);
+  assert.deepEqual(guest, host);
 });
