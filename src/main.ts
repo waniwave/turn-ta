@@ -2272,10 +2272,10 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
   const roundStartEv = events.find((e) => e.type === 'round_start');
   if (expandEv && expandEv.type === 'erosion_expand') {
     const expandMsgMap: Record<number, { badge: string; text: string }> = {
-      12: { badge: '第12巡 侵食開始', text: '最後列（上下端）が焦げた！（毎巡終了1ダメ）' },
-      14: { badge: '第14巡 侵食拡大', text: '2列目まで焦げ目が拡大！（毎巡終了1ダメ）' },
-      16: { badge: '第16巡 全盤侵食', text: '全15マスに焦げ目が拡大！（毎巡終了1ダメ）' },
-      18: { badge: '第18巡 侵食加速', text: '全15マスが「滅」に変化！（毎巡終了2ダメ）' },
+      12: { badge: '第12巡 侵食開始', text: '最後列（上下端）が侵食-1に！（毎巡終了1ダメ）' },
+      14: { badge: '第14巡 侵食拡大', text: '2列目まで侵食-1が拡大！（毎巡終了1ダメ）' },
+      16: { badge: '第16巡 全盤侵食', text: '全15マスに侵食-1が拡大！（毎巡終了1ダメ）' },
+      18: { badge: '第18巡 侵食加速', text: '全15マスが侵食-2に強化！（毎巡終了2ダメ）' },
     };
     const info = expandMsgMap[expandEv.round] ?? {
       badge: `第${expandEv.round}巡 侵食拡大`,
@@ -3464,10 +3464,10 @@ function renderErosionHud(st: GameState): string {
           : 'is-calm';
 
   const nextScopeMap: Record<number, string> = {
-    12: '最後列に焦(-1)',
-    14: '2列目へ焦(-1)',
-    16: '全15マス焦(-1)',
-    18: '全15マス滅(-2)',
+    12: '最後列・侵食-1',
+    14: '2列目へ侵食-1',
+    16: '全15マス侵食-1',
+    18: '全15マス侵食-2',
   };
 
   const cdPillHtml =
@@ -4955,14 +4955,14 @@ function renderBoard(st: GameState): string {
 
       const erosionCornerBadge =
         ero > 0
-          ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? '滅-2' : '焦-1'}</span>`
+          ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? '侵食-2' : '侵食-1'}</span>`
           : '';
 
       const watermark =
         ero > 0
           ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}">${flameSvg}</div>
              <div class="erosion-watermark lv-${ero}">
-               <span class="erosion-watermark-kanji">${ero === 2 ? '滅' : '焦'}</span>
+               <span class="erosion-watermark-kanji">侵</span>
                <span class="erosion-watermark-sub">${ero === 2 ? '毎巡 -2' : '毎巡 -1'}</span>
              </div>
              ${erosionCornerBadge}`
@@ -4979,16 +4979,16 @@ function renderBoard(st: GameState): string {
           .join(' ');
         const badgeText = preview.isEscalation
           ? preview.imminent
-            ? '次滅-2'
-            : `${preview.nextRound}R滅-2`
+            ? '次侵食-2'
+            : `${preview.nextRound}R侵食-2`
           : preview.imminent
-            ? `次${preview.nextRound}R焦`
-            : `${preview.nextRound}R焦`;
+            ? `次${preview.nextRound}R侵食`
+            : `${preview.nextRound}R侵食`;
         const centerHint =
           ero === 0 && !u && !ghost
             ? `<div class="erosion-preview-watermark ${preview.imminent ? 'is-imminent' : ''}">
                  <span class="erosion-preview-round">${preview.nextRound}R予告</span>
-                 <span class="erosion-preview-dmg">焦 -${preview.nextDamage}</span>
+                 <span class="erosion-preview-dmg">侵食-${preview.nextDamage}</span>
                </div>`
             : '';
         previewHtml = `
@@ -7037,10 +7037,10 @@ function renderSettingsScreen(): string {
         <div class="rule-block rule-block-erosion">
           <h2 class="rule-block-title">侵食ペナルティ（毎巡終了時・両軍同時）</h2>
           <div class="erosion-schedule-grid">
-            <div class="ero-sched-cell"><strong>第12巡〜</strong><span>最後列に1ダメ（焦）</span></div>
-            <div class="ero-sched-cell"><strong>第14巡〜</strong><span>2列目まで1ダメ（焦）</span></div>
-            <div class="ero-sched-cell"><strong>第16巡〜</strong><span>全15マス1ダメ（焦）</span></div>
-            <div class="ero-sched-cell is-lv2"><strong>第18巡〜</strong><span>全15マス2ダメ（滅）</span></div>
+            <div class="ero-sched-cell"><strong>第12巡〜</strong><span>最後列に1ダメ（侵食-1）</span></div>
+            <div class="ero-sched-cell"><strong>第14巡〜</strong><span>2列目まで1ダメ（侵食-1）</span></div>
+            <div class="ero-sched-cell"><strong>第16巡〜</strong><span>全15マス1ダメ（侵食-1）</span></div>
+            <div class="ero-sched-cell is-lv2"><strong>第18巡〜</strong><span>全15マス2ダメ（侵食-2）</span></div>
           </div>
         </div>
       </div>
