@@ -76,7 +76,25 @@ import {
   type OnlineMessage,
 } from './net/peerClient.ts';
 import { CURRY_TRANSFORMED_ART } from './expansions/exp02/cards.ts';
-import { renderMoveDotsSVG } from './ui/moveDots.ts';
+import {
+  MOVE_BADGE_META,
+  renderErosionScopeIconSVG,
+  renderMoveDiagramLargeSVG,
+  renderMoveDotsSVG,
+} from './ui/moveDots.ts';
+import {
+  classifyActiveVfx,
+  getEnemyThreatOverlay,
+  getHpBarState,
+  getUnitRangeGeometry,
+  predictActionOnCell,
+  predictUnitTargetOutcome,
+  renderBoardRangeOverlaySVG,
+  renderCardRangePreviewSVG,
+  type CombatPrediction,
+  type RangeShapeKind,
+  type SkillVfxArchetype,
+} from './ui/combatVisuals.ts';
 import {
   generateArcadeRecordPng,
   shareOrDownloadArcadeRecord,
@@ -132,6 +150,7 @@ interface CutinItem {
   isThreat: boolean;
   stampLabel: string;
   kind: ActiveEffectKind | 'passive';
+  vfxArchetype?: SkillVfxArchetype;
 }
 
 type Screen =
@@ -2078,13 +2097,19 @@ function playCutinQueue(items: CutinItem[]): void {
         : isOnlineMode()
           ? `敵軍 ${opponentShortLabel()}`
           : '敵軍 CPU';
+    const vfxCls = item.vfxArchetype ? `vfx-${item.vfxArchetype}` : '';
+    const artSrc =
+      item.vfxArchetype === 'transform' && item.cardId === 'turmeric_rice'
+        ? CURRY_TRANSFORMED_ART
+        : card.artPath;
     host.innerHTML = `
-      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind}">
-        <div class="cutin-art"><img src="${card.artPath}" alt="${escapeHtml(item.cardName)}"></div>
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind} ${vfxCls}">
+        <div class="cutin-motif" aria-hidden="true"></div>
+        <div class="cutin-art"><img src="${artSrc}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
           <div class="cutin-meta">
             <span class="cutin-side-pill">${escapeHtml(cutinSideLabel)}</span>
-            <span>${item.kind === 'passive' ? 'パッシブ発動' : '効果発動'}</span>
+            <span>${item.kind === 'passive' ? 'パッシブ発動' : item.vfxArchetype === 'sasaki' ? '特殊勝利進行' : '効果発動'}</span>
           </div>
           <div class="cutin-card-name">${escapeHtml(item.cardName)}</div>
           <div class="cutin-effect-name">${escapeHtml(item.effectName)}</div>
@@ -2138,10 +2163,18 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
   const popLayer = document.getElementById('board-pop-layer');
   const wrapEl = popLayer?.parentElement ?? boardEl?.parentElement ?? null;
 
-  // 1. Cut-ins for active effects, passives, and triggered traps
+  // 1. Cut-ins for active effects, passives, triggered traps, and Sasaki special victory countdown
   const cutins: CutinItem[] = [];
   for (const ev of events) {
     if (ev.type === 'active_use') {
+      const vfxArchetype = classifyActiveVfx(
+        ev.cardId,
+        ev.kind,
+        ev.fromX,
+        ev.fromY,
+        ev.toX,
+        ev.toY,
+      );
       cutins.push({
         side: ev.side,
         cardId: ev.cardId,
@@ -2150,6 +2183,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         isThreat: !!ev.isThreat,
         stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou),
         kind: ev.kind || 'attack',
+        vfxArchetype,
       });
     } else if (ev.type === 'passive_trigger') {
       cutins.push({
@@ -2160,6 +2194,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         isThreat: false,
         stampLabel: '常時',
         kind: 'passive',
+        vfxArchetype: ev.cardId === 'taakaku' ? 'aoe' : 'passive',
       });
     } else if (ev.type === 'deploy') {
       cutins.push({
@@ -2170,6 +2205,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         isThreat: !!ev.isThreat,
         stampLabel: '出撃',
         kind: 'rush',
+        vfxArchetype: 'slash',
       });
     } else if (ev.type === 'trap_trigger') {
       const victim = prevUnits.find((u) => u.uid === ev.uid);
@@ -2183,7 +2219,28 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         isThreat: false,
         stampLabel: '罠発動',
         kind: 'trap',
+        vfxArchetype: 'trap',
       });
+    } else if (ev.type === 'sasaki_count') {
+      const sasakiU =
+        ui.game.units.find((u) => u.uid === ev.uid) ??
+        prevUnits.find((u) => u.uid === ev.uid);
+      if (sasakiU) {
+        const dots = '●'.repeat(ev.count) + '○'.repeat(Math.max(0, 3 - ev.count));
+        cutins.push({
+          side: sasakiU.side,
+          cardId: 'sasaki',
+          cardName: '佐々木強さ議論スレ',
+          effectName:
+            ev.count >= 3
+              ? `中央列制圧 ${dots}（特殊勝利達成！）`
+              : `中央列カウント進行 ${dots}（${ev.count}/3）`,
+          isThreat: true,
+          stampLabel: `${ev.count}/3`,
+          kind: 'passive',
+          vfxArchetype: 'sasaki',
+        });
+      }
     }
   }
   if (cutins.length > 0) {
@@ -2418,7 +2475,152 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     }
   }
 
-  // 4. Attack Lunge + Ranged Strike Beam + Target Impact Burst
+  // 4. Archetype-specific Attack Choreography (Slash / Shot / AoE / Pull / Push)
+  const activeVfx: SkillVfxArchetype | null =
+    activeEv && activeEv.type === 'active_use'
+      ? classifyActiveVfx(
+          activeEv.cardId,
+          activeEv.kind,
+          activeEv.fromX,
+          activeEv.fromY,
+          activeEv.toX,
+          activeEv.toY,
+        )
+      : null;
+
+  const spawnSlashFx = (cx: number, cy: number, size: number, heavy: boolean) => {
+    const r = size * (heavy ? 0.56 : 0.44);
+    // Bold woodblock diagonal crescent slash + ink shadow + amber core
+    addSvgEl(svg, 'path', {
+      d: `M ${cx - r} ${cy - r * 0.72} Q ${cx + r * 0.14} ${cy - r * 0.12} ${cx + r} ${cy + r * 0.78}`,
+      stroke: '#171a2e',
+      'stroke-width': heavy ? 11 : 8,
+      class: 'fx-slash-arc',
+    });
+    addSvgEl(svg, 'path', {
+      d: `M ${cx - r} ${cy - r * 0.72} Q ${cx + r * 0.14} ${cy - r * 0.12} ${cx + r} ${cy + r * 0.78}`,
+      stroke: '#e2553f',
+      'stroke-width': heavy ? 7 : 5,
+      class: 'fx-slash-arc',
+    });
+    addSvgEl(svg, 'path', {
+      d: `M ${cx - r * 0.78} ${cy - r * 0.55} Q ${cx + r * 0.1} ${cy - r * 0.1} ${cx + r * 0.8} ${cy + r * 0.6}`,
+      stroke: '#f2b648',
+      'stroke-width': heavy ? 2.6 : 2,
+      class: 'fx-slash-arc',
+    });
+    if (heavy) {
+      addSvgEl(svg, 'path', {
+        d: `M ${cx + r * 0.85} ${cy - r * 0.65} Q ${cx - r * 0.08} ${cy + r * 0.05} ${cx - r * 0.85} ${cy + r * 0.68}`,
+        stroke: '#e2553f',
+        'stroke-width': 4.5,
+        class: 'fx-slash-arc',
+      });
+    }
+  };
+
+  const spawnShotFx = (
+    ax: number,
+    ay: number,
+    tx: number,
+    ty: number,
+    cellSize: number,
+    isPull: boolean,
+  ) => {
+    // Muzzle ring
+    addSvgEl(svg, 'circle', {
+      cx: ax,
+      cy: ay,
+      r: cellSize * 0.24,
+      stroke: isPull ? '#f2b648' : '#e2553f',
+      class: 'fx-ring',
+    });
+    // Trajectory beam
+    addSvgEl(svg, 'line', {
+      x1: ax,
+      y1: ay,
+      x2: tx,
+      y2: ty,
+      stroke: '#171a2e',
+      'stroke-width': 8,
+      'stroke-dasharray': isPull ? '8 5' : 'none',
+      class: 'fx-trail-line',
+    });
+    addSvgEl(svg, 'line', {
+      x1: ax,
+      y1: ay,
+      x2: tx,
+      y2: ty,
+      stroke: isPull ? '#f2b648' : '#e2553f',
+      'stroke-width': 4.5,
+      'stroke-dasharray': isPull ? '8 5' : 'none',
+      class: 'fx-trail-line',
+    });
+    // Flying woodblock bolt element
+    const angle = (Math.atan2(ty - ay, tx - ax) * 180) / Math.PI;
+    const bolt = document.createElement('div');
+    bolt.className = `fx-shot-bolt ${isPull ? 'is-pull' : ''}`;
+    bolt.style.left = `${ax}px`;
+    bolt.style.top = `${ay}px`;
+    fxLayer.appendChild(bolt);
+    trackAnim(
+      bolt,
+      [
+        { transform: `translate(-50%, -50%) rotate(${angle}deg) scale(0.7)`, opacity: 1 },
+        {
+          transform: `translate(${tx - ax}px, ${ty - ay}px) translate(-50%, -50%) rotate(${angle}deg) scale(1.15)`,
+          opacity: 1,
+          offset: 0.85,
+        },
+        {
+          transform: `translate(${tx - ax}px, ${ty - ay}px) translate(-50%, -50%) rotate(${angle}deg) scale(0.4)`,
+          opacity: 0,
+        },
+      ],
+      { duration: ms(220), easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' },
+    );
+    scheduleAnimTimer(() => bolt.remove(), ms(260));
+    // Impact starburst polygon
+    const sr = cellSize * 0.34;
+    const pts: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? sr : sr * 0.44;
+      pts.push(`${(tx + Math.cos(ang) * rad).toFixed(1)},${(ty + Math.sin(ang) * rad).toFixed(1)}`);
+    }
+    addSvgEl(svg, 'polygon', {
+      points: pts.join(' '),
+      fill: '#f2b648',
+      stroke: '#e2553f',
+      'stroke-width': 2.5,
+      class: 'fx-burst-poly',
+    });
+  };
+
+  const spawnAoeBurstAt = (cx: number, cy: number, size: number) => {
+    const r = size * 0.46;
+    const pts: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * Math.PI) / 6;
+      const rad = i % 2 === 0 ? r : r * 0.56;
+      pts.push(`${(cx + Math.cos(ang) * rad).toFixed(1)},${(cy + Math.sin(ang) * rad).toFixed(1)}`);
+    }
+    addSvgEl(svg, 'polygon', {
+      points: pts.join(' '),
+      fill: 'rgba(226, 85, 63, 0.42)',
+      stroke: '#f2b648',
+      'stroke-width': 3,
+      class: 'fx-burst-poly',
+    });
+    addSvgEl(svg, 'circle', {
+      cx,
+      cy,
+      r: size * 0.44,
+      stroke: '#e2553f',
+      class: 'fx-ring',
+    });
+  };
+
   if (hasActiveAttack && activeEv && activeEv.type === 'active_use' && activeEv.toX !== undefined && activeEv.toY !== undefined) {
     const attackerX = isRush && moveEv && moveEv.type === 'move' ? moveEv.toX : activeEv.fromX;
     const attackerY = isRush && moveEv && moveEv.type === 'move' ? moveEv.toY : activeEv.fromY;
@@ -2430,7 +2632,7 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
       const vx = tPos.cx - aPos.cx;
       const vy = tPos.cy - aPos.cy;
       const dist = Math.hypot(vx, vy) || 1;
-      const lungeDist = Math.min(26, dist * 0.38);
+      const lungeDist = activeVfx === 'shot' ? Math.min(12, dist * 0.16) : Math.min(26, dist * 0.38);
       const lx = (vx / dist) * lungeDist;
       const ly = (vy / dist) * lungeDist;
       const lungeDelay = isRush ? ms(290) : ms(110);
@@ -2453,28 +2655,224 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         );
       }
 
-      const manhattanDist = Math.abs(activeEv.toX - attackerX) + Math.abs(activeEv.toY - attackerY);
+      const cellSize = Math.min(tPos.w, tPos.h);
+      const maxDmg = dmgEvents.reduce(
+        (mx, d) => (d.type === 'damage' ? Math.max(mx, d.amount) : mx),
+        0,
+      );
+
       scheduleAnimTimer(() => {
-        if (manhattanDist >= 2) {
-          addSvgEl(svg, 'line', {
-            x1: aPos.cx,
-            y1: aPos.cy,
-            x2: tPos.cx,
-            y2: tPos.cy,
-            stroke: activeEv.kind === 'pull' ? '#f2b648' : '#e2553f',
-            'stroke-width': activeEv.kind === 'pull' ? 4 : 5,
-            'stroke-dasharray': activeEv.kind === 'pull' ? '6 4' : 'none',
-            class: 'fx-trail-line',
+        if (activeVfx === 'aoe') {
+          // Wide explosion across the entire front 3 cells for spicy_thali chougou
+          const fy = activeEv.toY!;
+          for (const dx of [-1, 0, 1]) {
+            const cxCell = activeEv.fromX + dx;
+            if (!inBoard(cxCell, fy)) continue;
+            const cPos = getCellCenter(boardEl, cxCell, fy);
+            if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h));
+          }
+          spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, '範囲爆発', 'push');
+        } else if (activeVfx === 'shot' || activeVfx === 'pull') {
+          spawnShotFx(aPos.cx, aPos.cy, tPos.cx, tPos.cy, cellSize, activeVfx === 'pull');
+        } else {
+          // Melee slash / rush / push strike / seal strike
+          spawnSlashFx(tPos.cx, tPos.cy, cellSize, maxDmg >= 3);
+          addSvgEl(svg, 'circle', {
+            cx: tPos.cx,
+            cy: tPos.cy,
+            r: cellSize * 0.36,
+            stroke: '#e2553f',
+            class: 'fx-ring',
           });
         }
-        addSvgEl(svg, 'circle', {
-          cx: tPos.cx,
-          cy: tPos.cy,
-          r: Math.min(tPos.w, tPos.h) * 0.36,
-          stroke: '#e2553f',
-          class: 'fx-ring',
-        });
       }, lungeDelay + ms(70));
+    }
+  }
+
+  // 4b. Passive AoE (ター角 center row wave)
+  const taakakuPassive = events.find(
+    (e) => e.type === 'passive_trigger' && e.cardId === 'taakaku',
+  );
+  if (taakakuPassive) {
+    scheduleAnimTimer(() => {
+      for (let x = 0; x < BOARD_W; x++) {
+        const cPos = getCellCenter(boardEl, x, CENTER_ROW);
+        if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h) * 0.85);
+      }
+    }, ms(140));
+  }
+
+  // 4c. Special Non-Attack / Status Archetype FX (Curry Transform, Sasaki Count, Seal, Trap, Charge, Kekkai Block)
+  for (const ev of events) {
+    if (ev.type === 'curry_transform') {
+      const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+      const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+      const el = boardEl.querySelector(`.piece-wrap[data-uid="${ev.uid}"]`) as HTMLElement | null;
+      if (pos) {
+        const size = Math.min(pos.w, pos.h);
+        scheduleAnimTimer(() => {
+          // Golden-amber woodblock sunburst + double halo + steam waves
+          const pts: string[] = [];
+          for (let i = 0; i < 16; i++) {
+            const ang = (i * Math.PI) / 8;
+            const rad = i % 2 === 0 ? size * 0.56 : size * 0.32;
+            pts.push(`${(pos.cx + Math.cos(ang) * rad).toFixed(1)},${(pos.cy + Math.sin(ang) * rad).toFixed(1)}`);
+          }
+          addSvgEl(svg, 'polygon', {
+            points: pts.join(' '),
+            fill: 'rgba(242, 182, 72, 0.52)',
+            stroke: '#e2553f',
+            'stroke-width': 2.5,
+            class: 'fx-burst-poly',
+          });
+          addSvgEl(svg, 'circle', {
+            cx: pos.cx,
+            cy: pos.cy,
+            r: size * 0.48,
+            stroke: '#f2b648',
+            class: 'fx-ring',
+          });
+          spawnFxTag(
+            fxLayer,
+            pos.cx,
+            pos.cy - 14,
+            ev.fullHeal ? 'カレー変身・全回復！' : 'カレー変身！',
+            'transform',
+          );
+        }, ms(120));
+      }
+      if (el) {
+        trackAnim(
+          el,
+          [
+            { transform: 'scale(0.82)', filter: 'brightness(1.4) drop-shadow(0 0 12px #f2b648)' },
+            { transform: 'scale(1.22)', filter: 'brightness(1.6) drop-shadow(0 0 14px #e2553f)', offset: 0.48 },
+            { transform: 'scale(1)', filter: 'none' },
+          ],
+          { duration: ms(520), delay: ms(80), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      }
+    } else if (ev.type === 'sasaki_count') {
+      const uCur =
+        ui.game.units.find((u) => u.uid === ev.uid) ??
+        prevUnits.find((u) => u.uid === ev.uid);
+      const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+      if (pos) {
+        const size = Math.min(pos.w, pos.h);
+        scheduleAnimTimer(() => {
+          addSvgEl(svg, 'circle', {
+            cx: pos.cx,
+            cy: pos.cy,
+            r: size * 0.44,
+            stroke: '#f2b648',
+            class: 'fx-ring',
+          });
+          addSvgEl(svg, 'circle', {
+            cx: pos.cx,
+            cy: pos.cy,
+            r: size * 0.28,
+            stroke: '#e2553f',
+            class: 'fx-ring',
+          });
+          const dots = '●'.repeat(ev.count) + '○'.repeat(Math.max(0, 3 - ev.count));
+          spawnFxTag(
+            fxLayer,
+            pos.cx,
+            pos.cy - 16,
+            ev.count >= 3 ? `特殊勝利 ${dots}` : `中央 ${dots}`,
+            'sasaki',
+          );
+        }, ms(140));
+      }
+    } else if (ev.type === 'status') {
+      const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+      const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+      if (pos) {
+        const size = Math.min(pos.w, pos.h);
+        scheduleAnimTimer(() => {
+          if (ev.status === 'charged') {
+            addSvgEl(svg, 'circle', {
+              cx: pos.cx,
+              cy: pos.cy,
+              r: size * 0.42,
+              stroke: '#f2b648',
+              class: 'fx-ring',
+            });
+            spawnFxTag(fxLayer, pos.cx, pos.cy - 10, '溜め完了', 'warp');
+          } else {
+            // Seal / BuffSeal / MoveLock ink X-bars
+            const r = size * 0.34;
+            const col = ev.status === 'buffSealed' ? '#6cc8bd' : '#e2553f';
+            addSvgEl(svg, 'line', {
+              x1: pos.cx - r,
+              y1: pos.cy - r,
+              x2: pos.cx + r,
+              y2: pos.cy + r,
+              stroke: '#171a2e',
+              'stroke-width': 7,
+              class: 'fx-seal-bar',
+            });
+            addSvgEl(svg, 'line', {
+              x1: pos.cx + r,
+              y1: pos.cy - r,
+              x2: pos.cx - r,
+              y2: pos.cy + r,
+              stroke: col,
+              'stroke-width': 4,
+              class: 'fx-seal-bar',
+            });
+            const label =
+              ev.status === 'sealed' ? '効果封じ' : ev.status === 'buffSealed' ? '強化封じ' : '移動不可';
+            spawnFxTag(fxLayer, pos.cx, pos.cy + 14, label, 'seal');
+          }
+        }, ms(180));
+      }
+    } else if (ev.type === 'trap_set' || ev.type === 'trap_trigger') {
+      const pos = getCellCenter(boardEl, ev.x, ev.y);
+      if (pos) {
+        const r = Math.min(pos.w, pos.h) * 0.36;
+        const isTrig = ev.type === 'trap_trigger';
+        scheduleAnimTimer(() => {
+          for (const ox of [-r * 0.6, 0, r * 0.6]) {
+            addSvgEl(svg, 'line', {
+              x1: pos.cx + ox,
+              y1: pos.cy - r,
+              x2: pos.cx + ox,
+              y2: pos.cy + r,
+              stroke: isTrig ? '#e2553f' : '#171a2e',
+              'stroke-width': isTrig ? 4 : 3,
+              class: 'fx-seal-bar',
+            });
+          }
+          addSvgEl(svg, 'rect', {
+            x: pos.cx - r,
+            y: pos.cy - r,
+            width: r * 2,
+            height: r * 2,
+            fill: 'none',
+            stroke: isTrig ? '#f2b648' : '#e2553f',
+            'stroke-width': 3,
+            class: 'fx-seal-bar',
+          });
+          spawnFxTag(fxLayer, pos.cx, pos.cy - 12, isTrig ? '罠発動！' : '罠設置', 'trap');
+        }, ms(isTrig ? 80 : 140));
+      }
+    } else if (ev.type === 'kekkai_block') {
+      const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+      const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+      if (pos) {
+        const r = Math.min(pos.w, pos.h) * 0.42;
+        scheduleAnimTimer(() => {
+          addSvgEl(svg, 'circle', {
+            cx: pos.cx,
+            cy: pos.cy,
+            r,
+            stroke: '#6cc8bd',
+            class: 'fx-ring',
+          });
+          spawnFxTag(fxLayer, pos.cx, pos.cy - 10, '結界防護', 'swap');
+        }, ms(140));
+      }
     }
   }
 
@@ -2594,12 +2992,41 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
     }
   }
 
-  // 7. Damage hit-shake (for damaged units that weren't already animated via push/pull or ghost dissolve)
+  // 7. Hit Juice: Subtle Board Shake + Piece Flash + Hit-Shake + Defeat Woodblock Splinters
   const hitDelay = isRush ? ms(360) : hasActiveAttack ? ms(190) : 0;
+  if (dmgEvents.length > 0) {
+    const hasHeavyOrKill = dmgEvents.some(
+      (d) => d.type === 'damage' && (d.amount >= 3 || d.destroyed),
+    );
+    const amp = hasHeavyOrKill ? 4.2 : 2.6;
+    trackAnim(
+      boardEl,
+      [
+        { transform: 'translate(0px, 0px)' },
+        { transform: `translate(${-amp}px, ${amp * 0.45}px)`, offset: 0.22 },
+        { transform: `translate(${amp}px, ${-amp * 0.45}px)`, offset: 0.46 },
+        { transform: `translate(${-amp * 0.55}px, ${amp * 0.25}px)`, offset: 0.72 },
+        { transform: 'translate(0px, 0px)' },
+      ],
+      { duration: ms(hasHeavyOrKill ? 230 : 170), delay: hitDelay, easing: 'ease-out' },
+    );
+  }
+
   for (const dev of dmgEvents) {
-    if (dev.type !== 'damage' || dev.destroyed || pushedUids.has(dev.uid)) continue;
+    if (dev.type !== 'damage') continue;
+    const pos = getCellCenter(boardEl, dev.x, dev.y);
     const el = boardEl.querySelector(`.piece-wrap[data-uid="${dev.uid}"]`) as HTMLElement | null;
-    if (el) {
+
+    // Brief high-contrast piece flash on hit
+    if (el && !dev.destroyed) {
+      scheduleAnimTimer(() => {
+        el.classList.add('piece-hit-flash');
+        scheduleAnimTimer(() => el.classList.remove('piece-hit-flash'), ms(220));
+      }, hitDelay);
+    }
+
+    // Hit shake for surviving non-pushed pieces
+    if (!dev.destroyed && !pushedUids.has(dev.uid) && el) {
       trackAnim(
         el,
         [
@@ -2612,9 +3039,43 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         { duration: ms(340), delay: hitDelay, easing: 'ease-out' },
       );
     }
+
+    // Defeat shatter splinters (woodblock shards flying outward on destroy)
+    if (dev.destroyed && pos) {
+      scheduleAnimTimer(() => {
+        const shardSpecs = [
+          { dx: -32, dy: -26, rot: -68, tone: 'wood' },
+          { dx: 30, dy: -28, rot: 74, tone: 'vermilion' },
+          { dx: -38, dy: 6, rot: -115, tone: 'night' },
+          { dx: 36, dy: 10, rot: 98, tone: 'wood' },
+          { dx: -22, dy: 30, rot: -52, tone: 'amber' },
+          { dx: 24, dy: 28, rot: 64, tone: 'vermilion' },
+          { dx: 0, dy: -36, rot: 35, tone: 'wood' },
+        ];
+        for (const s of shardSpecs) {
+          const shard = document.createElement('span');
+          shard.className = `fx-splinter tone-${s.tone}`;
+          shard.style.left = `${pos.cx}px`;
+          shard.style.top = `${pos.cy}px`;
+          fxLayer.appendChild(shard);
+          trackAnim(
+            shard,
+            [
+              { transform: 'translate(-50%, -50%) scale(1.1) rotate(0deg)', opacity: 1 },
+              {
+                transform: `translate(calc(-50% + ${s.dx}px), calc(-50% + ${s.dy}px)) scale(0.45) rotate(${s.rot}deg)`,
+                opacity: 0,
+              },
+            ],
+            { duration: ms(520), easing: 'cubic-bezier(0.16, 0.85, 0.35, 1)' },
+          );
+          scheduleAnimTimer(() => shard.remove(), ms(560));
+        }
+      }, hitDelay + ms(90));
+    }
   }
 
-  // 8. Heal luminous ring
+  // 8. Heal luminous rings + rising woodblock "+" cross particles
   for (const hev of healEvents) {
     if (hev.type !== 'heal') continue;
     const pos = getCellCenter(boardEl, hev.x, hev.y);
@@ -2627,7 +3088,36 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
           stroke: '#6cc8bd',
           class: 'fx-ring',
         });
-      }, ms(150));
+        addSvgEl(svg, 'circle', {
+          cx: pos.cx,
+          cy: pos.cy,
+          r: Math.min(pos.w, pos.h) * 0.24,
+          stroke: '#f2b648',
+          class: 'fx-ring',
+        });
+        for (const [ox, oy, delay] of [
+          [-16, 6, 0],
+          [16, 2, 70],
+          [0, -10, 120],
+        ]) {
+          const cross = document.createElement('span');
+          cross.className = 'fx-heal-plus';
+          cross.textContent = '+';
+          cross.style.left = `${pos.cx + ox}px`;
+          cross.style.top = `${pos.cy + oy}px`;
+          fxLayer.appendChild(cross);
+          trackAnim(
+            cross,
+            [
+              { transform: 'translate(-50%, 0px) scale(0.7)', opacity: 0 },
+              { transform: 'translate(-50%, -14px) scale(1.15)', opacity: 1, offset: 0.35 },
+              { transform: 'translate(-50%, -32px) scale(0.85)', opacity: 0 },
+            ],
+            { duration: ms(520), delay: ms(delay), easing: 'ease-out' },
+          );
+          scheduleAnimTimer(() => cross.remove(), ms(560 + delay));
+        }
+      }, ms(140));
     }
   }
 
@@ -2983,14 +3473,15 @@ function renderErosionHud(st: GameState): string {
   const cdPillHtml =
     cd.nextRound !== null && cd.roundsRemaining !== null
       ? `<span class="erosion-cd-pill ${isImminent ? 'is-imminent' : ''}">${
-          isImminent ? `次巡 ${cd.nextRound}R!` : `あと${cd.roundsRemaining}巡→${cd.nextRound}R`
+          isImminent ? `⚠ 次巡 ${cd.nextRound}R!` : `あと${cd.roundsRemaining}巡→${cd.nextRound}R`
         }</span>`
       : `<span class="erosion-cd-pill is-max">毎巡-2</span>`;
 
+  const scopeIconHtml = renderErosionScopeIconSVG(cd.nextRound, cd.currentLevel);
   const descHtml =
     cd.nextRound !== null
-      ? `<span class="erosion-preview-swatch ${isImminent ? 'is-imminent' : ''}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>`
-      : `<span>全15マス毎巡2ダメ</span>`;
+      ? `${scopeIconHtml}<span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>`
+      : `${scopeIconHtml}<span>全15マス毎巡2ダメ</span>`;
 
   const roundReadout = st.round >= 18 ? `${st.round}R/MAX` : `${st.round}/18R`;
 
@@ -3279,12 +3770,38 @@ function renderPieceHtml(
     animCls?: string;
     popHtml?: string;
     isDefeatedGhost?: boolean;
+    predictedDamage?: number;
+    predictedHeal?: number;
+    isThreatInspected?: boolean;
   },
 ): string {
   const c = getCard(cardId);
   const shape = getPieceShapeForCard(cardId);
   const displayName = unitDisplayTitle(cardId, opts.isCurry);
   const displayArt = unitArtPath(cardId, opts.isCurry);
+  const curHp = Math.max(0, opts.hp);
+  const maxHp = Math.max(1, opts.maxhp);
+  const hpState = getHpBarState(curHp, maxHp);
+  const predDmg = opts.predictedDamage ?? 0;
+  const predHeal = opts.predictedHeal ?? 0;
+  const hpAfterDmg = Math.max(0, curHp - predDmg);
+  const hpAfterHeal = Math.min(maxHp, curHp + predHeal);
+
+  const hpSegmentsHtml = Array.from({ length: maxHp }, (_, i) => {
+    const idx = i + 1;
+    let segCls = 'hp-seg';
+    if (predDmg > 0 && idx <= curHp && idx > hpAfterDmg) {
+      segCls += ' is-will-lose';
+    } else if (predHeal > 0 && idx > curHp && idx <= hpAfterHeal) {
+      segCls += ' is-will-heal';
+    } else if (idx <= curHp) {
+      segCls += ` is-filled is-${hpState}`;
+    } else {
+      segCls += ' is-empty';
+    }
+    return `<span class="${segCls}"></span>`;
+  }).join('');
+
   const badges: string[] = [];
   if (opts.isCurry) badges.push('<span class="s-badge curry-badge">カレー</span>');
   if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">調</span>');
@@ -3305,15 +3822,16 @@ function renderPieceHtml(
     .join(' ');
 
   return `
-    <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
-      <div class="piece ${visualSideClass(side)} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''}" data-shape="${shape}">
+    <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.isThreatInspected ? 'is-enemy-threat-focus' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
+      <div class="piece ${visualSideClass(side)} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''} hp-state-${hpState}" data-shape="${shape}">
         <div class="piece-top-row">
           <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
           <div class="piece-stat-col">
-            <span class="piece-hp"><span class="piece-hp-heart">♥</span>${Math.max(0, opts.hp)}</span>
+            <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">♥</span>${curHp}</span>
             ${renderMoveDotsSVG(c.move, 'move-dots piece-dots')}
           </div>
         </div>
+        <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? 'has-pred-dmg' : ''}" aria-hidden="true">${hpSegmentsHtml}</div>
         <div class="piece-name">${escapeHtml(displayName)}</div>
       </div>
       ${badges.length ? `<div class="status-badges">${badges.join('')}</div>` : ''}
@@ -3327,8 +3845,15 @@ interface SelectedUnitHighlights {
   unit: UnitState | null;
   moveCells: Map<string, BattleAction>;
   rangeCells: Set<string>;
+  blindSpotCells: Set<string>;
+  passiveCells: Set<string>;
+  rushStrikeCells: Set<string>;
+  shapeKind: RangeShapeKind | null;
+  shapeLabel: string | null;
   activeCells: Map<string, BattleAction>;
   healCells: Map<string, BattleAction>;
+  /** Complete-information damage/heal/kill predictions keyed by "x,y" */
+  predictions: Map<string, CombatPrediction>;
   /** For Neko rush: empty squares that have 2+ adjacent enemy targets */
   nekoMultiDestCells: Map<string, BattleAction[]>;
   /** For Neko rush: enemies directly tappable when uniquely reachable by 1 rush square */
@@ -3588,6 +4113,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   const moveCells = new Map<string, BattleAction>();
   const activeCells = new Map<string, BattleAction>();
   const healCells = new Map<string, BattleAction>();
+  const predictions = new Map<string, CombatPrediction>();
   const nekoMultiDestCells = new Map<string, BattleAction[]>();
   const nekoDirectEnemyCells = new Map<string, BattleAction>();
   const directActives: BattleAction[] = [];
@@ -3596,8 +4122,14 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     unit: null,
     moveCells,
     rangeCells: new Set<string>(),
+    blindSpotCells: new Set<string>(),
+    passiveCells: new Set<string>(),
+    rushStrikeCells: new Set<string>(),
+    shapeKind: null,
+    shapeLabel: null,
     activeCells,
     healCells,
+    predictions,
     nekoMultiDestCells,
     nekoDirectEnemyCells,
     selfActive: null,
@@ -3634,8 +4166,14 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         unit: u,
         moveCells,
         rangeCells: new Set<string>(),
+        blindSpotCells: new Set<string>(),
+        passiveCells: new Set<string>(),
+        rushStrikeCells: new Set<string>(),
+        shapeKind: null,
+        shapeLabel: null,
         activeCells,
         healCells,
+        predictions,
         nekoMultiDestCells,
         nekoDirectEnemyCells,
         selfActive: null,
@@ -3653,12 +4191,20 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
       const key = `${guide.step.targetX},${guide.step.targetY}`;
       activeCells.set(key, gAct);
       directActives.push(gAct);
+      const pred = predictActionOnCell(st, u, gAct, guide.step.targetX, guide.step.targetY);
+      if (pred) predictions.set(key, pred);
       return {
         unit: u,
         moveCells,
         rangeCells: new Set<string>([key]),
+        blindSpotCells: new Set<string>(),
+        passiveCells: new Set<string>(),
+        rushStrikeCells: new Set<string>(),
+        shapeKind: null,
+        shapeLabel: null,
         activeCells,
         healCells,
+        predictions,
         nekoMultiDestCells,
         nekoDirectEnemyCells,
         selfActive: null,
@@ -3692,6 +4238,15 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
 
   const canActivate = actives.length > 0;
   const { rangeCells, disabledReason: activeDisabledReason } = getActiveRangeAndReason(st, u, actives);
+  const geom = u.sealed > 0
+    ? {
+        blindSpotCells: new Set<string>(),
+        passiveCells: new Set<string>(),
+        rushStrikeCells: new Set<string>(),
+        shapeKind: null,
+        shapeLabel: null,
+      }
+    : getUnitRangeGeometry(st, u);
   const isDualModeCard = isTrapCard(u.cardId) || isRushCard(u.cardId);
   const hasMoveAndEmptyActive = isDualModeCard && canActivate;
 
@@ -3815,12 +4370,35 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     }
   }
 
+  // Populate complete-information predictions for all active / heal / rush targets
+  for (const [k, act] of activeCells.entries()) {
+    const [tx, ty] = k.split(',').map(Number);
+    const pred = predictActionOnCell(st, u, act, tx, ty);
+    if (pred) predictions.set(k, pred);
+  }
+  for (const [k, act] of healCells.entries()) {
+    const [tx, ty] = k.split(',').map(Number);
+    const pred = predictActionOnCell(st, u, act, tx, ty);
+    if (pred) predictions.set(k, pred);
+  }
+  for (const [k, act] of nekoDirectEnemyCells.entries()) {
+    const [tx, ty] = k.split(',').map(Number);
+    const pred = predictActionOnCell(st, u, act, tx, ty);
+    if (pred) predictions.set(k, pred);
+  }
+
   return {
     unit: u,
     moveCells,
     rangeCells,
+    blindSpotCells: geom.blindSpotCells,
+    passiveCells: geom.passiveCells,
+    rushStrikeCells: geom.rushStrikeCells,
+    shapeKind: geom.shapeKind,
+    shapeLabel: geom.shapeLabel,
     activeCells,
     healCells,
+    predictions,
     nekoMultiDestCells,
     nekoDirectEnemyCells,
     selfActive,
@@ -4073,6 +4651,13 @@ function renderBoard(st: GameState): string {
   const tutPlaceSub = isFixedTut ? getTutorialPlacementSubstep() : null;
   const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
 
+  // Enemy Threat Range overlay when an opponent unit is inspected (and no own unit is selected)
+  const inspectedEnemyUnit =
+    st.phase === 'battle' && !hl.unit && !isFixedTut && ui.inspectedUnitUid
+      ? st.units.find((u) => u.uid === ui.inspectedUnitUid && u.hp > 0 && u.side === opp)
+      : undefined;
+  const enemyThreat = inspectedEnemyUnit ? getEnemyThreatOverlay(st, inspectedEnemyUnit) : null;
+
   const deployCells = new Set<string>();
   if (ui.deployMode && st.phase === 'battle' && st.turnSide === me && st.reserve[me]) {
     if (isFixedTut) {
@@ -4089,6 +4674,31 @@ function renderBoard(st: GameState): string {
 
   const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
   const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
+
+  const renderPredBadgeHtml = (pred: CombatPrediction, fallbackTag: string): string => {
+    const reasonText =
+      pred.reasons.length > 0
+        ? pred.reasons.slice(0, 2).join('・')
+        : pred.extraTag ?? '';
+    if (pred.kind === 'heal') {
+      return `
+        <div class="cell-pred-badge is-heal" data-pred-kind="heal" data-pred-amount="${pred.amount}">
+          <span class="pred-main">+${pred.amount}</span>
+          ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : ''}
+        </div>
+      `;
+    }
+    const lethalHtml = pred.isLethal ? '<span class="pred-kill">撃破</span>' : '';
+    const mainVal = pred.amount === 0 ? '無効' : `-${pred.amount}`;
+    const zeroCls = pred.amount === 0 ? 'is-zero' : '';
+    const lethalCls = pred.isLethal ? 'is-lethal' : '';
+    return `
+      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls}" data-pred-kind="damage" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? '1' : '0'}">
+        <span class="pred-top-row"><span class="pred-main">${mainVal}</span>${lethalHtml}</span>
+        ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : fallbackTag && !pred.isLethal ? '' : ''}
+      </div>
+    `;
+  };
 
   let cellsHtml = '';
   for (const y of rowOrder) {
@@ -4116,6 +4726,8 @@ function renderBoard(st: GameState): string {
       let cellAction = '';
       let innerContent = '';
       let targetTagHtml = '';
+      let blindSpotTagHtml = '';
+      let movePipHtml = '';
 
       if (st.phase === 'place' && st.placeTurn === me && y === backRow(me)) {
         const isTutTargetPlaceSlot = Boolean(
@@ -4159,12 +4771,47 @@ function renderBoard(st: GameState): string {
       } else {
         const isNekoOrigin =
           ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
+        const isInOwnRange = hl.rangeCells.has(key) || hl.rushStrikeCells.has(key);
+        const isInOwnBlindSpot = hl.blindSpotCells.has(key);
+        const isInOwnPassive = hl.passiveCells.has(key);
+
         if (hl.rangeCells.has(key)) {
           classes.push('hl-range');
           if (ui.actionSubMode === 'active') classes.push('hl-range-focus');
+        } else if (hl.rushStrikeCells.has(key)) {
+          classes.push('hl-range', 'hl-rush-reach');
+          if (ui.actionSubMode === 'active') classes.push('hl-range-focus');
+        }
+        if (isInOwnBlindSpot) {
+          classes.push('hl-blindspot');
+          if (hl.unit?.cardId === 'ham') {
+            blindSpotTagHtml = '<span class="cell-blind-tag">死角</span>';
+          }
+        }
+        if (isInOwnPassive) {
+          classes.push('hl-passive-zone');
         }
         if (isNekoOrigin) {
           classes.push('hl-rush-origin');
+        }
+
+        // Enemy Threat Range highlights when inspecting an opponent piece
+        if (enemyThreat) {
+          if (enemyThreat.attackCells.has(key)) {
+            classes.push('hl-enemy-range');
+          }
+          if (enemyThreat.moveCells.has(key)) {
+            classes.push('hl-enemy-move');
+          }
+          if (enemyThreat.blindSpotCells.has(key)) {
+            classes.push('hl-blindspot');
+            if (enemyThreat.unit.cardId === 'ham') {
+              blindSpotTagHtml = '<span class="cell-blind-tag">死角</span>';
+            }
+          }
+          if (enemyThreat.passiveCells.has(key)) {
+            classes.push('hl-passive-zone');
+          }
         }
 
         const isTutTargetBattleCell = Boolean(
@@ -4176,6 +4823,8 @@ function renderBoard(st: GameState): string {
             tutBattleGuide.step.targetY === y,
         );
 
+        const cellPred = hl.predictions.get(key);
+
         if (deployCells.has(key)) {
           classes.push('hl-deploy');
           if (isTutTargetBattleCell) classes.push('tut-target-cell');
@@ -4183,10 +4832,15 @@ function renderBoard(st: GameState): string {
           targetTagHtml = `<span class="cell-target-tag is-deploy">出撃</span>`;
         } else if (hl.moveCells.has(key)) {
           classes.push('hl-move');
+          if (isInOwnRange) {
+            classes.push('hl-both');
+          }
           if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-move="${key}"`;
           if (isTutTargetBattleCell) {
             targetTagHtml = `<span class="cell-target-tag is-deploy">ここへ移動</span>`;
+          } else {
+            movePipHtml = `<span class="cell-move-pip ${isInOwnRange ? 'is-both' : ''}" aria-hidden="true"></span>`;
           }
         } else if (hl.activeCells.has(key)) {
           classes.push('hl-active');
@@ -4194,16 +4848,18 @@ function renderBoard(st: GameState): string {
           if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-active="${key}"`;
           const tagText =
-            hl.unit?.cardId === 'ori'
+            hl.unit && isTrapCard(hl.unit.cardId)
               ? '罠設置'
-              : hl.unit?.cardId === 'neko'
+              : hl.unit && isRushCard(hl.unit.cardId)
                 ? ui.nekoRushDest
                   ? '突進'
                   : '突進先'
                 : hl.unit?.cardId === 'nafuda'
                   ? '入替'
                   : '発動';
-          targetTagHtml = `<span class="cell-target-tag is-active">${tagText}</span>`;
+          targetTagHtml = cellPred && u
+            ? renderPredBadgeHtml(cellPred, tagText)
+            : `<span class="cell-target-tag is-active">${tagText}</span>`;
         } else if (hl.nekoMultiDestCells.has(key)) {
           classes.push('hl-active');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
@@ -4213,13 +4869,17 @@ function renderBoard(st: GameState): string {
           classes.push('hl-active');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-neko-enemy="${key}"`;
-          targetTagHtml = `<span class="cell-target-tag is-active">突進</span>`;
+          targetTagHtml = cellPred && u
+            ? renderPredBadgeHtml(cellPred, '突進')
+            : `<span class="cell-target-tag is-active">突進</span>`;
         } else if (hl.healCells.has(key)) {
           classes.push('hl-heal');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-heal="${key}"`;
           const tagText = hl.unit?.cardId === 'nafuda' ? '入替' : '回復';
-          targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
+          targetTagHtml = cellPred && u
+            ? renderPredBadgeHtml(cellPred, tagText)
+            : `<span class="cell-target-tag is-heal">${tagText}</span>`;
         } else if (
           isFixedTut &&
           tutBattleGuide &&
@@ -4260,6 +4920,9 @@ function renderBoard(st: GameState): string {
             isCurry: u.isCurry,
             chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
             animCls: tutPieceCls,
+            predictedDamage: cellPred?.kind === 'damage' ? cellPred.amount : undefined,
+            predictedHeal: cellPred?.kind === 'heal' ? cellPred.amount : undefined,
+            isThreatInspected: Boolean(enemyThreat && enemyThreat.unit.uid === u.uid),
           });
         } else if (ghost) {
           innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
@@ -4278,13 +4941,31 @@ function renderBoard(st: GameState): string {
           ? 'erosion-flash'
           : '';
 
+      const flameSvg =
+        ero === 2
+          ? `<svg class="erosion-flame-svg is-lv2" viewBox="0 0 64 40" preserveAspectRatio="none" aria-hidden="true">
+               <path d="M0,40 L0,22 Q8,8 15,24 Q22,4 32,20 Q42,2 49,22 Q56,10 64,20 L64,40 Z" class="ef-back"/>
+               <path d="M4,40 Q12,18 20,30 Q30,12 39,28 Q48,14 58,28 L64,40 Z" class="ef-front"/>
+             </svg>`
+          : ero === 1
+            ? `<svg class="erosion-flame-svg is-lv1" viewBox="0 0 64 32" preserveAspectRatio="none" aria-hidden="true">
+                 <path d="M0,32 L0,22 Q10,12 18,24 Q30,10 40,24 Q52,13 64,22 L64,32 Z" class="ef-back"/>
+               </svg>`
+            : '';
+
+      const erosionCornerBadge =
+        ero > 0
+          ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? '滅-2' : '焦-1'}</span>`
+          : '';
+
       const watermark =
         ero > 0
-          ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}"></div>
-             <div class="erosion-watermark">
+          ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}">${flameSvg}</div>
+             <div class="erosion-watermark lv-${ero}">
                <span class="erosion-watermark-kanji">${ero === 2 ? '滅' : '焦'}</span>
-               <span class="erosion-watermark-sub">侵食${ero}</span>
-             </div>`
+               <span class="erosion-watermark-sub">${ero === 2 ? '毎巡 -2' : '毎巡 -1'}</span>
+             </div>
+             ${erosionCornerBadge}`
           : '';
 
       let previewHtml = '';
@@ -4325,13 +5006,48 @@ function renderBoard(st: GameState): string {
         <div class="${classes.join(' ')}" data-x="${x}" data-y="${y}" ${cellAction}>
           ${watermark}
           ${previewHtml}
+          ${movePipHtml}
           ${innerContent}
           ${trapBadge}
+          ${blindSpotTagHtml}
           ${targetTagHtml}
         </div>
       `;
     }
   }
+
+  // Connected Range Contour SVG layer (for selected own unit OR inspected enemy threat range)
+  let rangeOverlaySvg = '';
+  if (hl.unit && (hl.rangeCells.size > 0 || hl.blindSpotCells.size > 0 || hl.rushStrikeCells.size > 0)) {
+    const unionRange = new Set<string>([...hl.rangeCells, ...hl.rushStrikeCells]);
+    rangeOverlaySvg = renderBoardRangeOverlaySVG({
+      origin: { x: hl.unit.x, y: hl.unit.y },
+      originSide: hl.unit.side,
+      rangeCells: unionRange,
+      blindSpotCells: hl.blindSpotCells,
+      shapeKind: hl.shapeKind,
+      isEnemy: false,
+      flipped,
+    });
+  } else if (enemyThreat) {
+    const eGeom = getUnitRangeGeometry(st, enemyThreat.unit);
+    rangeOverlaySvg = renderBoardRangeOverlaySVG({
+      origin: { x: enemyThreat.unit.x, y: enemyThreat.unit.y },
+      originSide: enemyThreat.unit.side,
+      rangeCells: enemyThreat.attackCells,
+      blindSpotCells: enemyThreat.blindSpotCells,
+      shapeKind: eGeom.shapeKind,
+      isEnemy: true,
+      flipped,
+    });
+  }
+
+  const enemyThreatBannerHtml = enemyThreat
+    ? `<div class="enemy-threat-banner" data-enemy-threat-uid="${enemyThreat.unit.uid}">
+         <span class="enemy-threat-pill">敵脅威範囲</span>
+         <span class="enemy-threat-text">${escapeHtml(unitDisplayTitle(enemyThreat.unit.cardId, enemyThreat.unit.isCurry))}：${escapeHtml(enemyThreat.statusNote ?? enemyThreat.shapeLabel)}</span>
+       </div>`
+    : '';
 
   const showSkipChip =
     (!isOnlineMode() && st.phase === 'battle' && st.turnSide === 'B') ||
@@ -4347,9 +5063,11 @@ function renderBoard(st: GameState): string {
       <div class="board-stage">
         <div class="board-frame" id="board-frame">
           ${cellsHtml}
+          ${rangeOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
           ${pieceDockHtml}
         </div>
+        ${enemyThreatBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
         <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
@@ -4429,6 +5147,22 @@ function renderCardInspector(st: GameState): string {
           ? '<span class="inspector-tag tag-B">相手固定</span>'
           : '';
 
+  const shape = getPieceShapeForCard(c.id);
+  const moveMeta = MOVE_BADGE_META[c.move];
+  const showLargeMoveBox = st.phase === 'draft' || st.phase === 'place';
+  const hpState = unit ? getHpBarState(unit.hp, unit.maxhp) : 'high';
+  const liveHpBarHtml = unit
+    ? `<span class="inspector-hp-bar is-${hpState}" aria-hidden="true">${Array.from(
+        { length: Math.max(1, unit.maxhp) },
+        (_, i) =>
+          `<span class="ihp-seg ${i < Math.max(0, unit.hp) ? `is-filled is-${hpState}` : 'is-empty'}"></span>`,
+      ).join('')}</span>`
+    : '';
+  const unitRangeBadge =
+    unit && st.phase === 'battle'
+      ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>`
+      : '';
+
   return `
     <div class="banzuke-card ${c.threat ? 'is-threat' : ''}">
       <div class="inspector-row">
@@ -4442,15 +5176,28 @@ function renderCardInspector(st: GameState): string {
             ${c.threat ? '<span class="inspector-tag tag-threat">要注意</span>' : ''}
           </div>
           <div class="inspector-stats">
-            <span>♥ HP ${hpText}</span>
-            <span style="display:inline-flex;align-items:center;gap:3px;">
-              ${renderMoveDotsSVG(c.move, 'move-dots')}
-              <span>${MOVE_LABEL[c.move]}</span>
-            </span>
+            <span class="inspector-hp-wrap is-${hpState}">♥ HP ${hpText}${liveHpBarHtml}</span>
+            ${
+              !showLargeMoveBox
+                ? `<span style="display:inline-flex;align-items:center;gap:3px;">
+                     ${renderMoveDotsSVG(c.move, 'move-dots')}
+                     <span>${MOVE_LABEL[c.move]}</span>
+                   </span>`
+                : `<span class="move-tone-pill tone-${moveMeta.tone}">${escapeHtml(moveMeta.tag)}・${escapeHtml(moveMeta.short)}</span>`
+            }
+            ${unitRangeBadge}
             ${statusNotes.length ? `<span>【${statusNotes.join('・')}】</span>` : ''}
           </div>
           <div class="inspector-text">${escapeHtml(displayText)}</div>
         </div>
+        ${
+          showLargeMoveBox
+            ? `<div class="inspector-move-box tone-${moveMeta.tone}" data-action="open-detail" data-card-id="${c.id}" title="移動範囲：${escapeHtml(MOVE_DETAIL[c.move])}">
+                 ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: 'inspector-move-svg' })}
+                 <span class="inspector-move-cap">${escapeHtml(moveMeta.tag)}</span>
+               </div>`
+            : ''
+        }
       </div>
       ${renderActionDeck(st)}
     </div>
@@ -5068,7 +5815,24 @@ function renderModal(st: GameState): string {
     const displayName = unitDisplayTitle(c.id, unit?.isCurry);
     const displayArt = unitArtPath(c.id, unit?.isCurry);
     const hpText = unit ? `${Math.max(unit.hp, 0)} / ${unit.maxhp}` : `${c.hp}`;
+    const shape = getPieceShapeForCard(c.id);
+    const moveMeta = MOVE_BADGE_META[c.move];
     const expLabel = c.expansionId === 'exp02' ? '第2弾 カレー編（六角駒）' : '第1弾 基本セット（将棋駒）';
+    const previewUnit: UnitState = unit ?? {
+      uid: 'preview',
+      cardId: c.id,
+      side: 'A',
+      x: c.id === 'uyu' ? 0 : 1,
+      y: 3,
+      hp: c.hp,
+      maxhp: c.hp,
+      charged: c.id === 'ham',
+      sealed: 0,
+      moveLock: 0,
+      centerCount: 0,
+    };
+    const rangeGeom = getUnitRangeGeometry(st, previewUnit);
+    const hasBlindSpot = c.id === 'ham' || c.id === 'uyu';
 
     return `
       <div class="modal-backdrop" data-action="close-modal">
@@ -5087,9 +5851,28 @@ function renderModal(st: GameState): string {
                 <div style="font-size:11px;font-weight:700;opacity:0.85;">${expLabel}</div>
                 ${c.role ? `<div style="font-size:12px;font-weight:700;">役割：${escapeHtml(c.role)}</div>` : ''}
                 <div style="font-size:16px;font-weight:700;">♥ HP ${hpText}</div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">
-                  ${renderMoveDotsSVG(c.move, 'move-dots')}
-                  <span>移動：${MOVE_DETAIL[c.move]}</span>
+                <span class="move-tone-pill tone-${moveMeta.tone}" style="width:max-content;">${escapeHtml(moveMeta.tag)}：${escapeHtml(MOVE_DETAIL[c.move])}</span>
+              </div>
+            </div>
+            <div class="detail-diagrams-row">
+              <div class="detail-diagram-card">
+                <div class="detail-diagram-title">移動範囲（3×3・駒形）</div>
+                <div class="detail-diagram-body">
+                  ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: 'detail-move-svg' })}
+                  <div class="detail-diagram-legend">
+                    <strong>${escapeHtml(MOVE_LABEL[c.move])}</strong>
+                    <span>${escapeHtml(MOVE_DETAIL[c.move])}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="detail-diagram-card">
+                <div class="detail-diagram-title">アクティブ射程形状</div>
+                <div class="detail-diagram-body">
+                  ${renderCardRangePreviewSVG(c.id)}
+                  <div class="detail-diagram-legend">
+                    <strong>${escapeHtml(rangeGeom.shapeLabel)}</strong>
+                    ${hasBlindSpot ? '<span class="detail-blind-note">×印＝届かない死角</span>' : '<span>盤面での届く形</span>'}
+                  </div>
                 </div>
               </div>
             </div>
@@ -7710,11 +8493,11 @@ rootEl.addEventListener('click', (e) => {
       clearTransientAnimations();
       ui.animEvents = [];
       ui.destroyedGhosts = [];
-      ui.inspectedUnitUid = unit.uid;
-      ui.inspectedCardId = unit.cardId;
       ui.inspectedReserveSide = null;
       ui.deployMode = false;
       if (ui.game.phase === 'battle' && ui.game.turnSide === me && unit.side === me) {
+        ui.inspectedUnitUid = unit.uid;
+        ui.inspectedCardId = unit.cardId;
         if (ui.selectedUnitUid === unit.uid) {
           ui.selectedUnitUid = null;
           ui.nekoRushDest = null;
@@ -7724,6 +8507,21 @@ rootEl.addEventListener('click', (e) => {
           const moves = moveDestinations(ui.game, unit);
           ui.actionSubMode = moves.length === 0 ? 'active' : 'move';
         }
+      } else if (unit.side !== me) {
+        // Clicking an enemy unit toggles Enemy Threat Range inspection cleanly
+        ui.selectedUnitUid = null;
+        ui.nekoRushDest = null;
+        if (ui.inspectedUnitUid === unit.uid) {
+          ui.inspectedUnitUid = null;
+          ui.inspectedCardId = null;
+        } else {
+          ui.inspectedUnitUid = unit.uid;
+          ui.inspectedCardId = unit.cardId;
+          sfx.playWoodClack(490, 0.11);
+        }
+      } else {
+        ui.inspectedUnitUid = unit.uid;
+        ui.inspectedCardId = unit.cardId;
       }
       render();
       return;
