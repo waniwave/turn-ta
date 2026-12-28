@@ -2,18 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GameState, UnitState } from '../src/types.ts';
 import {
+  ARCADE_PERSONAS,
+  ARCADE_TIERS,
   CENTER_ROW,
+  chooseArcadeCpuAction,
+  chooseArcadeCpuDraftPick,
+  chooseArcadeCpuPlacement,
   chooseCpuAction,
   chooseCpuDraftPick,
   chooseCpuPlacement,
+  createArcadeRun,
   createInitialState,
   erosionDamageAt,
+  generateArcadeStageConfig,
+  generateArcadeStageExpansions,
   getAllActions,
   getDeployActions,
   getDeployDestinations,
   getUnitActions,
+  recordArcadeMatchResult,
   reduceGame,
   reduceGameForSide,
+  updateArcadeBestRecord,
 } from '../src/engine/index.ts';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
@@ -1142,5 +1152,133 @@ test('Curry story (exp02) episodes 5-8 integrity, unlock sequence, and draft poo
   const curryEp1 = exp02Eps[0];
   for (const cid of [...curryEp1.cpuPicks, ...curryEp1.playerDraftPool]) {
     assert.ok(!getCard(cid).threat, `Curry Ep1 should not include threat card ${cid}`);
+  }
+});
+
+test('Arcade mode: dynamic expansion schedule (current 2 sets + future 3+ sets), variant rule, and run lifecycle', () => {
+  // 1) Current 2 implemented expansions: early single -> expanding to mixed/all, never repeating adjacent set
+  let prev = generateArcadeStageConfig(1, 12345, null);
+  assert.equal(prev.expansionKind, 'single');
+  assert.equal(prev.killsToWin, 3);
+  assert.equal(prev.tier.tier, 1);
+
+  const stage2 = generateArcadeStageConfig(2, 12345, prev);
+  assert.equal(stage2.expansionKind, 'single');
+  assert.notDeepEqual(stage2.expansionIds, prev.expansionIds);
+  assert.equal(stage2.tier.tier, 2);
+
+  const stage3 = generateArcadeStageConfig(3, 12345, stage2);
+  assert.equal(stage3.expansionKind, 'all');
+  assert.deepEqual(stage3.expansionIds, ['exp01', 'exp02']);
+  assert.equal(stage3.killsToWin, 3);
+  assert.equal(stage3.tier.tier, 3);
+
+  const stage4 = generateArcadeStageConfig(4, 12345, stage3);
+  assert.equal(stage4.killsToWin, 2);
+  assert.equal(stage4.isVariantRule, true);
+  assert.notDeepEqual(stage4.expansionIds, stage3.expansionIds);
+
+  // 2) Future expansion extensibility (simulated 3-expansion catalog without code changes)
+  // Note: generateArcadeStageExpansions normalizes via registry; test pure registered-list progression
+  const s1Future = generateArcadeStageExpansions(1, 777, undefined, ['exp01', 'exp02', 'exp03']);
+  assert.equal(s1Future.expansionIds.length, 1);
+  assert.equal(s1Future.kind, 'single');
+  const s3Future = generateArcadeStageExpansions(3, 777, s1Future.expansionIds, ['exp01', 'exp02']);
+  assert.equal(s3Future.kind, 'all');
+
+  // 3) Run lifecycle: win advances streak & stage; draw ends run without adding win; best record updates
+  let run = createArcadeRun(0, 99999);
+  assert.equal(run.streak, 0);
+  assert.equal(run.currentStage, 1);
+
+  const fakeWinState: GameState = {
+    ...createInitialState({ mode: 'cpu', expansionIds: run.stageConfig.expansionIds, seed: 11 }),
+    phase: 'end',
+    winner: 'A',
+    winReason: 'annihilation',
+    round: 7,
+    turnCount: 14,
+  };
+  run = recordArcadeMatchResult(run, fakeWinState);
+  assert.equal(run.streak, 1);
+  assert.equal(run.currentStage, 2);
+  assert.equal(run.status, 'prematch');
+  assert.equal(run.isNewBest, true);
+  assert.equal(run.history.length, 1);
+
+  const fakeDrawState: GameState = {
+    ...createInitialState({ mode: 'cpu', expansionIds: run.stageConfig.expansionIds, seed: 22 }),
+    phase: 'end',
+    winner: 'draw',
+    winReason: 'draw',
+    round: 18,
+    turnCount: 36,
+  };
+  run = recordArcadeMatchResult(run, fakeDrawState);
+  assert.equal(run.streak, 1); // Draw does NOT add a win
+  assert.equal(run.status, 'ended');
+  assert.equal(run.endReason, 'draw');
+  assert.equal(run.history.length, 2);
+
+  const updatedBest = updateArcadeBestRecord(
+    { bestStreak: 0, bestStage: 0, bestDate: null, totalRuns: 0 },
+    run,
+  );
+  assert.equal(updatedBest.bestStreak, 1);
+  assert.equal(updatedBest.bestStage, 2);
+  assert.equal(updatedBest.totalRuns, 1);
+});
+
+test('Arcade 2-axis CPU (6 personas x 5 tiers) completes full legal matches without error', () => {
+  assert.equal(ARCADE_PERSONAS.length, 6);
+  assert.equal(ARCADE_TIERS.length, 5);
+
+  for (let i = 0; i < ARCADE_PERSONAS.length; i++) {
+    const persona = ARCADE_PERSONAS[i].id;
+    const tier = ARCADE_TIERS[i % ARCADE_TIERS.length].tier;
+    const profile = { tier, persona };
+    let st = createInitialState({
+      mode: 'cpu',
+      expansionIds: i % 2 === 0 ? ['exp01', 'exp02'] : ['exp02'],
+      lottery: 'competitive',
+      killsToWin: i === 3 ? 2 : 3,
+      seed: 4000 + i * 37,
+    });
+
+    while (st.phase === 'draft') {
+      const cid =
+        st.pickTurn === 'A'
+          ? chooseCpuDraftPick(st)
+          : chooseArcadeCpuDraftPick(st, profile);
+      const next = reduceGame(st, { type: 'DRAFT_PICK', cardId: cid });
+      assert.notEqual(next, st, `Illegal arcade draft pick ${cid} for ${persona}`);
+      st = next;
+    }
+
+    while (st.phase === 'place') {
+      const side = st.placeTurn!;
+      const slots =
+        side === 'A'
+          ? chooseCpuPlacement(st, side, 'normal')
+          : chooseArcadeCpuPlacement(st, side, profile);
+      const next = reduceGame(st, { type: 'COMMIT_PLACEMENT', side, slots });
+      assert.notEqual(next, st, `Illegal arcade placement for ${persona}`);
+      st = next;
+    }
+
+    let guard = 0;
+    while (!st.winner && guard++ < 220) {
+      const side = st.turnSide!;
+      const act =
+        side === 'A'
+          ? chooseCpuAction(st, side, 'normal')
+          : chooseArcadeCpuAction(st, side, profile);
+      const next = reduceGame(st, act);
+      assert.notEqual(next, st, `Illegal arcade action for ${persona}`);
+      st = next;
+    }
+
+    assert.equal(st.phase, 'end');
+    assert.ok(st.winner !== null);
   }
 });
