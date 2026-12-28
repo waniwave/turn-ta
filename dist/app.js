@@ -4562,37 +4562,1015 @@
         if (!(x === 1 && y === 1)) activeSet.add(`${x},${y}`);
       }
     } else if (move === "jump") {
-      activeSet.add("1,0");
-      activeSet.add("0,1");
-      activeSet.add("2,1");
-      activeSet.add("1,2");
-      activeSet.add("0,0");
-      activeSet.add("2,0");
-      activeSet.add("0,2");
-      activeSet.add("2,2");
+      for (const [x, y] of coords) {
+        if (!(x === 1 && y === 1)) activeSet.add(`${x},${y}`);
+      }
+    }
+    let extra = "";
+    if (move === "side") {
+      extra = `<line x1="5" y1="13" x2="21" y2="13" class="md-connector"/>`;
+    } else if (move === "warp") {
+      extra = `<circle cx="13" cy="13" r="10.2" class="md-warp-orbit"/>`;
+    } else if (move === "jump") {
+      extra = `<rect x="2.2" y="2.2" width="21.6" height="21.6" rx="3" class="md-jump-orbit"/>`;
     }
     const cells = coords.map(([x, y]) => {
       const cx = 5 + x * 8;
       const cy = 5 + y * 8;
       if (x === 1 && y === 1) {
         if (move === "none") {
-          return `<rect x="${cx - 2.4}" y="${cy - 2.4}" width="4.8" height="4.8" class="md-center"/><line x1="3" y1="3" x2="23" y2="23" class="md-slash"/>`;
+          return `<rect x="${cx - 2.6}" y="${cy - 2.6}" width="5.2" height="5.2" rx="0.8" class="md-center"/><line x1="3" y1="3" x2="23" y2="23" class="md-slash"/><line x1="23" y1="3" x2="3" y2="23" class="md-slash md-slash-sub"/>`;
         }
-        return `<rect x="${cx - 2.4}" y="${cy - 2.4}" width="4.8" height="4.8" rx="0.8" class="md-center"/>`;
+        return `<polygon points="${cx},${cy - 3.2} ${cx + 2.8},${cy - 1.1} ${cx + 2.3},${cy + 2.8} ${cx - 2.3},${cy + 2.8} ${cx - 2.8},${cy - 1.1}" class="md-center"/>`;
       }
       const isActive = activeSet.has(`${x},${y}`);
       if (move === "jump") {
-        return `<circle cx="${cx}" cy="${cy}" r="2.2" class="md-jump"/>`;
+        const isOrth = x === 1 || y === 1;
+        return isOrth ? `<circle cx="${cx}" cy="${cy}" r="2.35" class="md-jump"/>` : `<polygon points="${cx},${cy - 2.5} ${cx + 2.5},${cy} ${cx},${cy + 2.5} ${cx - 2.5},${cy}" class="md-jump"/>`;
       }
       if (move === "warp") {
-        return `<circle cx="${cx}" cy="${cy}" r="1.9" class="md-warp"/>`;
+        return `<polygon points="${cx},${cy - 2.4} ${cx + 0.8},${cy - 0.8} ${cx + 2.4},${cy} ${cx + 0.8},${cy + 0.8} ${cx},${cy + 2.4} ${cx - 0.8},${cy + 0.8} ${cx - 2.4},${cy} ${cx - 0.8},${cy - 0.8}" class="md-warp"/>`;
+      }
+      if (move === "diag" && isActive) {
+        return `<polygon points="${cx},${cy - 2.6} ${cx + 2.6},${cy} ${cx},${cy + 2.6} ${cx - 2.6},${cy}" class="md-active"/>`;
       }
       if (isActive) {
-        return `<circle cx="${cx}" cy="${cy}" r="2.3" class="md-active"/>`;
+        return `<circle cx="${cx}" cy="${cy}" r="2.4" class="md-active"/>`;
       }
       return `<circle cx="${cx}" cy="${cy}" r="1.15" class="md-dim"/>`;
     }).join("");
-    return `<svg class="${className}" viewBox="0 0 26 26" aria-hidden="true">${cells}</svg>`;
+    return `<svg class="${className} move-type-${move}" viewBox="0 0 26 26" aria-hidden="true">${extra}${cells}</svg>`;
+  }
+  function renderPieceSilhouetteSvg(shape, cx, cy, r) {
+    switch (shape) {
+      case "kikko": {
+        const pts = [
+          [cx, cy - r],
+          [cx + r * 0.88, cy - r * 0.48],
+          [cx + r * 0.88, cy + r * 0.48],
+          [cx, cy + r],
+          [cx - r * 0.88, cy + r * 0.48],
+          [cx - r * 0.88, cy - r * 0.48]
+        ].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        return `<polygon points="${pts}" class="md-large-silhouette"/>`;
+      }
+      case "koban":
+        return `<ellipse cx="${cx}" cy="${cy}" rx="${(r * 0.86).toFixed(1)}" ry="${r.toFixed(1)}" class="md-large-silhouette"/>`;
+      case "kifuda":
+        return `<rect x="${(cx - r * 0.78).toFixed(1)}" y="${(cy - r).toFixed(1)}" width="${(r * 1.56).toFixed(1)}" height="${(r * 2).toFixed(1)}" rx="2" class="md-large-silhouette"/>`;
+      case "fan": {
+        const d = `M ${cx} ${cy + r * 0.9} L ${cx - r * 0.95} ${cy - r * 0.35} A ${r * 1.25} ${r * 1.25} 0 0 1 ${cx + r * 0.95} ${cy - r * 0.35} Z`;
+        return `<path d="${d}" class="md-large-silhouette"/>`;
+      }
+      case "shogi":
+      default: {
+        const pts = [
+          [cx, cy - r],
+          [cx + r * 0.9, cy - r * 0.32],
+          [cx + r * 0.76, cy + r * 0.95],
+          [cx - r * 0.76, cy + r * 0.95],
+          [cx - r * 0.9, cy - r * 0.32]
+        ].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        return `<polygon points="${pts}" class="md-large-silhouette"/>`;
+      }
+    }
+  }
+  var MOVE_BADGE_META = {
+    orth: { short: "\u524D\u5F8C\u5DE6\u53F31", tag: "\u6A19\u6E96", tone: "normal" },
+    side: { short: "\u5DE6\u53F31", tag: "\u6A2A\u79FB\u52D5", tone: "normal" },
+    diag: { short: "\u659C\u30811", tag: "\u659C\u3081", tone: "normal" },
+    warp: { short: "\u4EFB\u610F\u7A7A\u304D\u30DE\u30B9", tag: "\u30EF\u30FC\u30D7", tone: "special" },
+    jump: { short: "\u8DDD\u96E22\u8DF3\u8E8D", tag: "2\u6B69\u8DF3\u8E8D", tone: "special" },
+    none: { short: "\u79FB\u52D5\u4E0D\u53EF", tag: "\u4E0D\u52D5", tone: "none" }
+  };
+  function renderMoveDiagramLargeSVG(move, shape, opts = {}) {
+    const cls = [
+      "move-diagram-lg",
+      `move-type-${move}`,
+      opts.threat ? "is-threat" : "",
+      opts.className ?? ""
+    ].filter(Boolean).join(" ");
+    const pad = 4;
+    const cell = 24;
+    const total = pad * 2 + cell * 3;
+    const activeSet = /* @__PURE__ */ new Set();
+    if (move === "orth") {
+      activeSet.add("1,0");
+      activeSet.add("0,1");
+      activeSet.add("2,1");
+      activeSet.add("1,2");
+    } else if (move === "side") {
+      activeSet.add("0,1");
+      activeSet.add("2,1");
+    } else if (move === "diag") {
+      activeSet.add("0,0");
+      activeSet.add("2,0");
+      activeSet.add("0,2");
+      activeSet.add("2,2");
+    } else if (move === "warp" || move === "jump") {
+      for (let y = 0; y < 3; y++) {
+        for (let x = 0; x < 3; x++) {
+          if (!(x === 1 && y === 1)) activeSet.add(`${x},${y}`);
+        }
+      }
+    }
+    let gridBg = `<rect x="1.5" y="1.5" width="${total - 3}" height="${total - 3}" rx="4" class="md-lg-frame"/>`;
+    let cellsSvg = "";
+    let overlaySvg = "";
+    for (let y = 0; y < 3; y++) {
+      for (let x = 0; x < 3; x++) {
+        const rx = pad + x * cell;
+        const ry = pad + y * cell;
+        const cx = rx + cell / 2;
+        const cy = ry + cell / 2;
+        const isCenter = x === 1 && y === 1;
+        const isActive = activeSet.has(`${x},${y}`);
+        const cellCls = isCenter ? "md-lg-cell is-center" : isActive ? `md-lg-cell is-active is-${move}` : "md-lg-cell";
+        cellsSvg += `<rect x="${rx + 1}" y="${ry + 1}" width="${cell - 2}" height="${cell - 2}" rx="2" class="${cellCls}"/>`;
+        if (isCenter) {
+          cellsSvg += renderPieceSilhouetteSvg(shape, cx, cy, 8.6);
+          if (move === "none") {
+            overlaySvg += `<line x1="${pad + 4}" y1="${pad + 4}" x2="${total - pad - 4}" y2="${total - pad - 4}" class="md-lg-none-slash"/><line x1="${total - pad - 4}" y1="${pad + 4}" x2="${pad + 4}" y2="${total - pad - 4}" class="md-lg-none-slash is-sub"/>`;
+          }
+        } else if (isActive) {
+          if (move === "orth") {
+            const dx = x - 1;
+            const dy = y - 1;
+            cellsSvg += `<circle cx="${cx}" cy="${cy}" r="5.6" class="md-lg-dot-normal"/>`;
+            const ax = cx + dx * 2.1;
+            const ay = cy + dy * 2.1;
+            cellsSvg += `<circle cx="${ax}" cy="${ay}" r="1.9" class="md-lg-dot-core"/>`;
+          } else if (move === "side") {
+            const dir = x === 0 ? -1 : 1;
+            cellsSvg += `<circle cx="${cx}" cy="${cy}" r="5.6" class="md-lg-dot-normal"/>`;
+            cellsSvg += `<polygon points="${cx + dir * 3.8},${cy} ${cx - dir * 1.8},${cy - 3.2} ${cx - dir * 1.8},${cy + 3.2}" class="md-lg-dot-core"/>`;
+          } else if (move === "diag") {
+            cellsSvg += `<polygon points="${cx},${cy - 6.2} ${cx + 6.2},${cy} ${cx},${cy + 6.2} ${cx - 6.2},${cy}" class="md-lg-dot-normal"/>`;
+            cellsSvg += `<circle cx="${cx}" cy="${cy}" r="2.1" class="md-lg-dot-core"/>`;
+          } else if (move === "jump") {
+            const isCardinal = x === 1 || y === 1;
+            if (isCardinal) {
+              cellsSvg += `<circle cx="${cx}" cy="${cy}" r="6.2" class="md-lg-jump-ring"/>`;
+              cellsSvg += `<text x="${cx}" y="${cy + 3.1}" text-anchor="middle" class="md-lg-jump-num">2</text>`;
+            } else {
+              cellsSvg += `<polygon points="${cx},${cy - 5.6} ${cx + 5.6},${cy} ${cx},${cy + 5.6} ${cx - 5.6},${cy}" class="md-lg-jump-ring"/>`;
+              cellsSvg += `<circle cx="${cx}" cy="${cy}" r="1.8" class="md-lg-jump-core"/>`;
+            }
+          } else if (move === "warp") {
+            cellsSvg += `<polygon points="${cx},${cy - 6} ${cx + 1.9},${cy - 1.9} ${cx + 6},${cy} ${cx + 1.9},${cy + 1.9} ${cx},${cy + 6} ${cx - 1.9},${cy + 1.9} ${cx - 6},${cy} ${cx - 1.9},${cy - 1.9}" class="md-lg-warp-star"/>`;
+          }
+        } else {
+          cellsSvg += `<circle cx="${cx}" cy="${cy}" r="1.8" class="md-lg-dot-dim"/>`;
+        }
+      }
+    }
+    if (move === "warp") {
+      overlaySvg += `<rect x="3.5" y="3.5" width="${total - 7}" height="${total - 7}" rx="3" class="md-lg-warp-frame"/>`;
+    } else if (move === "jump") {
+      overlaySvg += `<rect x="3.5" y="3.5" width="${total - 7}" height="${total - 7}" rx="3" class="md-lg-jump-frame"/>`;
+    }
+    return `<svg class="${cls}" viewBox="0 0 ${total} ${total}" aria-hidden="true">${gridBg}${cellsSvg}${overlaySvg}</svg>`;
+  }
+  function renderErosionScopeIconSVG(targetRound, currentLevel) {
+    const rows = [0, 1, 2, 3, 4];
+    const isLv2 = currentLevel === 2 || targetRound === 18;
+    const rects = rows.map((r) => {
+      const y = 2 + r * 3.4;
+      let state = "safe";
+      if (isLv2) {
+        state = "lv2";
+      } else if (targetRound === 12) {
+        if (r === 0 || r === 4) state = "next";
+      } else if (targetRound === 14) {
+        if (r === 0 || r === 4) state = "active";
+        else if (r === 1 || r === 3) state = "next";
+      } else if (targetRound === 16) {
+        if (r === 2) state = "next";
+        else state = "active";
+      } else {
+        state = "lv2";
+      }
+      return `<rect x="2" y="${y.toFixed(1)}" width="12" height="2.4" rx="0.6" class="ero-icon-row is-${state}"/>`;
+    }).join("");
+    return `<svg class="erosion-scope-icon ${isLv2 ? "is-lv2" : ""}" viewBox="0 0 16 20" aria-hidden="true"><rect x="0.75" y="0.75" width="14.5" height="18.5" rx="2" class="ero-icon-frame"/>${rects}</svg>`;
+  }
+
+  // src/ui/combatVisuals.ts
+  function getUnitRangeGeometry(st, u) {
+    const rangeCells = /* @__PURE__ */ new Set();
+    const blindSpotCells = /* @__PURE__ */ new Set();
+    const passiveCells = /* @__PURE__ */ new Set();
+    const rushStrikeCells = /* @__PURE__ */ new Set();
+    const addCell = (set, x, y) => {
+      if (inBoard(x, y)) set.add(`${x},${y}`);
+    };
+    const fc = frontCell(u);
+    const dir = frontDir(u.side);
+    const allies = aliveUnits(st, u.side);
+    if (u.cardId === "taakaku" && !isPassiveDisabled(u)) {
+      for (let x = 0; x < BOARD_W; x++) {
+        addCell(passiveCells, x, CENTER_ROW);
+      }
+    }
+    switch (u.cardId) {
+      case "maap":
+      case "soutou":
+      case "kekkai":
+      case "celebu":
+      case "taakaku":
+      case "dangan":
+      case "wrong_ratio":
+      case "big_naan":
+      case "garam_masala": {
+        addCell(rangeCells, fc.x, fc.y);
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "front1",
+          shapeLabel: u.cardId === "taakaku" ? "\u524D1\u30DE\u30B9\uFF08\uFF0B\u4E2D\u592E\u5217\u5E38\u6642\uFF09" : "\u524D1\u30DE\u30B9",
+          isAoe: false
+        };
+      }
+      case "spicy_thali": {
+        const chougou = isChougouActive(st, u);
+        if (chougou) {
+          for (const dx of [-1, 0, 1]) {
+            addCell(rangeCells, u.x + dx, fc.y);
+          }
+          return {
+            rangeCells,
+            blindSpotCells,
+            passiveCells,
+            rushStrikeCells,
+            shapeKind: "front_row3",
+            shapeLabel: "\u524D\u6A2A3\u30DE\u30B9\u7BC4\u56F2\uFF08\u8ABF\u5408\uFF09",
+            isAoe: true
+          };
+        }
+        addCell(rangeCells, fc.x, fc.y);
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "front1",
+          shapeLabel: "\u524D1\u30DE\u30B9\uFF08\u8ABF\u5408\u3067\u6A2A3\u30DE\u30B9\uFF09",
+          isAoe: false
+        };
+      }
+      case "sasaki":
+      case "sokudo":
+      case "karaage":
+      case "turmeric_rice":
+      case "rakkyo":
+      case "hard_rice":
+      case "turmeric":
+      case "spice_100": {
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          addCell(rangeCells, u.x + dx, u.y + dy);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "adj4",
+          shapeLabel: "\u96A3\u63A54\u30DE\u30B9",
+          isAoe: false
+        };
+      }
+      case "ham": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 3 && d <= 4) addCell(rangeCells, x, y);
+            else if (d >= 1 && d <= 2) addCell(blindSpotCells, x, y);
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "sniper34",
+          shapeLabel: u.charged ? "\u8DDD\u96E23\u301C4\uFF081\u301C2\u6B7B\u89D2\uFF09" : "\u6E9C\u3081\u5F8C\uFF1A\u8DDD\u96E23\u301C4\uFF081\u301C2\u6B7B\u89D2\uFF09",
+          isAoe: false
+        };
+      }
+      case "wani":
+      case "free_naan": {
+        for (let y = 0; y < BOARD_H; y++) {
+          if (y !== u.y) addCell(rangeCells, u.x, y);
+        }
+        for (const dx of [-1, 1]) {
+          addCell(rangeCells, u.x + dx, u.y);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "col_and_adj",
+          shapeLabel: "\u540C\u5217\uFF0B\u5DE6\u53F3\u96A3\u63A5",
+          isAoe: false
+        };
+      }
+      case "kisei":
+      case "fukujinzuke":
+      case "water_drinker":
+      case "instant_coffee": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 1 && d <= 2) addCell(rangeCells, x, y);
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "diamond2",
+          shapeLabel: "2\u30DE\u30B9\u4EE5\u5185",
+          isAoe: false
+        };
+      }
+      case "neko":
+      case "empty_retort": {
+        const dests = moveDestinations(st, u);
+        for (const d of dests) {
+          addCell(rangeCells, d.x, d.y);
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1]
+          ]) {
+            const sx = d.x + dx;
+            const sy = d.y + dy;
+            if (inBoard(sx, sy) && !(sx === u.x && sy === u.y)) {
+              addCell(rushStrikeCells, sx, sy);
+            }
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "rush",
+          shapeLabel: "\u7A81\u9032\uFF081\u6B69\uFF0B\u96A3\u63A5\uFF09",
+          isAoe: false
+        };
+      }
+      case "uyu": {
+        for (const dx of [-2, 2]) {
+          addCell(rangeCells, u.x + dx, u.y + 2 * dir);
+        }
+        for (const dx of [-1, 0, 1]) {
+          const bx = u.x + dx;
+          const by = u.y + dir;
+          if (inBoard(bx, by)) addCell(blindSpotCells, bx, by);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "diag_front2",
+          shapeLabel: "\u659C\u3081\u524D2\u30DE\u30B9\u5148",
+          isAoe: false
+        };
+      }
+      case "nafuda": {
+        for (const other of aliveUnits(st).filter((o) => o.uid !== u.uid)) {
+          addCell(rangeCells, other.x, other.y);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "swap",
+          shapeLabel: "\u76E4\u9762\u306E\u4ED6\u99D2\u3068\u5165\u66FF",
+          isAoe: false
+        };
+      }
+      case "ori":
+      case "school_corridor": {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            if (!unitAt(st, x, y) && !st.traps.some((t) => t.x === x && t.y === y)) {
+              addCell(rangeCells, x, y);
+            }
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "trap",
+          shapeLabel: "\u7A7A\u304D\u30DE\u30B9\u306B\u7F60\u8A2D\u7F6E",
+          isAoe: false
+        };
+      }
+      case "doctor":
+      case "sweet_lassi": {
+        for (const a of allies.filter((ally) => ally.uid !== u.uid)) {
+          addCell(rangeCells, a.x, a.y);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "heal",
+          shapeLabel: "\u5473\u65B91\u4F53\u3092\u56DE\u5FA9",
+          isAoe: false
+        };
+      }
+      case "ishi":
+      case "second_day_pot":
+      case "burnt_onion": {
+        for (const dist of [1, 2]) {
+          addCell(rangeCells, u.x, u.y + dist * dir);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "col_front2",
+          shapeLabel: "\u540C\u5217\u524D2\u30DE\u30B9",
+          isAoe: false
+        };
+      }
+      default:
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "front1",
+          shapeLabel: "\u5C04\u7A0B",
+          isAoe: false
+        };
+    }
+  }
+  function getEnemyThreatOverlay(st, enemy) {
+    const geom = getUnitRangeGeometry(st, enemy);
+    const moveCells = /* @__PURE__ */ new Set();
+    const attackCells = /* @__PURE__ */ new Set();
+    for (const d of moveDestinations(st, enemy)) {
+      moveCells.add(`${d.x},${d.y}`);
+    }
+    let statusNote = null;
+    if (enemy.sealed > 0) {
+      statusNote = "\u5C01\u3058\u4E2D\uFF08\u6B21\u624B\u756A\u30A2\u30AF\u30C6\u30A3\u30D6\u4E0D\u53EF\uFF09";
+    } else if (enemy.cardId === "ham" && !enemy.charged) {
+      statusNote = "\u672A\u30C1\u30E3\u30FC\u30B8\uFF08\u6B21\u624B\u756A\u306F\u6E9C\u3081\u306E\u307F\u30FB\u6E9C\u3081\u5F8C\u5C04\u7A0B\u3092\u8868\u793A\uFF09";
+      for (const k of geom.rangeCells) attackCells.add(k);
+    } else if (enemy.cardId === "neko" || enemy.cardId === "empty_retort") {
+      for (const k of geom.rushStrikeCells) attackCells.add(k);
+    } else if (enemy.cardId === "doctor" || enemy.cardId === "sweet_lassi") {
+      statusNote = "\u56DE\u5FA9\u5F79\uFF08\u653B\u6483\u30A2\u30AF\u30C6\u30A3\u30D6\u306A\u3057\uFF09";
+    } else if (enemy.cardId === "ori" || enemy.cardId === "school_corridor") {
+      statusNote = "\u7A7A\u304D\u30DE\u30B9\u5168\u4F53\u3078\u7F60\u8A2D\u7F6E\u53EF\u80FD";
+      for (const k of geom.rangeCells) attackCells.add(k);
+    } else {
+      for (const k of geom.rangeCells) attackCells.add(k);
+    }
+    return {
+      unit: enemy,
+      attackCells,
+      blindSpotCells: geom.blindSpotCells,
+      moveCells,
+      passiveCells: geom.passiveCells,
+      statusNote,
+      shapeLabel: geom.shapeLabel
+    };
+  }
+  function predictUnitTargetOutcome(st, actor, target, opts) {
+    const reasons = [];
+    let extraTag;
+    if (target.side === actor.side) {
+      if (actor.cardId === "doctor") {
+        const heal = Math.min(2, target.maxhp - target.hp);
+        return {
+          kind: "heal",
+          amount: heal,
+          rawAmount: 2,
+          targetHpBefore: target.hp,
+          targetHpAfter: Math.min(target.maxhp, target.hp + 2),
+          targetMaxHp: target.maxhp,
+          isLethal: false,
+          reasons: []
+        };
+      }
+      if (actor.cardId === "sweet_lassi") {
+        const chougou = isChougouActive(st, actor);
+        const raw = chougou ? 3 : 2;
+        if (chougou) reasons.push("\u8ABF\u5408+1");
+        const heal = Math.min(raw, target.maxhp - target.hp);
+        return {
+          kind: "heal",
+          amount: heal,
+          rawAmount: raw,
+          targetHpBefore: target.hp,
+          targetHpAfter: Math.min(target.maxhp, target.hp + raw),
+          targetMaxHp: target.maxhp,
+          isLethal: false,
+          reasons
+        };
+      }
+      if (actor.cardId === "nafuda") {
+        const heal = Math.min(1, target.maxhp - target.hp);
+        return {
+          kind: "heal",
+          amount: heal,
+          rawAmount: 1,
+          targetHpBefore: target.hp,
+          targetHpAfter: Math.min(target.maxhp, target.hp + 1),
+          targetMaxHp: target.maxhp,
+          isLethal: false,
+          reasons: [],
+          extraTag: "\u5165\u66FF"
+        };
+      }
+    }
+    let rawDmg = 0;
+    let isAoe = false;
+    switch (actor.cardId) {
+      case "maap":
+        rawDmg = 2;
+        extraTag = "\u62BC\u51FA";
+        break;
+      case "sasaki":
+      case "kekkai":
+      case "sokudo":
+      case "taakaku":
+      case "ishi":
+      case "burnt_onion":
+        rawDmg = 1;
+        break;
+      case "celebu":
+      case "fukujinzuke":
+        rawDmg = 1;
+        extraTag = "\u62BC\u51FA";
+        break;
+      case "ham":
+        rawDmg = 3;
+        break;
+      case "soutou":
+        if (target.hp >= 6) {
+          rawDmg = 4;
+          reasons.push("HP6\u7279\u52B9");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      case "wani":
+      case "free_naan": {
+        const isAdj = manhattan(actor, target) === 1;
+        if (isAdj) {
+          rawDmg = 2;
+          reasons.push("\u96A3\u63A5\u5F37\u5316");
+        } else {
+          rawDmg = 1;
+          extraTag = "\u5F15\u5BC4";
+        }
+        break;
+      }
+      case "kisei":
+        rawDmg = 2;
+        extraTag = "\u5C01\u3058";
+        break;
+      case "water_drinker":
+        rawDmg = 2;
+        extraTag = "\u7121\u529B\u5316";
+        break;
+      case "karaage":
+      case "uyu":
+      case "hard_rice":
+      case "turmeric":
+        rawDmg = 2;
+        break;
+      case "neko":
+        rawDmg = 1;
+        extraTag = "\u7A81\u9032";
+        break;
+      case "nafuda":
+        rawDmg = 1;
+        extraTag = "\u5165\u66FF";
+        break;
+      case "dangan":
+        rawDmg = 3;
+        break;
+      case "turmeric_rice": {
+        if (actor.isCurry) {
+          rawDmg = 3;
+        } else {
+          const chougou = isChougouActive(st, actor);
+          const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+          rawDmg = 1 + bonus;
+          if (chougou) {
+            extraTag = "\u5909\u8EAB";
+            if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+          }
+        }
+        break;
+      }
+      case "spicy_thali": {
+        const chougou = isChougouActive(st, actor);
+        if (chougou) {
+          const bonus = getChougouDamageBonusAt(st, actor, actor.x, actor.y);
+          rawDmg = 3 + bonus;
+          isAoe = true;
+          reasons.push("\u8ABF\u5408\u7BC4\u56F2");
+          if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      }
+      case "second_day_pot": {
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = 2 + bonus;
+        if (chougou) {
+          extraTag = "\u62BC\u51FA";
+          if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        }
+        break;
+      }
+      case "rakkyo":
+        if (target.isCurry) {
+          rawDmg = 4;
+          reasons.push("\uFF76\uFF9A\uFF70\u7279\u52B9");
+        } else if (target.hp >= 6) {
+          rawDmg = 4;
+          reasons.push("HP6\u7279\u52B9");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      case "empty_retort": {
+        const rx = opts?.rushDest?.x ?? actor.x;
+        const ry = opts?.rushDest?.y ?? actor.y;
+        const chougou = isChougouActiveAt(st, actor, rx, ry);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, rx, ry) : 0;
+        rawDmg = (chougou ? 2 : 1) + bonus;
+        if (chougou) reasons.push("\u8ABF\u5408+1");
+        if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        extraTag = "\u7A81\u9032";
+        break;
+      }
+      case "instant_coffee": {
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = (chougou ? 2 : 1) + bonus;
+        if (chougou) {
+          reasons.push("\u8ABF\u5408+1");
+          extraTag = "\u7E1B";
+          if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        }
+        break;
+      }
+      case "wrong_ratio": {
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = 2 + bonus;
+        if (chougou) {
+          extraTag = "\u62BC\u51FA";
+          if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        }
+        break;
+      }
+      case "big_naan": {
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = 1 + bonus;
+        if (chougou) {
+          extraTag = "\u81EA\u56DE\u5FA9";
+          if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        }
+        break;
+      }
+      case "garam_masala": {
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = (chougou ? 4 : 3) + bonus;
+        if (chougou) reasons.push("\u8ABF\u5408+1");
+        if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
+        break;
+      }
+      case "spice_100": {
+        if (actor.hp <= 2) {
+          rawDmg = 3;
+          reasons.push("\u80CC\u6C34+1");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      }
+      default:
+        rawDmg = 1;
+    }
+    let finalDmg = rawDmg;
+    if (isAoe && finalDmg > 0) {
+      const kekkai = aliveUnits(st, target.side).find(
+        (a) => a.cardId === "kekkai" && a.uid !== target.uid && a.x === target.x && !isPassiveDisabled(a)
+      );
+      if (kekkai) {
+        finalDmg = 0;
+        reasons.length = 0;
+        reasons.push("\u7D50\u754C\u7121\u52B9");
+      }
+    }
+    if (finalDmg > 0 && hasAdjacentBurntOnion(st, target)) {
+      finalDmg = Math.max(0, finalDmg - 1);
+      reasons.unshift("\u7389\u306D\u304E-1");
+    }
+    const hpAfter = Math.max(0, target.hp - finalDmg);
+    return {
+      kind: "damage",
+      amount: finalDmg,
+      rawAmount: rawDmg,
+      targetHpBefore: target.hp,
+      targetHpAfter: hpAfter,
+      targetMaxHp: target.maxhp,
+      isLethal: finalDmg > 0 && hpAfter <= 0,
+      reasons,
+      extraTag
+    };
+  }
+  function predictActionOnCell(st, actor, action, cellX, cellY) {
+    if (action.type !== "ACTIVE") return null;
+    const targetAtCell = unitAt(st, cellX, cellY);
+    if (!targetAtCell || targetAtCell.uid === actor.uid) {
+      if ((actor.cardId === "neko" || actor.cardId === "empty_retort") && action.targetUid) {
+        const rushTarget = st.units.find((u) => u.uid === action.targetUid && u.hp > 0);
+        if (rushTarget && action.x !== void 0 && action.y !== void 0) {
+          return predictUnitTargetOutcome(st, actor, rushTarget, {
+            rushDest: { x: action.x, y: action.y }
+          });
+        }
+      }
+      return null;
+    }
+    const rushDest = (actor.cardId === "neko" || actor.cardId === "empty_retort") && action.x !== void 0 && action.y !== void 0 ? { x: action.x, y: action.y } : void 0;
+    return predictUnitTargetOutcome(st, actor, targetAtCell, { rushDest });
+  }
+  function classifyActiveVfx(cardId, kind, fromX, fromY, toX, toY) {
+    if (kind === "transform") return "transform";
+    if (kind === "aoe") return "aoe";
+    if (kind === "heal") return "heal";
+    if (kind === "seal") return "seal";
+    if (kind === "trap") return "trap";
+    if (kind === "swap") return "swap";
+    if (kind === "charge") return "charge";
+    if (kind === "push") return "push";
+    if (kind === "pull") return "pull";
+    if (kind === "passive") return "passive";
+    if (cardId === "ham" || cardId === "uyu" || cardId === "ishi" || cardId === "burnt_onion" || cardId === "second_day_pot") {
+      return "shot";
+    }
+    if (cardId === "instant_coffee" || cardId === "water_drinker" || cardId === "fukujinzuke" || cardId === "kisei") {
+      if (toX !== void 0 && toY !== void 0 && Math.abs(toX - fromX) + Math.abs(toY - fromY) >= 2) {
+        return kind === "seal" ? "seal" : "shot";
+      }
+    }
+    return "slash";
+  }
+  function getHpBarState(hp, maxhp) {
+    if (hp <= 0) return "low";
+    const ratio = maxhp > 0 ? hp / maxhp : 0;
+    if (hp <= 1 || ratio <= 0.35) return "low";
+    if (ratio <= 0.65) return "mid";
+    return "high";
+  }
+  function renderBoardRangeOverlaySVG(opts) {
+    const { origin, rangeCells, blindSpotCells, shapeKind, isEnemy, flipped } = opts;
+    if (!origin || rangeCells.size === 0 && blindSpotCells.size === 0) return "";
+    const toVis = (x, y) => ({
+      vx: flipped ? BOARD_W - 1 - x : x,
+      vy: flipped ? BOARD_H - 1 - y : y
+    });
+    const cellW = 100;
+    const cellH = 100;
+    const oVis = toVis(origin.x, origin.y);
+    const ox = oVis.vx * cellW + cellW / 2;
+    const oy = oVis.vy * cellH + cellH / 2;
+    const lines = [];
+    const contourCls = isEnemy ? "range-contour is-enemy" : "range-contour";
+    const inset = 5;
+    for (const key of rangeCells) {
+      const [x, y] = key.split(",").map(Number);
+      const { vx, vy } = toVis(x, y);
+      const left = vx * cellW + inset;
+      const right = (vx + 1) * cellW - inset;
+      const top = vy * cellH + inset;
+      const bottom = (vy + 1) * cellH - inset;
+      const upKey = `${x},${flipped ? y + 1 : y - 1}`;
+      const downKey = `${x},${flipped ? y - 1 : y + 1}`;
+      const leftKey = `${flipped ? x + 1 : x - 1},${y}`;
+      const rightKey = `${flipped ? x - 1 : x + 1},${y}`;
+      if (!rangeCells.has(upKey)) {
+        lines.push(`<line x1="${left}" y1="${top}" x2="${right}" y2="${top}" class="${contourCls}"/>`);
+      }
+      if (!rangeCells.has(downKey)) {
+        lines.push(`<line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" class="${contourCls}"/>`);
+      }
+      if (!rangeCells.has(leftKey)) {
+        lines.push(`<line x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="${contourCls}"/>`);
+      }
+      if (!rangeCells.has(rightKey)) {
+        lines.push(`<line x1="${right}" y1="${top}" x2="${right}" y2="${bottom}" class="${contourCls}"/>`);
+      }
+    }
+    const rayCls = isEnemy ? "range-ray is-enemy" : "range-ray";
+    if (shapeKind === "diag_front2" || shapeKind === "col_front2" || shapeKind === "front_row3") {
+      for (const key of rangeCells) {
+        const [tx, ty] = key.split(",").map(Number);
+        const tVis = toVis(tx, ty);
+        const tcx = tVis.vx * cellW + cellW / 2;
+        const tcy = tVis.vy * cellH + cellH / 2;
+        lines.push(`<line x1="${ox}" y1="${oy}" x2="${tcx}" y2="${tcy}" class="${rayCls}"/>`);
+      }
+    } else if (shapeKind === "col_and_adj") {
+      let minVy = oVis.vy;
+      let maxVy = oVis.vy;
+      for (const key of rangeCells) {
+        const [tx, ty] = key.split(",").map(Number);
+        if (tx === origin.x) {
+          const { vy } = toVis(tx, ty);
+          if (vy < minVy) minVy = vy;
+          if (vy > maxVy) maxVy = vy;
+        }
+      }
+      if (minVy !== maxVy) {
+        lines.push(
+          `<line x1="${ox}" y1="${minVy * cellH + 18}" x2="${ox}" y2="${maxVy * cellH + cellH - 18}" class="${rayCls}"/>`
+        );
+      }
+    }
+    if (blindSpotCells.size > 0) {
+      for (const key of blindSpotCells) {
+        const [x, y] = key.split(",").map(Number);
+        const { vx, vy } = toVis(x, y);
+        const left = vx * cellW + 6;
+        const right = (vx + 1) * cellW - 6;
+        const top = vy * cellH + 6;
+        const bottom = (vy + 1) * cellH - 6;
+        const upKey = `${x},${flipped ? y + 1 : y - 1}`;
+        const downKey = `${x},${flipped ? y - 1 : y + 1}`;
+        const leftKey = `${flipped ? x + 1 : x - 1},${y}`;
+        const rightKey = `${flipped ? x - 1 : x + 1},${y}`;
+        if (!blindSpotCells.has(upKey)) {
+          lines.push(`<line x1="${left}" y1="${top}" x2="${right}" y2="${top}" class="blindspot-contour"/>`);
+        }
+        if (!blindSpotCells.has(downKey)) {
+          lines.push(`<line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" class="blindspot-contour"/>`);
+        }
+        if (!blindSpotCells.has(leftKey)) {
+          lines.push(`<line x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="blindspot-contour"/>`);
+        }
+        if (!blindSpotCells.has(rightKey)) {
+          lines.push(`<line x1="${right}" y1="${top}" x2="${right}" y2="${bottom}" class="blindspot-contour"/>`);
+        }
+      }
+    }
+    return `<svg class="board-range-svg" viewBox="0 0 ${BOARD_W * cellW} ${BOARD_H * cellH}" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`;
+  }
+  function renderCardRangePreviewSVG(cardId) {
+    const card = getCard(cardId);
+    const ux = 1;
+    const uy = 3;
+    const rangeSet = /* @__PURE__ */ new Set();
+    const blindSet = /* @__PURE__ */ new Set();
+    const add = (set, x, y) => {
+      if (x >= 0 && x < 3 && y >= 0 && y < 5) set.add(`${x},${y}`);
+    };
+    switch (cardId) {
+      case "maap":
+      case "soutou":
+      case "kekkai":
+      case "celebu":
+      case "taakaku":
+      case "dangan":
+      case "wrong_ratio":
+      case "big_naan":
+      case "garam_masala":
+        add(rangeSet, ux, uy - 1);
+        break;
+      case "spicy_thali":
+        add(rangeSet, ux, uy - 1);
+        add(rangeSet, ux - 1, uy - 1);
+        add(rangeSet, ux + 1, uy - 1);
+        break;
+      case "sasaki":
+      case "sokudo":
+      case "karaage":
+      case "turmeric_rice":
+      case "rakkyo":
+      case "hard_rice":
+      case "turmeric":
+      case "spice_100":
+        add(rangeSet, ux, uy - 1);
+        add(rangeSet, ux, uy + 1);
+        add(rangeSet, ux - 1, uy);
+        add(rangeSet, ux + 1, uy);
+        break;
+      case "ham":
+        for (let y = 0; y < 5; y++) {
+          for (let x = 0; x < 3; x++) {
+            const d = Math.abs(x - ux) + Math.abs(y - uy);
+            if (d >= 3 && d <= 4) add(rangeSet, x, y);
+            else if (d >= 1 && d <= 2) add(blindSet, x, y);
+          }
+        }
+        break;
+      case "wani":
+      case "free_naan":
+        for (let y = 0; y < 5; y++) if (y !== uy) add(rangeSet, ux, y);
+        add(rangeSet, ux - 1, uy);
+        add(rangeSet, ux + 1, uy);
+        break;
+      case "kisei":
+      case "fukujinzuke":
+      case "water_drinker":
+      case "instant_coffee":
+        for (let y = 0; y < 5; y++) {
+          for (let x = 0; x < 3; x++) {
+            const d = Math.abs(x - ux) + Math.abs(y - uy);
+            if (d >= 1 && d <= 2) add(rangeSet, x, y);
+          }
+        }
+        break;
+      case "uyu":
+        add(rangeSet, 2, 1);
+        add(blindSet, 0, 2);
+        add(blindSet, 1, 2);
+        break;
+      case "ishi":
+      case "second_day_pot":
+      case "burnt_onion":
+        add(rangeSet, ux, uy - 1);
+        add(rangeSet, ux, uy - 2);
+        break;
+      case "neko":
+      case "empty_retort":
+        add(rangeSet, ux, uy - 1);
+        add(rangeSet, ux - 1, uy);
+        add(rangeSet, ux + 1, uy);
+        add(rangeSet, ux, uy + 1);
+        add(rangeSet, ux, uy - 2);
+        add(rangeSet, ux - 1, uy - 1);
+        add(rangeSet, ux + 1, uy - 1);
+        break;
+      default:
+        for (let y = 0; y < 5; y++) {
+          for (let x = 0; x < 3; x++) {
+            if (!(x === ux && y === uy)) add(rangeSet, x, y);
+          }
+        }
+        break;
+    }
+    const originX = cardId === "uyu" ? 0 : ux;
+    const originY = uy;
+    const cw = 15;
+    const ch = 13;
+    const pad = 3;
+    const w = pad * 2 + cw * 3;
+    const h = pad * 2 + ch * 5;
+    let cells = "";
+    for (let y = 0; y < 5; y++) {
+      for (let x = 0; x < 3; x++) {
+        const rx = pad + x * cw;
+        const ry = pad + y * ch;
+        const k = `${x},${y}`;
+        const isOrigin = x === originX && y === originY;
+        const cls = isOrigin ? "rp-cell is-origin" : rangeSet.has(k) ? cardId === "doctor" || cardId === "sweet_lassi" ? "rp-cell is-heal" : "rp-cell is-range" : blindSet.has(k) ? "rp-cell is-blind" : "rp-cell";
+        cells += `<rect x="${rx + 0.8}" y="${ry + 0.8}" width="${cw - 1.6}" height="${ch - 1.6}" rx="1.5" class="${cls}"/>`;
+        if (isOrigin) {
+          const cx = rx + cw / 2;
+          const cy = ry + ch / 2;
+          cells += `<polygon points="${cx},${cy - 4} ${cx + 4},${cy - 1} ${cx + 3.2},${cy + 4} ${cx - 3.2},${cy + 4} ${cx - 4},${cy - 1}" class="rp-piece"/>`;
+        } else if (blindSet.has(k)) {
+          cells += `<line x1="${rx + 3}" y1="${ry + 3}" x2="${rx + cw - 3}" y2="${ry + ch - 3}" class="rp-blind-x"/>`;
+          cells += `<line x1="${rx + cw - 3}" y1="${ry + 3}" x2="${rx + 3}" y2="${ry + ch - 3}" class="rp-blind-x"/>`;
+        }
+      }
+    }
+    return `<svg class="range-preview-svg ${card.threat ? "is-threat" : ""}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="3" class="rp-frame"/>${cells}</svg>`;
   }
 
   // src/data/glossary.ts
@@ -9150,13 +10128,16 @@
       const card = getCard(item.cardId);
       sfx.playActiveCutin(item.isThreat);
       const cutinSideLabel = item.side === localSide() ? "\u81EA\u8ECD" : isOnlineMode() ? `\u6575\u8ECD ${opponentShortLabel()}` : "\u6575\u8ECD CPU";
+      const vfxCls = item.vfxArchetype ? `vfx-${item.vfxArchetype}` : "";
+      const artSrc = item.vfxArchetype === "transform" && item.cardId === "turmeric_rice" ? CURRY_TRANSFORMED_ART : card.artPath;
       host.innerHTML = `
-      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? "is-threat" : ""} kind-${item.kind}">
-        <div class="cutin-art"><img src="${card.artPath}" alt="${escapeHtml(item.cardName)}"></div>
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? "is-threat" : ""} kind-${item.kind} ${vfxCls}">
+        <div class="cutin-motif" aria-hidden="true"></div>
+        <div class="cutin-art"><img src="${artSrc}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
           <div class="cutin-meta">
             <span class="cutin-side-pill">${escapeHtml(cutinSideLabel)}</span>
-            <span>${item.kind === "passive" ? "\u30D1\u30C3\u30B7\u30D6\u767A\u52D5" : "\u52B9\u679C\u767A\u52D5"}</span>
+            <span>${item.kind === "passive" ? "\u30D1\u30C3\u30B7\u30D6\u767A\u52D5" : item.vfxArchetype === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\u9032\u884C" : "\u52B9\u679C\u767A\u52D5"}</span>
           </div>
           <div class="cutin-card-name">${escapeHtml(item.cardName)}</div>
           <div class="cutin-effect-name">${escapeHtml(item.effectName)}</div>
@@ -9206,6 +10187,14 @@
     const cutins = [];
     for (const ev of events) {
       if (ev.type === "active_use") {
+        const vfxArchetype = classifyActiveVfx(
+          ev.cardId,
+          ev.kind,
+          ev.fromX,
+          ev.fromY,
+          ev.toX,
+          ev.toY
+        );
         cutins.push({
           side: ev.side,
           cardId: ev.cardId,
@@ -9213,7 +10202,8 @@
           effectName: ev.effectName,
           isThreat: !!ev.isThreat,
           stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou),
-          kind: ev.kind || "attack"
+          kind: ev.kind || "attack",
+          vfxArchetype
         });
       } else if (ev.type === "passive_trigger") {
         cutins.push({
@@ -9223,7 +10213,8 @@
           effectName: ev.effectName,
           isThreat: false,
           stampLabel: "\u5E38\u6642",
-          kind: "passive"
+          kind: "passive",
+          vfxArchetype: ev.cardId === "taakaku" ? "aoe" : "passive"
         });
       } else if (ev.type === "deploy") {
         cutins.push({
@@ -9233,7 +10224,8 @@
           effectName: "\u63A7\u3048\u304B\u3089\u6700\u5F8C\u5217\u3078\u51FA\u6483\uFF01",
           isThreat: !!ev.isThreat,
           stampLabel: "\u51FA\u6483",
-          kind: "rush"
+          kind: "rush",
+          vfxArchetype: "slash"
         });
       } else if (ev.type === "trap_trigger") {
         const victim = prevUnits.find((u) => u.uid === ev.uid);
@@ -9246,8 +10238,24 @@
           effectName: isCorridor ? "\u7F60\u767A\u52D5\uFF01\uFF082\u30C0\u30E1\uFF0B1\u30DE\u30B9\u62BC\u51FA\uFF09" : "\u7F60\u767A\u52D5\uFF01\uFF083\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF\uFF09",
           isThreat: false,
           stampLabel: "\u7F60\u767A\u52D5",
-          kind: "trap"
+          kind: "trap",
+          vfxArchetype: "trap"
         });
+      } else if (ev.type === "sasaki_count") {
+        const sasakiU = ui.game.units.find((u) => u.uid === ev.uid) ?? prevUnits.find((u) => u.uid === ev.uid);
+        if (sasakiU) {
+          const dots = "\u25CF".repeat(ev.count) + "\u25CB".repeat(Math.max(0, 3 - ev.count));
+          cutins.push({
+            side: sasakiU.side,
+            cardId: "sasaki",
+            cardName: "\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC",
+            effectName: ev.count >= 3 ? `\u4E2D\u592E\u5217\u5236\u5727 ${dots}\uFF08\u7279\u6B8A\u52DD\u5229\u9054\u6210\uFF01\uFF09` : `\u4E2D\u592E\u5217\u30AB\u30A6\u30F3\u30C8\u9032\u884C ${dots}\uFF08${ev.count}/3\uFF09`,
+            isThreat: true,
+            stampLabel: `${ev.count}/3`,
+            kind: "passive",
+            vfxArchetype: "sasaki"
+          });
+        }
       }
     }
     if (cutins.length > 0) {
@@ -9459,6 +10467,132 @@
         );
       }
     }
+    const activeVfx = activeEv && activeEv.type === "active_use" ? classifyActiveVfx(
+      activeEv.cardId,
+      activeEv.kind,
+      activeEv.fromX,
+      activeEv.fromY,
+      activeEv.toX,
+      activeEv.toY
+    ) : null;
+    const spawnSlashFx = (cx, cy, size, heavy) => {
+      const r = size * (heavy ? 0.56 : 0.44);
+      addSvgEl(svg, "path", {
+        d: `M ${cx - r} ${cy - r * 0.72} Q ${cx + r * 0.14} ${cy - r * 0.12} ${cx + r} ${cy + r * 0.78}`,
+        stroke: "#171a2e",
+        "stroke-width": heavy ? 11 : 8,
+        class: "fx-slash-arc"
+      });
+      addSvgEl(svg, "path", {
+        d: `M ${cx - r} ${cy - r * 0.72} Q ${cx + r * 0.14} ${cy - r * 0.12} ${cx + r} ${cy + r * 0.78}`,
+        stroke: "#e2553f",
+        "stroke-width": heavy ? 7 : 5,
+        class: "fx-slash-arc"
+      });
+      addSvgEl(svg, "path", {
+        d: `M ${cx - r * 0.78} ${cy - r * 0.55} Q ${cx + r * 0.1} ${cy - r * 0.1} ${cx + r * 0.8} ${cy + r * 0.6}`,
+        stroke: "#f2b648",
+        "stroke-width": heavy ? 2.6 : 2,
+        class: "fx-slash-arc"
+      });
+      if (heavy) {
+        addSvgEl(svg, "path", {
+          d: `M ${cx + r * 0.85} ${cy - r * 0.65} Q ${cx - r * 0.08} ${cy + r * 0.05} ${cx - r * 0.85} ${cy + r * 0.68}`,
+          stroke: "#e2553f",
+          "stroke-width": 4.5,
+          class: "fx-slash-arc"
+        });
+      }
+    };
+    const spawnShotFx = (ax, ay, tx, ty, cellSize, isPull) => {
+      addSvgEl(svg, "circle", {
+        cx: ax,
+        cy: ay,
+        r: cellSize * 0.24,
+        stroke: isPull ? "#f2b648" : "#e2553f",
+        class: "fx-ring"
+      });
+      addSvgEl(svg, "line", {
+        x1: ax,
+        y1: ay,
+        x2: tx,
+        y2: ty,
+        stroke: "#171a2e",
+        "stroke-width": 8,
+        "stroke-dasharray": isPull ? "8 5" : "none",
+        class: "fx-trail-line"
+      });
+      addSvgEl(svg, "line", {
+        x1: ax,
+        y1: ay,
+        x2: tx,
+        y2: ty,
+        stroke: isPull ? "#f2b648" : "#e2553f",
+        "stroke-width": 4.5,
+        "stroke-dasharray": isPull ? "8 5" : "none",
+        class: "fx-trail-line"
+      });
+      const angle = Math.atan2(ty - ay, tx - ax) * 180 / Math.PI;
+      const bolt = document.createElement("div");
+      bolt.className = `fx-shot-bolt ${isPull ? "is-pull" : ""}`;
+      bolt.style.left = `${ax}px`;
+      bolt.style.top = `${ay}px`;
+      fxLayer.appendChild(bolt);
+      trackAnim(
+        bolt,
+        [
+          { transform: `translate(-50%, -50%) rotate(${angle}deg) scale(0.7)`, opacity: 1 },
+          {
+            transform: `translate(${tx - ax}px, ${ty - ay}px) translate(-50%, -50%) rotate(${angle}deg) scale(1.15)`,
+            opacity: 1,
+            offset: 0.85
+          },
+          {
+            transform: `translate(${tx - ax}px, ${ty - ay}px) translate(-50%, -50%) rotate(${angle}deg) scale(0.4)`,
+            opacity: 0
+          }
+        ],
+        { duration: ms(220), easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" }
+      );
+      scheduleAnimTimer(() => bolt.remove(), ms(260));
+      const sr = cellSize * 0.34;
+      const pts = [];
+      for (let i = 0; i < 8; i++) {
+        const ang = i * Math.PI / 4;
+        const rad = i % 2 === 0 ? sr : sr * 0.44;
+        pts.push(`${(tx + Math.cos(ang) * rad).toFixed(1)},${(ty + Math.sin(ang) * rad).toFixed(1)}`);
+      }
+      addSvgEl(svg, "polygon", {
+        points: pts.join(" "),
+        fill: "#f2b648",
+        stroke: "#e2553f",
+        "stroke-width": 2.5,
+        class: "fx-burst-poly"
+      });
+    };
+    const spawnAoeBurstAt = (cx, cy, size) => {
+      const r = size * 0.46;
+      const pts = [];
+      for (let i = 0; i < 12; i++) {
+        const ang = i * Math.PI / 6;
+        const rad = i % 2 === 0 ? r : r * 0.56;
+        pts.push(`${(cx + Math.cos(ang) * rad).toFixed(1)},${(cy + Math.sin(ang) * rad).toFixed(1)}`);
+      }
+      addSvgEl(svg, "polygon", {
+        points: pts.join(" "),
+        fill: "rgba(226, 85, 63, 0.42)",
+        stroke: "#f2b648",
+        "stroke-width": 3,
+        class: "fx-burst-poly"
+      });
+      addSvgEl(svg, "circle", {
+        cx,
+        cy,
+        r: size * 0.44,
+        stroke: "#e2553f",
+        class: "fx-ring"
+      });
+    };
     if (hasActiveAttack && activeEv && activeEv.type === "active_use" && activeEv.toX !== void 0 && activeEv.toY !== void 0) {
       const attackerX = isRush && moveEv && moveEv.type === "move" ? moveEv.toX : activeEv.fromX;
       const attackerY = isRush && moveEv && moveEv.type === "move" ? moveEv.toY : activeEv.fromY;
@@ -9469,7 +10603,7 @@
         const vx = tPos.cx - aPos.cx;
         const vy = tPos.cy - aPos.cy;
         const dist = Math.hypot(vx, vy) || 1;
-        const lungeDist = Math.min(26, dist * 0.38);
+        const lungeDist = activeVfx === "shot" ? Math.min(12, dist * 0.16) : Math.min(26, dist * 0.38);
         const lx = vx / dist * lungeDist;
         const ly = vy / dist * lungeDist;
         const lungeDelay = isRush ? ms(290) : ms(110);
@@ -9490,28 +10624,212 @@
             }
           );
         }
-        const manhattanDist = Math.abs(activeEv.toX - attackerX) + Math.abs(activeEv.toY - attackerY);
+        const cellSize = Math.min(tPos.w, tPos.h);
+        const maxDmg = dmgEvents.reduce(
+          (mx, d) => d.type === "damage" ? Math.max(mx, d.amount) : mx,
+          0
+        );
         scheduleAnimTimer(() => {
-          if (manhattanDist >= 2) {
-            addSvgEl(svg, "line", {
-              x1: aPos.cx,
-              y1: aPos.cy,
-              x2: tPos.cx,
-              y2: tPos.cy,
-              stroke: activeEv.kind === "pull" ? "#f2b648" : "#e2553f",
-              "stroke-width": activeEv.kind === "pull" ? 4 : 5,
-              "stroke-dasharray": activeEv.kind === "pull" ? "6 4" : "none",
-              class: "fx-trail-line"
+          if (activeVfx === "aoe") {
+            const fy = activeEv.toY;
+            for (const dx of [-1, 0, 1]) {
+              const cxCell = activeEv.fromX + dx;
+              if (!inBoard(cxCell, fy)) continue;
+              const cPos = getCellCenter(boardEl, cxCell, fy);
+              if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h));
+            }
+            spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, "\u7BC4\u56F2\u7206\u767A", "push");
+          } else if (activeVfx === "shot" || activeVfx === "pull") {
+            spawnShotFx(aPos.cx, aPos.cy, tPos.cx, tPos.cy, cellSize, activeVfx === "pull");
+          } else {
+            spawnSlashFx(tPos.cx, tPos.cy, cellSize, maxDmg >= 3);
+            addSvgEl(svg, "circle", {
+              cx: tPos.cx,
+              cy: tPos.cy,
+              r: cellSize * 0.36,
+              stroke: "#e2553f",
+              class: "fx-ring"
             });
           }
-          addSvgEl(svg, "circle", {
-            cx: tPos.cx,
-            cy: tPos.cy,
-            r: Math.min(tPos.w, tPos.h) * 0.36,
-            stroke: "#e2553f",
-            class: "fx-ring"
-          });
         }, lungeDelay + ms(70));
+      }
+    }
+    const taakakuPassive = events.find(
+      (e) => e.type === "passive_trigger" && e.cardId === "taakaku"
+    );
+    if (taakakuPassive) {
+      scheduleAnimTimer(() => {
+        for (let x = 0; x < BOARD_W; x++) {
+          const cPos = getCellCenter(boardEl, x, CENTER_ROW);
+          if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h) * 0.85);
+        }
+      }, ms(140));
+    }
+    for (const ev of events) {
+      if (ev.type === "curry_transform") {
+        const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+        const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+        const el = boardEl.querySelector(`.piece-wrap[data-uid="${ev.uid}"]`);
+        if (pos) {
+          const size = Math.min(pos.w, pos.h);
+          scheduleAnimTimer(() => {
+            const pts = [];
+            for (let i = 0; i < 16; i++) {
+              const ang = i * Math.PI / 8;
+              const rad = i % 2 === 0 ? size * 0.56 : size * 0.32;
+              pts.push(`${(pos.cx + Math.cos(ang) * rad).toFixed(1)},${(pos.cy + Math.sin(ang) * rad).toFixed(1)}`);
+            }
+            addSvgEl(svg, "polygon", {
+              points: pts.join(" "),
+              fill: "rgba(242, 182, 72, 0.52)",
+              stroke: "#e2553f",
+              "stroke-width": 2.5,
+              class: "fx-burst-poly"
+            });
+            addSvgEl(svg, "circle", {
+              cx: pos.cx,
+              cy: pos.cy,
+              r: size * 0.48,
+              stroke: "#f2b648",
+              class: "fx-ring"
+            });
+            spawnFxTag(
+              fxLayer,
+              pos.cx,
+              pos.cy - 14,
+              ev.fullHeal ? "\u30AB\u30EC\u30FC\u5909\u8EAB\u30FB\u5168\u56DE\u5FA9\uFF01" : "\u30AB\u30EC\u30FC\u5909\u8EAB\uFF01",
+              "transform"
+            );
+          }, ms(120));
+        }
+        if (el) {
+          trackAnim(
+            el,
+            [
+              { transform: "scale(0.82)", filter: "brightness(1.4) drop-shadow(0 0 12px #f2b648)" },
+              { transform: "scale(1.22)", filter: "brightness(1.6) drop-shadow(0 0 14px #e2553f)", offset: 0.48 },
+              { transform: "scale(1)", filter: "none" }
+            ],
+            { duration: ms(520), delay: ms(80), easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+          );
+        }
+      } else if (ev.type === "sasaki_count") {
+        const uCur = ui.game.units.find((u) => u.uid === ev.uid) ?? prevUnits.find((u) => u.uid === ev.uid);
+        const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+        if (pos) {
+          const size = Math.min(pos.w, pos.h);
+          scheduleAnimTimer(() => {
+            addSvgEl(svg, "circle", {
+              cx: pos.cx,
+              cy: pos.cy,
+              r: size * 0.44,
+              stroke: "#f2b648",
+              class: "fx-ring"
+            });
+            addSvgEl(svg, "circle", {
+              cx: pos.cx,
+              cy: pos.cy,
+              r: size * 0.28,
+              stroke: "#e2553f",
+              class: "fx-ring"
+            });
+            const dots = "\u25CF".repeat(ev.count) + "\u25CB".repeat(Math.max(0, 3 - ev.count));
+            spawnFxTag(
+              fxLayer,
+              pos.cx,
+              pos.cy - 16,
+              ev.count >= 3 ? `\u7279\u6B8A\u52DD\u5229 ${dots}` : `\u4E2D\u592E ${dots}`,
+              "sasaki"
+            );
+          }, ms(140));
+        }
+      } else if (ev.type === "status") {
+        const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+        const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+        if (pos) {
+          const size = Math.min(pos.w, pos.h);
+          scheduleAnimTimer(() => {
+            if (ev.status === "charged") {
+              addSvgEl(svg, "circle", {
+                cx: pos.cx,
+                cy: pos.cy,
+                r: size * 0.42,
+                stroke: "#f2b648",
+                class: "fx-ring"
+              });
+              spawnFxTag(fxLayer, pos.cx, pos.cy - 10, "\u6E9C\u3081\u5B8C\u4E86", "warp");
+            } else {
+              const r = size * 0.34;
+              const col = ev.status === "buffSealed" ? "#6cc8bd" : "#e2553f";
+              addSvgEl(svg, "line", {
+                x1: pos.cx - r,
+                y1: pos.cy - r,
+                x2: pos.cx + r,
+                y2: pos.cy + r,
+                stroke: "#171a2e",
+                "stroke-width": 7,
+                class: "fx-seal-bar"
+              });
+              addSvgEl(svg, "line", {
+                x1: pos.cx + r,
+                y1: pos.cy - r,
+                x2: pos.cx - r,
+                y2: pos.cy + r,
+                stroke: col,
+                "stroke-width": 4,
+                class: "fx-seal-bar"
+              });
+              const label = ev.status === "sealed" ? "\u52B9\u679C\u5C01\u3058" : ev.status === "buffSealed" ? "\u5F37\u5316\u5C01\u3058" : "\u79FB\u52D5\u4E0D\u53EF";
+              spawnFxTag(fxLayer, pos.cx, pos.cy + 14, label, "seal");
+            }
+          }, ms(180));
+        }
+      } else if (ev.type === "trap_set" || ev.type === "trap_trigger") {
+        const pos = getCellCenter(boardEl, ev.x, ev.y);
+        if (pos) {
+          const r = Math.min(pos.w, pos.h) * 0.36;
+          const isTrig = ev.type === "trap_trigger";
+          scheduleAnimTimer(() => {
+            for (const ox of [-r * 0.6, 0, r * 0.6]) {
+              addSvgEl(svg, "line", {
+                x1: pos.cx + ox,
+                y1: pos.cy - r,
+                x2: pos.cx + ox,
+                y2: pos.cy + r,
+                stroke: isTrig ? "#e2553f" : "#171a2e",
+                "stroke-width": isTrig ? 4 : 3,
+                class: "fx-seal-bar"
+              });
+            }
+            addSvgEl(svg, "rect", {
+              x: pos.cx - r,
+              y: pos.cy - r,
+              width: r * 2,
+              height: r * 2,
+              fill: "none",
+              stroke: isTrig ? "#f2b648" : "#e2553f",
+              "stroke-width": 3,
+              class: "fx-seal-bar"
+            });
+            spawnFxTag(fxLayer, pos.cx, pos.cy - 12, isTrig ? "\u7F60\u767A\u52D5\uFF01" : "\u7F60\u8A2D\u7F6E", "trap");
+          }, ms(isTrig ? 80 : 140));
+        }
+      } else if (ev.type === "kekkai_block") {
+        const uCur = ui.game.units.find((u) => u.uid === ev.uid);
+        const pos = uCur ? getCellCenter(boardEl, uCur.x, uCur.y) : null;
+        if (pos) {
+          const r = Math.min(pos.w, pos.h) * 0.42;
+          scheduleAnimTimer(() => {
+            addSvgEl(svg, "circle", {
+              cx: pos.cx,
+              cy: pos.cy,
+              r,
+              stroke: "#6cc8bd",
+              class: "fx-ring"
+            });
+            spawnFxTag(fxLayer, pos.cx, pos.cy - 10, "\u7D50\u754C\u9632\u8B77", "swap");
+          }, ms(140));
+        }
       }
     }
     const pushedUids = /* @__PURE__ */ new Set();
@@ -9622,10 +10940,34 @@
       }
     }
     const hitDelay = isRush ? ms(360) : hasActiveAttack ? ms(190) : 0;
+    if (dmgEvents.length > 0) {
+      const hasHeavyOrKill = dmgEvents.some(
+        (d) => d.type === "damage" && (d.amount >= 3 || d.destroyed)
+      );
+      const amp = hasHeavyOrKill ? 4.2 : 2.6;
+      trackAnim(
+        boardEl,
+        [
+          { transform: "translate(0px, 0px)" },
+          { transform: `translate(${-amp}px, ${amp * 0.45}px)`, offset: 0.22 },
+          { transform: `translate(${amp}px, ${-amp * 0.45}px)`, offset: 0.46 },
+          { transform: `translate(${-amp * 0.55}px, ${amp * 0.25}px)`, offset: 0.72 },
+          { transform: "translate(0px, 0px)" }
+        ],
+        { duration: ms(hasHeavyOrKill ? 230 : 170), delay: hitDelay, easing: "ease-out" }
+      );
+    }
     for (const dev of dmgEvents) {
-      if (dev.type !== "damage" || dev.destroyed || pushedUids.has(dev.uid)) continue;
+      if (dev.type !== "damage") continue;
+      const pos = getCellCenter(boardEl, dev.x, dev.y);
       const el = boardEl.querySelector(`.piece-wrap[data-uid="${dev.uid}"]`);
-      if (el) {
+      if (el && !dev.destroyed) {
+        scheduleAnimTimer(() => {
+          el.classList.add("piece-hit-flash");
+          scheduleAnimTimer(() => el.classList.remove("piece-hit-flash"), ms(220));
+        }, hitDelay);
+      }
+      if (!dev.destroyed && !pushedUids.has(dev.uid) && el) {
         trackAnim(
           el,
           [
@@ -9637,6 +10979,38 @@
           ],
           { duration: ms(340), delay: hitDelay, easing: "ease-out" }
         );
+      }
+      if (dev.destroyed && pos) {
+        scheduleAnimTimer(() => {
+          const shardSpecs = [
+            { dx: -32, dy: -26, rot: -68, tone: "wood" },
+            { dx: 30, dy: -28, rot: 74, tone: "vermilion" },
+            { dx: -38, dy: 6, rot: -115, tone: "night" },
+            { dx: 36, dy: 10, rot: 98, tone: "wood" },
+            { dx: -22, dy: 30, rot: -52, tone: "amber" },
+            { dx: 24, dy: 28, rot: 64, tone: "vermilion" },
+            { dx: 0, dy: -36, rot: 35, tone: "wood" }
+          ];
+          for (const s of shardSpecs) {
+            const shard = document.createElement("span");
+            shard.className = `fx-splinter tone-${s.tone}`;
+            shard.style.left = `${pos.cx}px`;
+            shard.style.top = `${pos.cy}px`;
+            fxLayer.appendChild(shard);
+            trackAnim(
+              shard,
+              [
+                { transform: "translate(-50%, -50%) scale(1.1) rotate(0deg)", opacity: 1 },
+                {
+                  transform: `translate(calc(-50% + ${s.dx}px), calc(-50% + ${s.dy}px)) scale(0.45) rotate(${s.rot}deg)`,
+                  opacity: 0
+                }
+              ],
+              { duration: ms(520), easing: "cubic-bezier(0.16, 0.85, 0.35, 1)" }
+            );
+            scheduleAnimTimer(() => shard.remove(), ms(560));
+          }
+        }, hitDelay + ms(90));
       }
     }
     for (const hev of healEvents) {
@@ -9651,7 +11025,36 @@
             stroke: "#6cc8bd",
             class: "fx-ring"
           });
-        }, ms(150));
+          addSvgEl(svg, "circle", {
+            cx: pos.cx,
+            cy: pos.cy,
+            r: Math.min(pos.w, pos.h) * 0.24,
+            stroke: "#f2b648",
+            class: "fx-ring"
+          });
+          for (const [ox, oy, delay] of [
+            [-16, 6, 0],
+            [16, 2, 70],
+            [0, -10, 120]
+          ]) {
+            const cross = document.createElement("span");
+            cross.className = "fx-heal-plus";
+            cross.textContent = "+";
+            cross.style.left = `${pos.cx + ox}px`;
+            cross.style.top = `${pos.cy + oy}px`;
+            fxLayer.appendChild(cross);
+            trackAnim(
+              cross,
+              [
+                { transform: "translate(-50%, 0px) scale(0.7)", opacity: 0 },
+                { transform: "translate(-50%, -14px) scale(1.15)", opacity: 1, offset: 0.35 },
+                { transform: "translate(-50%, -32px) scale(0.85)", opacity: 0 }
+              ],
+              { duration: ms(520), delay: ms(delay), easing: "ease-out" }
+            );
+            scheduleAnimTimer(() => cross.remove(), ms(560 + delay));
+          }
+        }, ms(140));
       }
     }
     if (popLayer && wrapEl && (dmgEvents.length > 0 || healEvents.length > 0)) {
@@ -9893,8 +11296,9 @@
       16: "\u516815\u30DE\u30B9\u7126(-1)",
       18: "\u516815\u30DE\u30B9\u6EC5(-2)"
     };
-    const cdPillHtml = cd.nextRound !== null && cd.roundsRemaining !== null ? `<span class="erosion-cd-pill ${isImminent ? "is-imminent" : ""}">${isImminent ? `\u6B21\u5DE1 ${cd.nextRound}R!` : `\u3042\u3068${cd.roundsRemaining}\u5DE1\u2192${cd.nextRound}R`}</span>` : `<span class="erosion-cd-pill is-max">\u6BCE\u5DE1-2</span>`;
-    const descHtml = cd.nextRound !== null ? `<span class="erosion-preview-swatch ${isImminent ? "is-imminent" : ""}" aria-hidden="true"></span><span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>` : `<span>\u516815\u30DE\u30B9\u6BCE\u5DE12\u30C0\u30E1</span>`;
+    const cdPillHtml = cd.nextRound !== null && cd.roundsRemaining !== null ? `<span class="erosion-cd-pill ${isImminent ? "is-imminent" : ""}">${isImminent ? `\u26A0 \u6B21\u5DE1 ${cd.nextRound}R!` : `\u3042\u3068${cd.roundsRemaining}\u5DE1\u2192${cd.nextRound}R`}</span>` : `<span class="erosion-cd-pill is-max">\u6BCE\u5DE1-2</span>`;
+    const scopeIconHtml = renderErosionScopeIconSVG(cd.nextRound, cd.currentLevel);
+    const descHtml = cd.nextRound !== null ? `${scopeIconHtml}<span>${escapeHtml(nextScopeMap[cd.nextRound] ?? cd.shortText)}</span>` : `${scopeIconHtml}<span>\u516815\u30DE\u30B9\u6BCE\u5DE12\u30C0\u30E1</span>`;
     const roundReadout = st.round >= 18 ? `${st.round}R/MAX` : `${st.round}/18R`;
     return `
     <div class="${hudCls}" title="${escapeHtml(cd.nextSummary)}" data-erosion-round="${st.round}" data-erosion-pct="${pct.toFixed(1)}">
@@ -10104,6 +11508,27 @@
     const shape = getPieceShapeForCard(cardId);
     const displayName = unitDisplayTitle(cardId, opts.isCurry);
     const displayArt = unitArtPath(cardId, opts.isCurry);
+    const curHp = Math.max(0, opts.hp);
+    const maxHp = Math.max(1, opts.maxhp);
+    const hpState = getHpBarState(curHp, maxHp);
+    const predDmg = opts.predictedDamage ?? 0;
+    const predHeal = opts.predictedHeal ?? 0;
+    const hpAfterDmg = Math.max(0, curHp - predDmg);
+    const hpAfterHeal = Math.min(maxHp, curHp + predHeal);
+    const hpSegmentsHtml = Array.from({ length: maxHp }, (_, i) => {
+      const idx = i + 1;
+      let segCls = "hp-seg";
+      if (predDmg > 0 && idx <= curHp && idx > hpAfterDmg) {
+        segCls += " is-will-lose";
+      } else if (predHeal > 0 && idx > curHp && idx <= hpAfterHeal) {
+        segCls += " is-will-heal";
+      } else if (idx <= curHp) {
+        segCls += ` is-filled is-${hpState}`;
+      } else {
+        segCls += " is-empty";
+      }
+      return `<span class="${segCls}"></span>`;
+    }).join("");
     const badges = [];
     if (opts.isCurry) badges.push('<span class="s-badge curry-badge">\u30AB\u30EC\u30FC</span>');
     if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">\u8ABF</span>');
@@ -10120,15 +11545,16 @@
       opts.draggableSlot !== void 0 ? `data-drag-slot="${opts.draggableSlot}" data-drag-card="${cardId}"` : ""
     ].filter(Boolean).join(" ");
     return `
-    <div class="piece-wrap ${opts.selected ? "selected" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
-      <div class="piece ${visualSideClass(side)} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""}" data-shape="${shape}">
+    <div class="piece-wrap ${opts.selected ? "selected" : ""} ${opts.isThreatInspected ? "is-enemy-threat-focus" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
+      <div class="piece ${visualSideClass(side)} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""} hp-state-${hpState}" data-shape="${shape}">
         <div class="piece-top-row">
           <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
           <div class="piece-stat-col">
-            <span class="piece-hp"><span class="piece-hp-heart">\u2665</span>${Math.max(0, opts.hp)}</span>
+            <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">\u2665</span>${curHp}</span>
             ${renderMoveDotsSVG(c.move, "move-dots piece-dots")}
           </div>
         </div>
+        <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? "has-pred-dmg" : ""}" aria-hidden="true">${hpSegmentsHtml}</div>
         <div class="piece-name">${escapeHtml(displayName)}</div>
       </div>
       ${badges.length ? `<div class="status-badges">${badges.join("")}</div>` : ""}
@@ -10357,6 +11783,7 @@
     const moveCells = /* @__PURE__ */ new Map();
     const activeCells = /* @__PURE__ */ new Map();
     const healCells = /* @__PURE__ */ new Map();
+    const predictions = /* @__PURE__ */ new Map();
     const nekoMultiDestCells = /* @__PURE__ */ new Map();
     const nekoDirectEnemyCells = /* @__PURE__ */ new Map();
     const directActives = [];
@@ -10364,8 +11791,14 @@
       unit: null,
       moveCells,
       rangeCells: /* @__PURE__ */ new Set(),
+      blindSpotCells: /* @__PURE__ */ new Set(),
+      passiveCells: /* @__PURE__ */ new Set(),
+      rushStrikeCells: /* @__PURE__ */ new Set(),
+      shapeKind: null,
+      shapeLabel: null,
       activeCells,
       healCells,
+      predictions,
       nekoMultiDestCells,
       nekoDirectEnemyCells,
       selfActive: null,
@@ -10399,8 +11832,14 @@
           unit: u,
           moveCells,
           rangeCells: /* @__PURE__ */ new Set(),
+          blindSpotCells: /* @__PURE__ */ new Set(),
+          passiveCells: /* @__PURE__ */ new Set(),
+          rushStrikeCells: /* @__PURE__ */ new Set(),
+          shapeKind: null,
+          shapeLabel: null,
           activeCells,
           healCells,
+          predictions,
           nekoMultiDestCells,
           nekoDirectEnemyCells,
           selfActive: null,
@@ -10418,12 +11857,20 @@
         const key = `${guide.step.targetX},${guide.step.targetY}`;
         activeCells.set(key, gAct);
         directActives.push(gAct);
+        const pred = predictActionOnCell(st, u, gAct, guide.step.targetX, guide.step.targetY);
+        if (pred) predictions.set(key, pred);
         return {
           unit: u,
           moveCells,
           rangeCells: /* @__PURE__ */ new Set([key]),
+          blindSpotCells: /* @__PURE__ */ new Set(),
+          passiveCells: /* @__PURE__ */ new Set(),
+          rushStrikeCells: /* @__PURE__ */ new Set(),
+          shapeKind: null,
+          shapeLabel: null,
           activeCells,
           healCells,
+          predictions,
           nekoMultiDestCells,
           nekoDirectEnemyCells,
           selfActive: null,
@@ -10447,6 +11894,13 @@
     const moveDisabledReason = card.move === "none" ? "\u79FB\u52D5\u306A\u3057" : u.moveLock > 0 ? "\u7E1B\u30FB\u79FB\u52D5\u4E0D\u53EF" : moves.length === 0 ? "\u79FB\u52D5\u5148\u306A\u3057" : null;
     const canActivate = actives.length > 0;
     const { rangeCells, disabledReason: activeDisabledReason } = getActiveRangeAndReason(st, u, actives);
+    const geom = u.sealed > 0 ? {
+      blindSpotCells: /* @__PURE__ */ new Set(),
+      passiveCells: /* @__PURE__ */ new Set(),
+      rushStrikeCells: /* @__PURE__ */ new Set(),
+      shapeKind: null,
+      shapeLabel: null
+    } : getUnitRangeGeometry(st, u);
     const isDualModeCard = isTrapCard(u.cardId) || isRushCard(u.cardId);
     const hasMoveAndEmptyActive = isDualModeCard && canActivate;
     if (ui.actionSubMode === "move") {
@@ -10560,12 +12014,33 @@
         activeGuideText = "\u5149\u308B\u5BFE\u8C61\u3092\u30BF\u30C3\u30D7\u3067\u767A\u52D5";
       }
     }
+    for (const [k, act] of activeCells.entries()) {
+      const [tx, ty] = k.split(",").map(Number);
+      const pred = predictActionOnCell(st, u, act, tx, ty);
+      if (pred) predictions.set(k, pred);
+    }
+    for (const [k, act] of healCells.entries()) {
+      const [tx, ty] = k.split(",").map(Number);
+      const pred = predictActionOnCell(st, u, act, tx, ty);
+      if (pred) predictions.set(k, pred);
+    }
+    for (const [k, act] of nekoDirectEnemyCells.entries()) {
+      const [tx, ty] = k.split(",").map(Number);
+      const pred = predictActionOnCell(st, u, act, tx, ty);
+      if (pred) predictions.set(k, pred);
+    }
     return {
       unit: u,
       moveCells,
       rangeCells,
+      blindSpotCells: geom.blindSpotCells,
+      passiveCells: geom.passiveCells,
+      rushStrikeCells: geom.rushStrikeCells,
+      shapeKind: geom.shapeKind,
+      shapeLabel: geom.shapeLabel,
       activeCells,
       healCells,
+      predictions,
       nekoMultiDestCells,
       nekoDirectEnemyCells,
       selfActive,
@@ -10764,6 +12239,8 @@
     const tutReading = isTutorialReadingDialogue();
     const tutPlaceSub = isFixedTut ? getTutorialPlacementSubstep() : null;
     const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+    const inspectedEnemyUnit = st.phase === "battle" && !hl.unit && !isFixedTut && ui.inspectedUnitUid ? st.units.find((u) => u.uid === ui.inspectedUnitUid && u.hp > 0 && u.side === opp) : void 0;
+    const enemyThreat = inspectedEnemyUnit ? getEnemyThreatOverlay(st, inspectedEnemyUnit) : null;
     const deployCells = /* @__PURE__ */ new Set();
     if (ui.deployMode && st.phase === "battle" && st.turnSide === me && st.reserve[me]) {
       if (isFixedTut) {
@@ -10779,6 +12256,27 @@
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
     const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
     const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
+    const renderPredBadgeHtml = (pred, fallbackTag) => {
+      const reasonText = pred.reasons.length > 0 ? pred.reasons.slice(0, 2).join("\u30FB") : pred.extraTag ?? "";
+      if (pred.kind === "heal") {
+        return `
+        <div class="cell-pred-badge is-heal" data-pred-kind="heal" data-pred-amount="${pred.amount}">
+          <span class="pred-main">+${pred.amount}</span>
+          ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : ""}
+        </div>
+      `;
+      }
+      const lethalHtml = pred.isLethal ? '<span class="pred-kill">\u6483\u7834</span>' : "";
+      const mainVal = pred.amount === 0 ? "\u7121\u52B9" : `-${pred.amount}`;
+      const zeroCls = pred.amount === 0 ? "is-zero" : "";
+      const lethalCls = pred.isLethal ? "is-lethal" : "";
+      return `
+      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls}" data-pred-kind="damage" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? "1" : "0"}">
+        <span class="pred-top-row"><span class="pred-main">${mainVal}</span>${lethalHtml}</span>
+        ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : fallbackTag && !pred.isLethal ? "" : ""}
+      </div>
+    `;
+    };
     let cellsHtml = "";
     for (const y of rowOrder) {
       for (const x of colOrder) {
@@ -10803,6 +12301,8 @@
         let cellAction = "";
         let innerContent = "";
         let targetTagHtml = "";
+        let blindSpotTagHtml = "";
+        let movePipHtml = "";
         if (st.phase === "place" && st.placeTurn === me && y === backRow(me)) {
           const isTutTargetPlaceSlot = Boolean(
             isFixedTut && tutPlaceSub && tutPlaceSub.slot === x
@@ -10841,16 +12341,49 @@
           }
         } else {
           const isNekoOrigin = ui.nekoRushDest !== null && ui.nekoRushDest.x === x && ui.nekoRushDest.y === y;
+          const isInOwnRange = hl.rangeCells.has(key) || hl.rushStrikeCells.has(key);
+          const isInOwnBlindSpot = hl.blindSpotCells.has(key);
+          const isInOwnPassive = hl.passiveCells.has(key);
           if (hl.rangeCells.has(key)) {
             classes.push("hl-range");
             if (ui.actionSubMode === "active") classes.push("hl-range-focus");
+          } else if (hl.rushStrikeCells.has(key)) {
+            classes.push("hl-range", "hl-rush-reach");
+            if (ui.actionSubMode === "active") classes.push("hl-range-focus");
+          }
+          if (isInOwnBlindSpot) {
+            classes.push("hl-blindspot");
+            if (hl.unit?.cardId === "ham") {
+              blindSpotTagHtml = '<span class="cell-blind-tag">\u6B7B\u89D2</span>';
+            }
+          }
+          if (isInOwnPassive) {
+            classes.push("hl-passive-zone");
           }
           if (isNekoOrigin) {
             classes.push("hl-rush-origin");
           }
+          if (enemyThreat) {
+            if (enemyThreat.attackCells.has(key)) {
+              classes.push("hl-enemy-range");
+            }
+            if (enemyThreat.moveCells.has(key)) {
+              classes.push("hl-enemy-move");
+            }
+            if (enemyThreat.blindSpotCells.has(key)) {
+              classes.push("hl-blindspot");
+              if (enemyThreat.unit.cardId === "ham") {
+                blindSpotTagHtml = '<span class="cell-blind-tag">\u6B7B\u89D2</span>';
+              }
+            }
+            if (enemyThreat.passiveCells.has(key)) {
+              classes.push("hl-passive-zone");
+            }
+          }
           const isTutTargetBattleCell = Boolean(
             isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid) && tutBattleGuide.step.targetX === x && tutBattleGuide.step.targetY === y
           );
+          const cellPred = hl.predictions.get(key);
           if (deployCells.has(key)) {
             classes.push("hl-deploy");
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
@@ -10858,18 +12391,23 @@
             targetTagHtml = `<span class="cell-target-tag is-deploy">\u51FA\u6483</span>`;
           } else if (hl.moveCells.has(key)) {
             classes.push("hl-move");
+            if (isInOwnRange) {
+              classes.push("hl-both");
+            }
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-move="${key}"`;
             if (isTutTargetBattleCell) {
               targetTagHtml = `<span class="cell-target-tag is-deploy">\u3053\u3053\u3078\u79FB\u52D5</span>`;
+            } else {
+              movePipHtml = `<span class="cell-move-pip ${isInOwnRange ? "is-both" : ""}" aria-hidden="true"></span>`;
             }
           } else if (hl.activeCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-active="${key}"`;
-            const tagText = hl.unit?.cardId === "ori" ? "\u7F60\u8A2D\u7F6E" : hl.unit?.cardId === "neko" ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u767A\u52D5";
-            targetTagHtml = `<span class="cell-target-tag is-active">${tagText}</span>`;
+            const tagText = hl.unit && isTrapCard(hl.unit.cardId) ? "\u7F60\u8A2D\u7F6E" : hl.unit && isRushCard(hl.unit.cardId) ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u767A\u52D5";
+            targetTagHtml = cellPred && u ? renderPredBadgeHtml(cellPred, tagText) : `<span class="cell-target-tag is-active">${tagText}</span>`;
           } else if (hl.nekoMultiDestCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
@@ -10879,13 +12417,13 @@
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-neko-enemy="${key}"`;
-            targetTagHtml = `<span class="cell-target-tag is-active">\u7A81\u9032</span>`;
+            targetTagHtml = cellPred && u ? renderPredBadgeHtml(cellPred, "\u7A81\u9032") : `<span class="cell-target-tag is-active">\u7A81\u9032</span>`;
           } else if (hl.healCells.has(key)) {
             classes.push("hl-heal");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-heal="${key}"`;
             const tagText = hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u56DE\u5FA9";
-            targetTagHtml = `<span class="cell-target-tag is-heal">${tagText}</span>`;
+            targetTagHtml = cellPred && u ? renderPredBadgeHtml(cellPred, tagText) : `<span class="cell-target-tag is-heal">${tagText}</span>`;
           } else if (isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid)) {
             const isActorCell = Boolean(u && u.uid === tutBattleGuide.actorUid);
             if (!isActorCell) {
@@ -10919,7 +12457,10 @@
               centerCount: u.centerCount,
               isCurry: u.isCurry,
               chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
-              animCls: tutPieceCls
+              animCls: tutPieceCls,
+              predictedDamage: cellPred?.kind === "damage" ? cellPred.amount : void 0,
+              predictedHeal: cellPred?.kind === "heal" ? cellPred.amount : void 0,
+              isThreatInspected: Boolean(enemyThreat && enemyThreat.unit.uid === u.uid)
             });
           } else if (ghost) {
             innerContent = renderPieceHtml(ghost.unit.cardId, ghost.unit.side, {
@@ -10932,11 +12473,19 @@
           }
         }
         const erosionLayerCls = newlyScorched ? "erosion-flash-new" : erosionExpanded ? "erosion-flash" : "";
-        const watermark = ero > 0 ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}"></div>
-             <div class="erosion-watermark">
+        const flameSvg = ero === 2 ? `<svg class="erosion-flame-svg is-lv2" viewBox="0 0 64 40" preserveAspectRatio="none" aria-hidden="true">
+               <path d="M0,40 L0,22 Q8,8 15,24 Q22,4 32,20 Q42,2 49,22 Q56,10 64,20 L64,40 Z" class="ef-back"/>
+               <path d="M4,40 Q12,18 20,30 Q30,12 39,28 Q48,14 58,28 L64,40 Z" class="ef-front"/>
+             </svg>` : ero === 1 ? `<svg class="erosion-flame-svg is-lv1" viewBox="0 0 64 32" preserveAspectRatio="none" aria-hidden="true">
+                 <path d="M0,32 L0,22 Q10,12 18,24 Q30,10 40,24 Q52,13 64,22 L64,32 Z" class="ef-back"/>
+               </svg>` : "";
+        const erosionCornerBadge = ero > 0 ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? "\u6EC5-2" : "\u7126-1"}</span>` : "";
+        const watermark = ero > 0 ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}">${flameSvg}</div>
+             <div class="erosion-watermark lv-${ero}">
                <span class="erosion-watermark-kanji">${ero === 2 ? "\u6EC5" : "\u7126"}</span>
-               <span class="erosion-watermark-sub">\u4FB5\u98DF${ero}</span>
-             </div>` : "";
+               <span class="erosion-watermark-sub">${ero === 2 ? "\u6BCE\u5DE1 -2" : "\u6BCE\u5DE1 -1"}</span>
+             </div>
+             ${erosionCornerBadge}` : "";
         let previewHtml = "";
         if (preview) {
           const pLayerCls = [
@@ -10960,13 +12509,43 @@
         <div class="${classes.join(" ")}" data-x="${x}" data-y="${y}" ${cellAction}>
           ${watermark}
           ${previewHtml}
+          ${movePipHtml}
           ${innerContent}
           ${trapBadge}
+          ${blindSpotTagHtml}
           ${targetTagHtml}
         </div>
       `;
       }
     }
+    let rangeOverlaySvg = "";
+    if (hl.unit && (hl.rangeCells.size > 0 || hl.blindSpotCells.size > 0 || hl.rushStrikeCells.size > 0)) {
+      const unionRange = /* @__PURE__ */ new Set([...hl.rangeCells, ...hl.rushStrikeCells]);
+      rangeOverlaySvg = renderBoardRangeOverlaySVG({
+        origin: { x: hl.unit.x, y: hl.unit.y },
+        originSide: hl.unit.side,
+        rangeCells: unionRange,
+        blindSpotCells: hl.blindSpotCells,
+        shapeKind: hl.shapeKind,
+        isEnemy: false,
+        flipped
+      });
+    } else if (enemyThreat) {
+      const eGeom = getUnitRangeGeometry(st, enemyThreat.unit);
+      rangeOverlaySvg = renderBoardRangeOverlaySVG({
+        origin: { x: enemyThreat.unit.x, y: enemyThreat.unit.y },
+        originSide: enemyThreat.unit.side,
+        rangeCells: enemyThreat.attackCells,
+        blindSpotCells: enemyThreat.blindSpotCells,
+        shapeKind: eGeom.shapeKind,
+        isEnemy: true,
+        flipped
+      });
+    }
+    const enemyThreatBannerHtml = enemyThreat ? `<div class="enemy-threat-banner" data-enemy-threat-uid="${enemyThreat.unit.uid}">
+         <span class="enemy-threat-pill">\u6575\u8105\u5A01\u7BC4\u56F2</span>
+         <span class="enemy-threat-text">${escapeHtml(unitDisplayTitle(enemyThreat.unit.cardId, enemyThreat.unit.isCurry))}\uFF1A${escapeHtml(enemyThreat.statusNote ?? enemyThreat.shapeLabel)}</span>
+       </div>` : "";
     const showSkipChip = !isOnlineMode() && st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
     const pieceDockHtml = renderPieceActionDock(hl);
     const topReserveHtml = renderReserveBar(st, opp);
@@ -10977,9 +12556,11 @@
       <div class="board-stage">
         <div class="board-frame" id="board-frame">
           ${cellsHtml}
+          ${rangeOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
           ${pieceDockHtml}
         </div>
+        ${enemyThreatBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
         <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
@@ -11032,6 +12613,15 @@
     const storyEp = getActiveStoryEpisode();
     const isStoryFixedEnemyFocus = st.phase === "draft" && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
     const sideTag = ownerSide === me ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : ownerSide === opp ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : isStoryFixedEnemyFocus ? '<span class="inspector-tag tag-B">\u76F8\u624B\u56FA\u5B9A</span>' : "";
+    const shape = getPieceShapeForCard(c.id);
+    const moveMeta = MOVE_BADGE_META[c.move];
+    const showLargeMoveBox = st.phase === "draft" || st.phase === "place";
+    const hpState = unit ? getHpBarState(unit.hp, unit.maxhp) : "high";
+    const liveHpBarHtml = unit ? `<span class="inspector-hp-bar is-${hpState}" aria-hidden="true">${Array.from(
+      { length: Math.max(1, unit.maxhp) },
+      (_, i) => `<span class="ihp-seg ${i < Math.max(0, unit.hp) ? `is-filled is-${hpState}` : "is-empty"}"></span>`
+    ).join("")}</span>` : "";
+    const unitRangeBadge = unit && st.phase === "battle" ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>` : "";
     return `
     <div class="banzuke-card ${c.threat ? "is-threat" : ""}">
       <div class="inspector-row">
@@ -11045,15 +12635,20 @@
             ${c.threat ? '<span class="inspector-tag tag-threat">\u8981\u6CE8\u610F</span>' : ""}
           </div>
           <div class="inspector-stats">
-            <span>\u2665 HP ${hpText}</span>
-            <span style="display:inline-flex;align-items:center;gap:3px;">
-              ${renderMoveDotsSVG(c.move, "move-dots")}
-              <span>${MOVE_LABEL[c.move]}</span>
-            </span>
+            <span class="inspector-hp-wrap is-${hpState}">\u2665 HP ${hpText}${liveHpBarHtml}</span>
+            ${!showLargeMoveBox ? `<span style="display:inline-flex;align-items:center;gap:3px;">
+                     ${renderMoveDotsSVG(c.move, "move-dots")}
+                     <span>${MOVE_LABEL[c.move]}</span>
+                   </span>` : `<span class="move-tone-pill tone-${moveMeta.tone}">${escapeHtml(moveMeta.tag)}\u30FB${escapeHtml(moveMeta.short)}</span>`}
+            ${unitRangeBadge}
             ${statusNotes.length ? `<span>\u3010${statusNotes.join("\u30FB")}\u3011</span>` : ""}
           </div>
           <div class="inspector-text">${escapeHtml(displayText)}</div>
         </div>
+        ${showLargeMoveBox ? `<div class="inspector-move-box tone-${moveMeta.tone}" data-action="open-detail" data-card-id="${c.id}" title="\u79FB\u52D5\u7BC4\u56F2\uFF1A${escapeHtml(MOVE_DETAIL[c.move])}">
+                 ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: "inspector-move-svg" })}
+                 <span class="inspector-move-cap">${escapeHtml(moveMeta.tag)}</span>
+               </div>` : ""}
       </div>
       ${renderActionDeck(st)}
     </div>
@@ -11503,7 +13098,24 @@
       const displayName = unitDisplayTitle(c.id, unit?.isCurry);
       const displayArt = unitArtPath(c.id, unit?.isCurry);
       const hpText = unit ? `${Math.max(unit.hp, 0)} / ${unit.maxhp}` : `${c.hp}`;
+      const shape = getPieceShapeForCard(c.id);
+      const moveMeta = MOVE_BADGE_META[c.move];
       const expLabel = c.expansionId === "exp02" ? "\u7B2C2\u5F3E \u30AB\u30EC\u30FC\u7DE8\uFF08\u516D\u89D2\u99D2\uFF09" : "\u7B2C1\u5F3E \u57FA\u672C\u30BB\u30C3\u30C8\uFF08\u5C06\u68CB\u99D2\uFF09";
+      const previewUnit = unit ?? {
+        uid: "preview",
+        cardId: c.id,
+        side: "A",
+        x: c.id === "uyu" ? 0 : 1,
+        y: 3,
+        hp: c.hp,
+        maxhp: c.hp,
+        charged: c.id === "ham",
+        sealed: 0,
+        moveLock: 0,
+        centerCount: 0
+      };
+      const rangeGeom = getUnitRangeGeometry(st, previewUnit);
+      const hasBlindSpot = c.id === "ham" || c.id === "uyu";
       return `
       <div class="modal-backdrop" data-action="close-modal">
         <div class="modal-sheet ${c.threat ? "is-threat" : ""}" data-stop-prop="1">
@@ -11521,9 +13133,28 @@
                 <div style="font-size:11px;font-weight:700;opacity:0.85;">${expLabel}</div>
                 ${c.role ? `<div style="font-size:12px;font-weight:700;">\u5F79\u5272\uFF1A${escapeHtml(c.role)}</div>` : ""}
                 <div style="font-size:16px;font-weight:700;">\u2665 HP ${hpText}</div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">
-                  ${renderMoveDotsSVG(c.move, "move-dots")}
-                  <span>\u79FB\u52D5\uFF1A${MOVE_DETAIL[c.move]}</span>
+                <span class="move-tone-pill tone-${moveMeta.tone}" style="width:max-content;">${escapeHtml(moveMeta.tag)}\uFF1A${escapeHtml(MOVE_DETAIL[c.move])}</span>
+              </div>
+            </div>
+            <div class="detail-diagrams-row">
+              <div class="detail-diagram-card">
+                <div class="detail-diagram-title">\u79FB\u52D5\u7BC4\u56F2\uFF083\xD73\u30FB\u99D2\u5F62\uFF09</div>
+                <div class="detail-diagram-body">
+                  ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: "detail-move-svg" })}
+                  <div class="detail-diagram-legend">
+                    <strong>${escapeHtml(MOVE_LABEL[c.move])}</strong>
+                    <span>${escapeHtml(MOVE_DETAIL[c.move])}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="detail-diagram-card">
+                <div class="detail-diagram-title">\u30A2\u30AF\u30C6\u30A3\u30D6\u5C04\u7A0B\u5F62\u72B6</div>
+                <div class="detail-diagram-body">
+                  ${renderCardRangePreviewSVG(c.id)}
+                  <div class="detail-diagram-legend">
+                    <strong>${escapeHtml(rangeGeom.shapeLabel)}</strong>
+                    ${hasBlindSpot ? '<span class="detail-blind-note">\xD7\u5370\uFF1D\u5C4A\u304B\u306A\u3044\u6B7B\u89D2</span>' : "<span>\u76E4\u9762\u3067\u306E\u5C4A\u304F\u5F62</span>"}
+                  </div>
                 </div>
               </div>
             </div>
@@ -13817,11 +15448,11 @@
         clearTransientAnimations();
         ui.animEvents = [];
         ui.destroyedGhosts = [];
-        ui.inspectedUnitUid = unit.uid;
-        ui.inspectedCardId = unit.cardId;
         ui.inspectedReserveSide = null;
         ui.deployMode = false;
         if (ui.game.phase === "battle" && ui.game.turnSide === me && unit.side === me) {
+          ui.inspectedUnitUid = unit.uid;
+          ui.inspectedCardId = unit.cardId;
           if (ui.selectedUnitUid === unit.uid) {
             ui.selectedUnitUid = null;
             ui.nekoRushDest = null;
@@ -13831,6 +15462,20 @@
             const moves = moveDestinations(ui.game, unit);
             ui.actionSubMode = moves.length === 0 ? "active" : "move";
           }
+        } else if (unit.side !== me) {
+          ui.selectedUnitUid = null;
+          ui.nekoRushDest = null;
+          if (ui.inspectedUnitUid === unit.uid) {
+            ui.inspectedUnitUid = null;
+            ui.inspectedCardId = null;
+          } else {
+            ui.inspectedUnitUid = unit.uid;
+            ui.inspectedCardId = unit.cardId;
+            sfx.playWoodClack(490, 0.11);
+          }
+        } else {
+          ui.inspectedUnitUid = unit.uid;
+          ui.inspectedCardId = unit.cardId;
         }
         render();
         return;
