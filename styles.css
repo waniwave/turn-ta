@@ -8248,3 +8248,1135 @@ html, body {
     font-size: 13px;
   }
 }
+
+
+/* ==========================================================================
+   VISUAL & QUALITY MAJOR UPDATE (2026-12-28)
+   Strict 6-color palette, Dela Gothic One + Zen Kaku Gothic New,
+   woodblock/shogi/banzuke aesthetic, zero-scroll mobile & desktop.
+   ========================================================================== */
+
+/* --- 1. Enhanced Compact Move Dots & Large 3x3 Silhouette Diagrams --- */
+.move-dots .md-connector {
+  stroke: var(--accent-vermilion);
+  stroke-width: 1.6;
+  opacity: 0.65;
+}
+.move-dots .md-warp-orbit {
+  fill: none;
+  stroke: var(--accent-teal);
+  stroke-width: 1.1;
+  stroke-dasharray: 2.2 1.8;
+  opacity: 0.78;
+}
+.move-dots .md-jump-orbit {
+  fill: none;
+  stroke: var(--accent-amber);
+  stroke-width: 1.1;
+  stroke-dasharray: 2.5 2;
+  opacity: 0.8;
+}
+.move-dots .md-slash-sub {
+  opacity: 0.55;
+}
+.is-threat .move-dots .md-connector {
+  stroke: var(--surface-wood);
+}
+.is-threat .move-dots .md-warp-orbit {
+  stroke: var(--accent-amber);
+}
+.is-threat .move-dots .md-jump-orbit {
+  stroke: var(--surface-wood);
+}
+
+/* Large 3x3 wooden-grid movement diagram with piece silhouette */
+.move-diagram-lg {
+  display: block;
+  flex-shrink: 0;
+}
+.move-diagram-lg .md-lg-frame {
+  fill: var(--surface-wood);
+  stroke: var(--bg-night);
+  stroke-width: 2.2;
+}
+.move-diagram-lg .md-lg-cell {
+  fill: rgba(23, 26, 46, 0.06);
+  stroke: rgba(23, 26, 46, 0.35);
+  stroke-width: 1;
+}
+.move-diagram-lg .md-lg-cell.is-center {
+  fill: rgba(242, 182, 72, 0.24);
+  stroke: var(--bg-night);
+  stroke-width: 1.3;
+}
+.move-diagram-lg .md-lg-cell.is-active {
+  fill: rgba(108, 200, 189, 0.28);
+  stroke: var(--accent-teal);
+  stroke-width: 1.2;
+}
+.move-diagram-lg .md-lg-cell.is-active.is-jump {
+  fill: rgba(242, 182, 72, 0.26);
+  stroke: var(--accent-amber);
+}
+.move-diagram-lg .md-lg-cell.is-active.is-warp {
+  fill: rgba(108, 200, 189, 0.26);
+  stroke: var(--accent-teal);
+}
+.move-diagram-lg .md-large-silhouette {
+  fill: var(--bg-night);
+  stroke: var(--surface-wood);
+  stroke-width: 1.1;
+}
+.move-diagram-lg.is-threat .md-large-silhouette {
+  fill: var(--accent-vermilion);
+  stroke: var(--bg-night);
+  stroke-width: 1.2;
+}
+.move-diagram-lg .md-lg-dot-normal {
+  fill: var(--accent-teal);
+  stroke: var(--bg-night);
+  stroke-width: 1.3;
+}
+.move-diagram-lg .md-lg-dot-core {
+  fill: var(--bg-night);
+}
+.move-diagram-lg .md-lg-dot-dim {
+  fill: var(--ink-muted);
+  opacity: 0.28;
+}
+.move-diagram-lg .md-lg-jump-ring {
+  fill: var(--surface-wood);
+  stroke: var(--accent-vermilion);
+  stroke-width: 2.2;
+}
+.move-diagram-lg .md-lg-jump-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8.5px;
+  fill: var(--bg-night);
+}
+.move-diagram-lg .md-lg-jump-core {
+  fill: var(--accent-amber);
+}
+.move-diagram-lg .md-lg-warp-star {
+  fill: var(--accent-teal);
+  stroke: var(--bg-night);
+  stroke-width: 1;
+}
+.move-diagram-lg .md-lg-warp-frame {
+  fill: none;
+  stroke: var(--accent-teal);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+}
+.move-diagram-lg .md-lg-jump-frame {
+  fill: none;
+  stroke: var(--accent-amber);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+}
+.move-diagram-lg .md-lg-none-slash {
+  stroke: var(--accent-vermilion);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.move-diagram-lg .md-lg-none-slash.is-sub {
+  opacity: 0.45;
+  stroke-width: 2.2;
+}
+
+/* Draft / Place Inspector right-side large movement diagram box */
+.inspector-move-box {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: rgba(23, 26, 46, 0.08);
+  border: 1.5px solid var(--bg-night);
+  cursor: pointer;
+}
+.banzuke-card.is-threat .inspector-move-box {
+  background: rgba(23, 26, 46, 0.24);
+  border-color: var(--surface-wood);
+}
+.inspector-move-box.tone-special {
+  border-color: var(--accent-amber);
+  background: rgba(242, 182, 72, 0.16);
+}
+.inspector-move-box.tone-none {
+  border-color: var(--ink-muted);
+}
+.inspector-move-svg {
+  width: 44px;
+  height: 44px;
+}
+.inspector-move-cap {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8.5px;
+  line-height: 1;
+  color: var(--bg-night);
+  white-space: nowrap;
+}
+.banzuke-card.is-threat .inspector-move-cap {
+  color: var(--surface-wood);
+}
+
+.move-tone-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  padding: 1.5px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--bg-night);
+  background: rgba(108, 200, 189, 0.26);
+  color: var(--bg-night);
+  white-space: nowrap;
+}
+.move-tone-pill.tone-special {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+}
+.move-tone-pill.tone-none {
+  background: var(--ink-muted);
+  color: var(--surface-wood);
+}
+.banzuke-card.is-threat .move-tone-pill,
+.modal-sheet.is-threat .move-tone-pill {
+  border-color: var(--surface-wood);
+}
+.banzuke-card.is-threat .move-tone-pill.tone-normal,
+.modal-sheet.is-threat .move-tone-pill.tone-normal {
+  background: var(--surface-wood);
+  color: var(--bg-night);
+}
+
+/* Detail modal dual visual diagrams (3x3 movement + 3x5 range preview) */
+.detail-diagrams-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.detail-diagram-card {
+  background: rgba(23, 26, 46, 0.06);
+  border: 1.5px solid var(--bg-night);
+  border-radius: 4px;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.modal-sheet.is-threat .detail-diagram-card {
+  background: rgba(23, 26, 46, 0.26);
+  border-color: var(--surface-wood);
+}
+.detail-diagram-title {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+.modal-sheet.is-threat .detail-diagram-title {
+  color: var(--accent-amber);
+}
+.detail-diagram-body {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.detail-move-svg {
+  width: 68px;
+  height: 68px;
+}
+.range-preview-svg {
+  width: 51px;
+  height: 71px;
+  flex-shrink: 0;
+  display: block;
+}
+.range-preview-svg .rp-frame {
+  fill: var(--surface-wood);
+  stroke: var(--bg-night);
+  stroke-width: 1.8;
+}
+.range-preview-svg .rp-cell {
+  fill: rgba(23, 26, 46, 0.06);
+  stroke: rgba(23, 26, 46, 0.3);
+  stroke-width: 0.8;
+}
+.range-preview-svg .rp-cell.is-origin {
+  fill: rgba(242, 182, 72, 0.34);
+  stroke: var(--bg-night);
+}
+.range-preview-svg .rp-cell.is-range {
+  fill: rgba(226, 85, 63, 0.42);
+  stroke: var(--accent-vermilion);
+  stroke-width: 1.1;
+}
+.range-preview-svg .rp-cell.is-heal {
+  fill: rgba(108, 200, 189, 0.42);
+  stroke: var(--accent-teal);
+  stroke-width: 1.1;
+}
+.range-preview-svg .rp-cell.is-blind {
+  fill: rgba(23, 26, 46, 0.48);
+  stroke: var(--ink-muted);
+}
+.range-preview-svg .rp-piece {
+  fill: var(--bg-night);
+}
+.range-preview-svg.is-threat .rp-piece {
+  fill: var(--accent-vermilion);
+}
+.range-preview-svg .rp-blind-x {
+  stroke: var(--surface-wood);
+  stroke-width: 1.2;
+  opacity: 0.8;
+}
+.detail-diagram-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.25;
+}
+.detail-diagram-legend strong {
+  font-size: 11px;
+  color: var(--bg-night);
+}
+.modal-sheet.is-threat .detail-diagram-legend strong,
+.modal-sheet.is-threat .detail-diagram-legend span {
+  color: var(--surface-wood);
+}
+.detail-blind-note {
+  font-weight: 700;
+  color: var(--accent-vermilion);
+}
+.modal-sheet.is-threat .detail-blind-note {
+  color: var(--accent-amber);
+}
+
+/* --- 2. Board Highlights: Move (Teal), Attack (Vermilion), Overlap (Both), Blind Spots & Enemy Threat --- */
+
+/* Distinct shape cue for movable squares */
+.cell-move-pip {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent-teal);
+  border: 1.5px solid var(--bg-night);
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(23, 26, 46, 0.45);
+}
+
+/* Overlap cell: BOTH movable (teal) AND within active range (vermilion) */
+.cell.hl-move.hl-both::after {
+  background:
+    linear-gradient(
+      135deg,
+      rgba(108, 200, 189, 0.38) 0%,
+      rgba(108, 200, 189, 0.34) 50%,
+      rgba(226, 85, 63, 0.24) 50%,
+      rgba(226, 85, 63, 0.24) 100%
+    );
+  box-shadow:
+    inset 0 0 0 3px var(--accent-teal),
+    inset 0 0 0 5.5px rgba(226, 85, 63, 0.72);
+}
+
+.cell-move-pip.is-both {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--accent-teal) 50%, var(--accent-vermilion) 50%);
+}
+
+/* Connected Board Range Contour SVG Overlay */
+.board-range-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+.board-range-svg .range-contour {
+  stroke: var(--accent-vermilion);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 12 6;
+  opacity: 0.92;
+}
+.board-range-svg .range-contour.is-enemy {
+  stroke: var(--accent-vermilion);
+  stroke-width: 4.5;
+  stroke-dasharray: 8 6;
+  opacity: 0.95;
+}
+.board-range-svg .range-ray {
+  stroke: var(--accent-vermilion);
+  stroke-width: 2.4;
+  stroke-dasharray: 6 6;
+  opacity: 0.52;
+}
+.board-range-svg .range-ray.is-enemy {
+  stroke: var(--accent-amber);
+  opacity: 0.65;
+}
+.board-range-svg .blindspot-contour {
+  stroke: var(--bg-night);
+  stroke-width: 3;
+  stroke-dasharray: 5 5;
+  opacity: 0.65;
+}
+
+/* Blind spot squares (Ham distance 1-2, Uyu close front skip) */
+.cell.hl-blindspot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(23, 26, 46, 0.32) 0px,
+      rgba(23, 26, 46, 0.32) 4px,
+      rgba(74, 78, 105, 0.14) 4px,
+      rgba(74, 78, 105, 0.14) 9px
+    );
+  box-shadow: inset 0 0 0 2px rgba(23, 26, 46, 0.55);
+  pointer-events: none;
+}
+.cell.is-center.col-0.hl-blindspot::before {
+  content: '中央';
+  padding: 2px 3px;
+  color: var(--bg-night);
+}
+.cell-blind-tag {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 4;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8.5px;
+  line-height: 1;
+  padding: 1.5px 4px;
+  border-radius: 2px;
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border: 1px solid var(--ink-muted);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Passive hazard zone (e.g. ター角 center row) */
+.cell.hl-passive-zone {
+  box-shadow: inset 0 0 0 2.5px var(--accent-amber), inset 0 0 10px rgba(242, 182, 72, 0.35);
+}
+
+/* Rush strike reach beyond empty rush destination */
+.cell.hl-rush-reach::before {
+  border-style: dotted;
+  background: rgba(226, 85, 63, 0.14);
+}
+
+/* Enemy Threat Range inspection highlights */
+.cell.hl-enemy-range::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(226, 85, 63, 0.24) 0px,
+      rgba(226, 85, 63, 0.24) 5px,
+      rgba(242, 182, 72, 0.1) 5px,
+      rgba(242, 182, 72, 0.1) 11px
+    );
+  box-shadow: inset 0 0 0 2.5px var(--accent-vermilion);
+  pointer-events: none;
+}
+.cell.hl-enemy-move:not(.hl-enemy-range)::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: 1;
+  border: 2px dotted var(--accent-amber);
+  border-radius: 3px;
+  background: rgba(242, 182, 72, 0.14);
+  pointer-events: none;
+}
+.piece-wrap.is-enemy-threat-focus {
+  filter: drop-shadow(0 0 6px var(--accent-vermilion)) drop-shadow(0 0 2px var(--accent-amber));
+  transform: scale(1.05);
+  z-index: 5;
+}
+
+/* Floating compact Enemy Threat Banner */
+.enemy-threat-banner {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  max-width: calc(100% - 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(23, 26, 46, 0.94);
+  color: var(--surface-wood);
+  border: 1.5px solid var(--accent-vermilion);
+  box-shadow: 0 3px 10px rgba(23, 26, 46, 0.6);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.enemy-threat-pill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  flex-shrink: 0;
+}
+.enemy-threat-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- 3. Piece Segmented HP Bar & Color States + Damage Prediction Badges --- */
+.piece {
+  gap: 2px;
+}
+.piece-hp.is-mid {
+  color: var(--bg-night);
+  background: rgba(242, 182, 72, 0.45);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.piece-hp.is-low {
+  color: var(--surface-wood);
+  background: var(--accent-vermilion);
+  padding: 0 3px;
+  border-radius: 2px;
+}
+.piece-hp.is-low .piece-hp-heart {
+  color: var(--surface-wood);
+}
+.piece.is-threat .piece-hp.is-mid {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+}
+.piece.is-threat .piece-hp.is-low {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  outline: 1px solid var(--accent-amber);
+}
+.piece.is-threat .piece-hp.is-low .piece-hp-heart {
+  color: var(--accent-amber);
+}
+
+/* Prevent awkward vertical text wrapping in battle/draft inspector stats */
+.inspector-stats {
+  flex-wrap: wrap;
+  row-gap: 1.5px;
+  column-gap: 4px;
+  font-size: 10px;
+}
+.inspector-stats > * {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Keep on-piece dock compact so long blocked reasons never overlap adjacent columns */
+.piece-action-dock {
+  max-width: min(176px, calc(100% - 8px));
+}
+.piece-dock-reason {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.piece-hp-bar {
+  width: 82%;
+  height: 4.5px;
+  display: flex;
+  align-items: stretch;
+  gap: 1.5px;
+  padding: 1px;
+  border-radius: 2px;
+  background: var(--bg-night);
+  flex-shrink: 0;
+}
+.piece-hp-bar .hp-seg {
+  flex: 1 1 0;
+  border-radius: 1px;
+  background: rgba(239, 230, 208, 0.18);
+  transition: background 0.16s ease;
+}
+.piece-hp-bar .hp-seg.is-filled.is-high {
+  background: var(--accent-teal);
+}
+.piece-hp-bar .hp-seg.is-filled.is-mid {
+  background: var(--accent-amber);
+}
+.piece-hp-bar .hp-seg.is-filled.is-low {
+  background: var(--accent-vermilion);
+}
+.piece.is-threat .piece-hp-bar .hp-seg.is-filled.is-low {
+  background: var(--accent-amber);
+}
+.piece-hp-bar .hp-seg.is-will-lose {
+  background: var(--accent-vermilion);
+  box-shadow: 0 0 3px var(--accent-amber);
+  animation: predSegBlink 0.72s ease-in-out infinite;
+}
+.piece-hp-bar .hp-seg.is-will-heal {
+  background: var(--accent-teal);
+  animation: predSegBlink 0.8s ease-in-out infinite;
+}
+
+/* Inspector live HP bar & range chip */
+.inspector-hp-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.inspector-hp-bar {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+  width: 34px;
+  height: 5.5px;
+  padding: 1px;
+  border-radius: 2px;
+  background: var(--bg-night);
+}
+.inspector-hp-bar .ihp-seg {
+  flex: 1 1 0;
+  border-radius: 1px;
+  background: rgba(239, 230, 208, 0.2);
+}
+.inspector-hp-bar .ihp-seg.is-filled.is-high {
+  background: var(--accent-teal);
+}
+.inspector-hp-bar .ihp-seg.is-filled.is-mid {
+  background: var(--accent-amber);
+}
+.inspector-hp-bar .ihp-seg.is-filled.is-low {
+  background: var(--accent-vermilion);
+}
+.inspector-range-chip {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(226, 85, 63, 0.14);
+  border: 1px solid var(--accent-vermilion);
+  color: var(--bg-night);
+  white-space: nowrap;
+}
+.banzuke-card.is-threat .inspector-range-chip {
+  background: var(--bg-night);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+
+/* Complete-information Damage / Kill / Heal Prediction Badge on Target Cells */
+.cell-pred-badge {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--bg-night);
+  border: 1.5px solid var(--accent-vermilion);
+  box-shadow: 0 2px 6px rgba(23, 26, 46, 0.72);
+  pointer-events: none;
+  line-height: 1;
+}
+.cell-pred-badge.is-lethal {
+  border-color: var(--accent-amber);
+  background: var(--bg-night);
+  box-shadow: 0 0 0 1px var(--accent-vermilion), 0 2px 8px rgba(226, 85, 63, 0.7);
+  animation: predKillPulse 1.05s ease-in-out infinite;
+}
+.cell-pred-badge.is-zero {
+  border-color: var(--ink-muted);
+}
+.cell-pred-badge.is-heal {
+  border-color: var(--accent-teal);
+}
+.pred-top-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pred-main {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 12px;
+  color: var(--accent-vermilion);
+  white-space: nowrap;
+}
+.cell-pred-badge.is-lethal .pred-main {
+  color: var(--accent-amber);
+}
+.cell-pred-badge.is-zero .pred-main {
+  color: var(--surface-wood);
+  font-size: 10px;
+}
+.cell-pred-badge.is-heal .pred-main {
+  color: var(--accent-teal);
+}
+.pred-kill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 9px;
+  padding: 1px 3.5px;
+  border-radius: 2px;
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border: 1px solid var(--accent-amber);
+  letter-spacing: 0.02em;
+}
+.pred-reason {
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--surface-wood);
+  opacity: 0.95;
+  white-space: nowrap;
+}
+
+/* --- 4. Enhanced Erosion Board Flames, Larger Kanji & Intuitive HUD --- */
+.erosion-layer {
+  overflow: hidden;
+}
+.erosion-layer.lv-1 {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(23, 26, 46, 0.16) 0px,
+      rgba(23, 26, 46, 0.16) 4px,
+      transparent 4px,
+      transparent 9px
+    ),
+    radial-gradient(circle at 50% 65%, rgba(242, 182, 72, 0.2), rgba(226, 85, 63, 0.44) 68%, rgba(23, 26, 46, 0.48) 100%);
+  box-shadow: inset 0 0 0 2px rgba(226, 85, 63, 0.72);
+}
+.erosion-layer.lv-2 {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(23, 26, 46, 0.3) 0px,
+      rgba(23, 26, 46, 0.3) 4px,
+      transparent 4px,
+      transparent 8px
+    ),
+    radial-gradient(circle at 50% 65%, rgba(242, 182, 72, 0.28), rgba(226, 85, 63, 0.74) 62%, rgba(23, 26, 46, 0.76) 100%);
+  box-shadow: inset 0 0 0 2.5px var(--accent-amber), inset 0 0 12px rgba(226, 85, 63, 0.65);
+}
+
+.erosion-flame-svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 44%;
+  pointer-events: none;
+}
+.erosion-flame-svg.is-lv1 .ef-back {
+  fill: rgba(226, 85, 63, 0.42);
+}
+.erosion-flame-svg.is-lv2 {
+  height: 58%;
+  animation: flameFlicker 1.8s ease-in-out infinite;
+}
+.erosion-flame-svg.is-lv2 .ef-back {
+  fill: rgba(226, 85, 63, 0.62);
+}
+.erosion-flame-svg.is-lv2 .ef-front {
+  fill: rgba(242, 182, 72, 0.48);
+}
+
+/* Much larger, unmistakable 焦 & 滅 kanji */
+.erosion-watermark-kanji {
+  font-size: clamp(30px, 8.2vw, 48px);
+  color: rgba(226, 85, 63, 0.62);
+  text-shadow:
+    0 1.5px 0 rgba(23, 26, 46, 0.45),
+    0 -1px 0 rgba(239, 230, 208, 0.55);
+}
+.cell.erosion-2 .erosion-watermark-kanji {
+  font-size: clamp(34px, 9.2vw, 54px);
+  color: rgba(239, 230, 208, 0.68);
+  text-shadow:
+    0 2px 0 rgba(23, 26, 46, 0.75),
+    0 0 6px rgba(242, 182, 72, 0.55);
+}
+.erosion-watermark-sub {
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(23, 26, 46, 0.78);
+  background: rgba(239, 230, 208, 0.65);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+.cell.erosion-2 .erosion-watermark-sub {
+  color: var(--accent-amber);
+  background: rgba(23, 26, 46, 0.74);
+}
+
+/* Always-readable corner erosion damage badge (stays visible even under a piece) */
+.erosion-dmg-pill {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 4;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8px;
+  line-height: 1;
+  padding: 1.5px 3.5px;
+  border-radius: 2px;
+  pointer-events: none;
+  border: 1px solid var(--bg-night);
+}
+.erosion-dmg-pill.lv-1 {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+.erosion-dmg-pill.lv-2 {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 4px rgba(226, 85, 63, 0.7);
+}
+
+/* Erosion HUD mini 3x5 scope icon + enlarged gauge + stronger imminent warning */
+.erosion-scope-icon {
+  width: 12px;
+  height: 15px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+.erosion-scope-icon .ero-icon-frame {
+  fill: var(--bg-night);
+  stroke: var(--surface-wood);
+  stroke-width: 1.2;
+}
+.erosion-scope-icon .ero-icon-row.is-safe {
+  fill: rgba(239, 230, 208, 0.24);
+}
+.erosion-scope-icon .ero-icon-row.is-next {
+  fill: var(--accent-amber);
+}
+.erosion-scope-icon .ero-icon-row.is-active {
+  fill: var(--accent-vermilion);
+}
+.erosion-scope-icon .ero-icon-row.is-lv2 {
+  fill: var(--accent-vermilion);
+  stroke: var(--accent-amber);
+  stroke-width: 0.4;
+}
+
+.erosion-gauge-track {
+  height: 9px;
+  border-radius: 5px;
+}
+.erosion-gauge-pip {
+  width: 9px;
+  height: 9px;
+}
+.erosion-hud.is-imminent {
+  border: 2px solid var(--accent-amber);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(242, 182, 72, 0.14) 0px,
+      rgba(242, 182, 72, 0.14) 6px,
+      rgba(226, 85, 63, 0.14) 6px,
+      rgba(226, 85, 63, 0.14) 12px
+    ),
+    rgba(23, 26, 46, 0.65);
+  box-shadow: 0 0 0 1px var(--accent-vermilion), 0 0 10px rgba(242, 182, 72, 0.38);
+}
+
+/* --- 5. Skill Archetype Cut-ins, Board VFX, Hit Flash & Woodblock Splinters --- */
+.cutin-motif {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  z-index: 0;
+}
+.active-cutin > *:not(.cutin-motif) {
+  position: relative;
+  z-index: 1;
+}
+.active-cutin.vfx-slash .cutin-motif {
+  background: repeating-linear-gradient(
+    -35deg,
+    transparent 0px,
+    transparent 14px,
+    var(--accent-vermilion) 14px,
+    var(--accent-vermilion) 18px
+  );
+}
+.active-cutin.vfx-shot .cutin-motif {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 6px,
+    var(--accent-amber) 6px,
+    var(--accent-amber) 8px
+  );
+  opacity: 0.22;
+}
+.active-cutin.vfx-aoe .cutin-motif {
+  background: repeating-conic-gradient(
+    from 0deg at 82% 50%,
+    var(--accent-vermilion) 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  opacity: 0.18;
+}
+.active-cutin.vfx-heal .cutin-motif {
+  background: radial-gradient(circle at 18% 50%, var(--accent-teal), transparent 65%);
+  opacity: 0.34;
+}
+.active-cutin.vfx-seal .cutin-motif,
+.active-cutin.vfx-trap .cutin-motif {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--bg-night) 0px,
+    var(--bg-night) 5px,
+    transparent 5px,
+    transparent 16px
+  );
+  opacity: 0.18;
+}
+.active-cutin.vfx-transform {
+  outline: 3px solid var(--accent-amber);
+  box-shadow: 0 0 16px rgba(242, 182, 72, 0.72), 0 8px 20px rgba(23, 26, 46, 0.78);
+}
+.active-cutin.vfx-transform .cutin-motif {
+  background: repeating-conic-gradient(
+    from 0deg at 20% 50%,
+    var(--accent-amber) 0deg 14deg,
+    transparent 14deg 28deg
+  );
+  opacity: 0.35;
+}
+.active-cutin.vfx-sasaki {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  outline: 2.5px solid var(--accent-amber);
+}
+.active-cutin.vfx-sasaki .cutin-effect-name {
+  color: var(--accent-amber);
+}
+.active-cutin.vfx-sasaki .cutin-stamp {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border-color: var(--surface-wood);
+}
+
+/* Board VFX Elements */
+.fx-slash-arc {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: fxSlashDraw 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fx-shot-bolt {
+  position: absolute;
+  width: 22px;
+  height: 7px;
+  border-radius: 2px 5px 5px 2px;
+  background: var(--accent-amber);
+  border: 2px solid var(--bg-night);
+  box-shadow: 0 0 6px var(--accent-vermilion);
+  pointer-events: none;
+  z-index: 24;
+}
+.fx-shot-bolt.is-pull {
+  background: var(--accent-teal);
+  box-shadow: 0 0 6px var(--accent-amber);
+}
+.fx-burst-poly {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fxBurstPop 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fx-seal-bar {
+  stroke-linecap: round;
+  animation: fxSealSlam 0.56s ease-out forwards;
+}
+.fx-splinter {
+  position: absolute;
+  width: 10px;
+  height: 6px;
+  clip-path: polygon(0% 15%, 100% 0%, 82% 100%, 10% 85%);
+  border: 1px solid var(--bg-night);
+  pointer-events: none;
+  z-index: 24;
+}
+.fx-splinter.tone-wood {
+  background: var(--surface-wood);
+}
+.fx-splinter.tone-vermilion {
+  background: var(--accent-vermilion);
+}
+.fx-splinter.tone-amber {
+  background: var(--accent-amber);
+}
+.fx-splinter.tone-night {
+  background: var(--bg-night);
+  border-color: var(--surface-wood);
+}
+.fx-heal-plus {
+  position: absolute;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 16px;
+  color: var(--accent-teal);
+  -webkit-text-stroke: 2px var(--bg-night);
+  paint-order: stroke fill;
+  pointer-events: none;
+  z-index: 25;
+}
+.fx-tag.kind-transform,
+.fx-tag.kind-sasaki {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border-color: var(--bg-night);
+  box-shadow: 0 2px 8px rgba(242, 182, 72, 0.7);
+}
+.fx-tag.kind-seal,
+.fx-tag.kind-trap {
+  background: var(--bg-night);
+  color: var(--accent-vermilion);
+  border-color: var(--accent-vermilion);
+}
+
+/* Brief hit flash on damaged piece */
+.piece-wrap.piece-hit-flash .piece {
+  filter: brightness(1.55) contrast(1.25);
+}
+
+@keyframes predSegBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.28; }
+}
+
+@keyframes predKillPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes flameFlicker {
+  0%, 100% { transform: scaleY(1); opacity: 0.94; }
+  50% { transform: scaleY(1.08); opacity: 0.78; }
+}
+
+@keyframes fxSlashDraw {
+  0% { stroke-dashoffset: 220; opacity: 1; }
+  45% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fxBurstPop {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  45% { transform: scale(1.12); opacity: 0.95; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
+
+@keyframes fxSealSlam {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  78% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+/* Responsive adjustments for compact iPhone SE (<= 700px height) & Desktop (>= 860px) */
+@media (max-height: 700px) and (max-width: 859px) {
+  .inspector-move-svg {
+    width: 36px;
+    height: 36px;
+  }
+  .inspector-move-cap {
+    font-size: 7.5px;
+  }
+  .piece-hp-bar {
+    height: 3.5px;
+  }
+  .erosion-gauge-track {
+    height: 7px;
+  }
+  .erosion-gauge-pip {
+    width: 7px;
+    height: 7px;
+  }
+  .cell-pred-badge {
+    padding: 1.5px 4px;
+  }
+  .pred-main {
+    font-size: 10.5px;
+  }
+  .pred-kill {
+    font-size: 8px;
+  }
+  .pred-reason {
+    font-size: 7px;
+  }
+}
+
+@media (min-width: 860px) {
+  .inspector-move-svg {
+    width: 54px;
+    height: 54px;
+  }
+  .piece-hp-bar {
+    height: 5.5px;
+  }
+  .erosion-gauge-track {
+    height: 11px;
+  }
+  .erosion-gauge-pip {
+    width: 11px;
+    height: 11px;
+  }
+  .cell-pred-badge {
+    padding: 3px 6px;
+  }
+  .pred-main {
+    font-size: 13.5px;
+  }
+  .pred-kill {
+    font-size: 10px;
+  }
+  .pred-reason {
+    font-size: 9px;
+  }
+}
