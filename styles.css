@@ -810,7 +810,7 @@ html, body {
   pointer-events: none;
 }
 
-/* Erosion overlays (焦 / 滅) — rendered on dedicated background layer so pieces stay true palette */
+/* Erosion overlays (侵食-1 / 侵食-2) — rendered on dedicated background layer so pieces stay true palette */
 .erosion-layer {
   position: absolute;
   inset: 0;
@@ -856,7 +856,7 @@ html, body {
 }
 
 .cell.erosion-newly-scorched::before {
-  content: '焦拡大';
+  content: '侵食拡大';
   position: absolute;
   top: 2px;
   right: 3px;
@@ -873,7 +873,7 @@ html, body {
 }
 
 .cell.is-center.col-0.erosion-newly-scorched::before {
-  content: '中央焦';
+  content: '中央侵食';
 }
 
 .erosion-watermark {
@@ -5530,7 +5530,7 @@ html, body {
   border: 2px dashed var(--accent-vermilion);
 }
 
-/* Escalation preview (16R-17R -> 18R 滅-2) overlays lightly on top of lv-1 erosion without obscuring 焦 */
+/* Escalation preview (16R-17R -> 18R 侵食-2) overlays lightly on top of lv-1 erosion without obscuring 侵食-1 */
 .erosion-preview-layer.is-lv2 {
   z-index: 1;
   background: transparent;
@@ -9019,32 +9019,43 @@ html, body {
   fill: rgba(242, 182, 72, 0.48);
 }
 
-/* Much larger, unmistakable 焦 & 滅 kanji */
+/* Bold, unmistakable single-kanji「侵」board watermarks — stage difference via color, size & corner badge (-1/-2) */
 .erosion-watermark-kanji {
-  font-size: clamp(30px, 8.2vw, 48px);
-  color: rgba(226, 85, 63, 0.62);
+  font-size: clamp(28px, 7.6vw, 38px);
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0;
+  color: rgba(226, 85, 63, 0.72);
   text-shadow:
     0 1.5px 0 rgba(23, 26, 46, 0.45),
-    0 -1px 0 rgba(239, 230, 208, 0.55);
+    0 -1px 0 rgba(239, 230, 208, 0.6);
 }
 .cell.erosion-2 .erosion-watermark-kanji {
-  font-size: clamp(34px, 9.2vw, 54px);
-  color: rgba(239, 230, 208, 0.68);
+  font-size: clamp(38px, 10.2vw, 52px);
+  line-height: 0.96;
+  white-space: nowrap;
+  letter-spacing: 0;
+  color: rgba(242, 182, 72, 0.92);
   text-shadow:
-    0 2px 0 rgba(23, 26, 46, 0.75),
-    0 0 6px rgba(242, 182, 72, 0.55);
+    0 2.5px 0 rgba(23, 26, 46, 0.92),
+    0 -1px 0 rgba(23, 26, 46, 0.7),
+    0 0 10px rgba(226, 85, 63, 0.85),
+    0 0 18px rgba(242, 182, 72, 0.45);
 }
 .erosion-watermark-sub {
+  margin-top: 2px;
   font-size: 9px;
   font-weight: 700;
   color: rgba(23, 26, 46, 0.78);
-  background: rgba(239, 230, 208, 0.65);
+  background: rgba(239, 230, 208, 0.68);
   padding: 0 4px;
   border-radius: 2px;
 }
 .cell.erosion-2 .erosion-watermark-sub {
+  margin-top: 2px;
   color: var(--accent-amber);
-  background: rgba(23, 26, 46, 0.74);
+  background: rgba(23, 26, 46, 0.82);
+  border: 1px solid rgba(242, 182, 72, 0.55);
 }
 
 /* Always-readable corner erosion damage badge (stays visible even under a piece) */
@@ -9337,6 +9348,12 @@ html, body {
   .erosion-gauge-pip {
     width: 7px;
     height: 7px;
+  }
+  .erosion-watermark-kanji {
+    font-size: clamp(24px, 6.8vw, 32px);
+  }
+  .cell.erosion-2 .erosion-watermark-kanji {
+    font-size: clamp(32px, 9vw, 42px);
   }
   .cell-pred-badge {
     padding: 1.5px 4px;
