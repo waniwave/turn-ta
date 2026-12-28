@@ -7419,3 +7419,832 @@ html, body {
     font-size: 12.5px;
   }
 }
+
+
+/* ==========================================================================
+   ARCADE MODE: TITLE ENTRY / PRE-MATCH LOBBY / BANZUKE RECORD CARD
+   Strictly adheres to design-spec-c.md (6 colors, Dela Gothic One + Zen Kaku
+   Gothic New, woodblock/banzuke aesthetic) & zero-scroll 1-screen layout.
+   ========================================================================== */
+
+.title-menu-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.kifuda-btn-compact {
+  padding: 9px 11px 9px 17px;
+  gap: 6px;
+}
+
+.kifuda-btn-compact .kifuda-main {
+  font-size: 15.5px;
+}
+
+.kifuda-btn-compact .kifuda-sub {
+  font-size: 10px;
+}
+
+.kifuda-right-pack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.kifuda-best-chip,
+.kifuda-new-chip {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 3px;
+  border: 1.5px solid var(--bg-night);
+  letter-spacing: 0.03em;
+}
+
+.kifuda-best-chip {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+}
+
+.kifuda-new-chip {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+.kifuda-btn.is-arcade-entry::before {
+  background: var(--accent-vermilion);
+  opacity: 0.85;
+}
+
+/* Arcade Lobby & Result shared container */
+.arcade-screen,
+.arcade-result-screen {
+  overflow: hidden;
+}
+
+.arcade-inner,
+.arcade-result-inner {
+  gap: 9px;
+}
+
+/* Top Streak / Best Strip */
+.arcade-score-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.arcade-stat-tile {
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border: 2.5px solid var(--bg-night);
+  outline: 1.5px solid var(--ink-muted);
+  border-radius: 4px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arcade-stat-tile.is-current {
+  border-left: 5px solid var(--accent-teal);
+}
+
+.arcade-stat-tile.is-best {
+  border-left: 5px solid var(--accent-amber);
+}
+
+.arcade-stat-k {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.05em;
+}
+
+.arcade-stat-v-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.arcade-stat-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--bg-night);
+}
+
+.arcade-stat-unit {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bg-night);
+}
+
+.arcade-rank-tag {
+  margin-left: auto;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 10px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--bg-night);
+  color: var(--accent-amber);
+}
+
+.arcade-best-stage {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+/* Next Opponent Banzuke Card */
+.arcade-match-card {
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border: 3px solid var(--bg-night);
+  outline: 2px solid var(--accent-amber);
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.arcade-match-roof {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  padding: 7px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.arcade-stage-label {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  color: var(--accent-amber);
+}
+
+.arcade-tier-pill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent-amber);
+  background: var(--bg-night);
+  color: var(--surface-wood);
+}
+
+.arcade-tier-pill.tier-4,
+.arcade-tier-pill.tier-5 {
+  background: var(--accent-vermilion);
+  border-color: var(--surface-wood);
+  color: var(--surface-wood);
+}
+
+.arcade-match-body {
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.arcade-persona-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.arcade-persona-stamp {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border: 2.5px solid var(--bg-night);
+  box-shadow: inset 0 0 0 2px var(--surface-wood);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.arcade-persona-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arcade-persona-title {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 17px;
+  line-height: 1.15;
+  color: var(--bg-night);
+}
+
+.arcade-persona-style {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-vermilion);
+}
+
+.arcade-persona-hint {
+  margin: 1px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+/* Pre-match Expansion Box */
+.arcade-exp-panel {
+  background: rgba(23, 26, 46, 0.08);
+  border: 2px solid var(--bg-night);
+  border-radius: 4px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arcade-exp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.arcade-exp-k {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.arcade-exp-kind-badge {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-night);
+  color: var(--surface-wood);
+}
+
+.arcade-exp-kind-badge.kind-mixed,
+.arcade-exp-kind-badge.kind-all {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+}
+
+.arcade-exp-name {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--bg-night);
+}
+
+.arcade-rules-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.arcade-rule-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--bg-night);
+  background: var(--surface-wood);
+  color: var(--bg-night);
+}
+
+.arcade-rule-chip.is-variant {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+/* Trail & Rule Note */
+.arcade-rule-note {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--surface-wood);
+  background: rgba(239, 230, 208, 0.08);
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 4px;
+  padding: 7px 10px;
+  flex-shrink: 0;
+}
+
+.arcade-trail-card {
+  background: rgba(239, 230, 208, 0.1);
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 4px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.arcade-trail-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-amber);
+}
+
+.arcade-trail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.arcade-trail-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border: 1.5px solid var(--accent-teal);
+}
+
+.arcade-cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.arcade-start-btn {
+  padding: 12px 14px;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 15.5px;
+  letter-spacing: 0.03em;
+}
+
+.arcade-retire-btn {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   ARCADE RESULT / BANZUKE RECORD CARD SCREEN
+   ========================================================================== */
+
+.arcade-record-plaque {
+  background: var(--surface-wood);
+  color: var(--bg-night);
+  border: 3px solid var(--bg-night);
+  outline: 2px solid var(--accent-amber);
+  border-radius: 6px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.arc-plaque-roof {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border-radius: 4px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.arc-plaque-logo {
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.arc-plaque-roof-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.arc-plaque-title {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 12px;
+  color: var(--accent-amber);
+  letter-spacing: 0.04em;
+}
+
+.arc-plaque-date {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--surface-wood);
+  opacity: 0.9;
+}
+
+.arc-plaque-hero {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border: 2px solid var(--accent-amber);
+  border-radius: 5px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.arc-rank-hanko {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  background: var(--accent-vermilion);
+  border: 2px solid var(--surface-wood);
+  box-shadow: inset 0 0 0 1.5px var(--surface-wood);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.arc-rank-hanko-sub {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--surface-wood);
+  line-height: 1;
+}
+
+.arc-rank-hanko-main {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 15px;
+  line-height: 1.1;
+  color: var(--surface-wood);
+}
+
+.arc-rank-hanko-stage {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent-amber);
+  line-height: 1;
+}
+
+.arc-hero-stats {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arc-hero-streak-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.arc-hero-streak-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 32px;
+  line-height: 0.95;
+  color: var(--surface-wood);
+}
+
+.arc-hero-streak-unit {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 15px;
+  color: var(--accent-amber);
+}
+
+.arc-new-best-tag {
+  margin-left: auto;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 9.5px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border: 1.5px solid var(--accent-amber);
+}
+
+.arc-hero-stop {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--surface-wood);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arc-hero-best {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-teal);
+}
+
+.arc-plaque-section {
+  border: 2px solid var(--bg-night);
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.arc-plaque-section-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.arc-sec-head {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.arc-rec-exp-list {
+  padding: 5px 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.arc-rec-exp-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent-teal);
+  background: var(--surface-wood);
+  color: var(--bg-night);
+}
+
+.arc-rec-exp-chip.kind-all,
+.arc-rec-exp-chip.kind-mixed {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+}
+
+.arc-rec-exp-chip.res-lose,
+.arc-rec-exp-chip.res-draw {
+  border-color: var(--accent-vermilion);
+}
+
+.arc-rec-more {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  align-self: center;
+}
+
+.arc-rec-grid {
+  padding: 5px 6px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  align-content: start;
+}
+
+.arc-rec-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: rgba(23, 26, 46, 0.06);
+  border: 1px solid rgba(74, 78, 105, 0.35);
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.arc-rec-stage {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.arc-rec-res {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.arc-rec-res.res-win {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+.arc-rec-res.res-lose {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+.arc-rec-res.res-draw {
+  background: var(--ink-muted);
+  color: var(--surface-wood);
+}
+
+.arc-rec-persona {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bg-night);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arc-rec-meta {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.arc-rec-empty,
+.arc-rec-omitted {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 4px 6px;
+}
+
+.arcade-result-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.arcade-share-btn {
+  padding: 11px 12px;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 14.5px;
+}
+
+.arcade-share-status {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-teal);
+  line-height: 1.25;
+}
+
+/* Compact short-height phones (iPhone SE 375x667) for Arcade screens & Title pair */
+@media (max-height: 700px) and (max-width: 859px) {
+  .title-menu-pair {
+    gap: 6px;
+  }
+
+  .kifuda-btn-compact {
+    padding: 7px 9px 7px 14px;
+  }
+
+  .kifuda-btn-compact .kifuda-main {
+    font-size: 14px;
+  }
+
+  .kifuda-btn-compact .kifuda-sub {
+    font-size: 9px;
+  }
+
+  .arcade-inner,
+  .arcade-result-inner {
+    gap: 6px;
+  }
+
+  .arcade-stat-tile {
+    padding: 5px 8px;
+  }
+
+  .arcade-stat-num {
+    font-size: 20px;
+  }
+
+  .arcade-match-roof {
+    padding: 5px 9px;
+  }
+
+  .arcade-match-body {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+
+  .arcade-persona-stamp {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+
+  .arcade-persona-title {
+    font-size: 15px;
+  }
+
+  .arcade-persona-hint {
+    font-size: 10px;
+  }
+
+  .arcade-exp-panel {
+    padding: 5px 7px;
+  }
+
+  .arcade-exp-name {
+    font-size: 12.5px;
+  }
+
+  .arcade-start-btn {
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+
+  .arcade-record-plaque {
+    padding: 6px;
+    gap: 5px;
+  }
+
+  .arc-plaque-roof {
+    padding: 4px 8px;
+  }
+
+  .arc-plaque-logo {
+    height: 24px;
+  }
+
+  .arc-plaque-hero {
+    padding: 6px 8px;
+    gap: 8px;
+  }
+
+  .arc-rank-hanko {
+    width: 54px;
+    height: 54px;
+  }
+
+  .arc-rank-hanko-main {
+    font-size: 13px;
+  }
+
+  .arc-hero-streak-num {
+    font-size: 26px;
+  }
+
+  .arc-rec-exp-list {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+
+  .arc-rec-exp-chip {
+    font-size: 9px;
+    padding: 1.5px 4px;
+  }
+
+  .arc-rec-grid {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+
+  .arc-rec-row {
+    padding: 2px 4px;
+    font-size: 9.5px;
+  }
+
+  .arcade-share-btn {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+}
