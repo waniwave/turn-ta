@@ -616,8 +616,8 @@
         currentScope: "\u5B89\u5168",
         nextRound: 12,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C12\u5DE1\u3067\u6700\u5F8C\u5217\u306B\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u5DE1\u304B\u3089\u4FB5\u98DF\u958B\u59CB\uFF01\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09" : `\u4FB5\u98DF\u958B\u59CB\u307E\u3067\u3042\u3068${rem}\u5DE1\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u52171\uFF09`,
+        nextSummary: "\u7B2C12\u5DE1\u3067\u6700\u5F8C\u5217\u306B\u4FB5\u98DF-1(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u5DE1\u304B\u3089\u4FB5\u98DF\u958B\u59CB\uFF01\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u5217 \u4FB5\u98DF-1\uFF09" : `\u4FB5\u98DF\u958B\u59CB\u307E\u3067\u3042\u3068${rem}\u5DE1\uFF08\u7B2C12\u5DE1\u30FB\u6700\u5F8C\u5217 \u4FB5\u98DF-1\uFF09`,
         urgent: rem === 1
       };
     }
@@ -625,12 +625,12 @@
       const rem = 14 - round;
       return {
         currentLevel: 1,
-        currentLabel: "\u7126\u30FB\u6700\u5F8C\u52171",
+        currentLabel: "\u4FB5\u98DF-1\u30FB\u6700\u5F8C\u5217",
         currentScope: "\u6700\u5F8C\u52171\u30C0\u30E1",
         nextRound: 14,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u4FB5\u98DF-1(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u4FB5\u98DF\u62E1\u5927\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C14\u5DE1\u30672\u5217\u76EE\u307E\u3067\u4FB5\u98DF\u62E1\u5927\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
@@ -638,12 +638,12 @@
       const rem = 16 - round;
       return {
         currentLevel: 1,
-        currentLabel: "\u7126\u30FB2\u5217\u76EE1",
+        currentLabel: "\u4FB5\u98DF-1\u30FB2\u5217\u76EE",
         currentScope: "2\u5217\u76EE\u307E\u30671\u30C0\u30E1",
         nextRound: 16,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C16\u5DE1\u3067\u516815\u30DE\u30B9\u7126\u3052\u76EE(1\u30C0\u30E1)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u7126\u3052\u76EE\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C16\u5DE1\u3067\u516815\u30DE\u30B9\u4FB5\u98DF-1(1\u30C0\u30E1)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u4FB5\u98DF\u62E1\u5927\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C16\u5DE1\u3067\u5168\u30DE\u30B9\u4FB5\u98DF\u62E1\u5927\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
@@ -651,23 +651,23 @@
       const rem = 18 - round;
       return {
         currentLevel: 1,
-        currentLabel: "\u7126\u30FB\u5168\u30DE\u30B91",
+        currentLabel: "\u4FB5\u98DF-1\u30FB\u5168\u30DE\u30B9",
         currentScope: "\u5168\u30DE\u30B91\u30C0\u30E1",
         nextRound: 18,
         roundsRemaining: rem,
-        nextSummary: "\u7B2C18\u5DE1\u3067\u5168\u30DE\u30B9\u300C\u6EC5\u300D(2\u30C0\u30E1\u52A0\u901F)",
-        shortText: rem === 1 ? "\u6B21\u306F\u7B2C18\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C18\u5DE1\u300C\u6EC5\u300D\u5168\u30DE\u30B92\u30C0\u30E1\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
+        nextSummary: "\u7B2C18\u5DE1\u3067\u5168\u30DE\u30B9\u4FB5\u98DF-2(2\u30C0\u30E1\u52A0\u901F)",
+        shortText: rem === 1 ? "\u6B21\u306F\u7B2C18\u5DE1\u3067\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF08\u3042\u30681\u5DE1\uFF09" : `\u6B21\u306F\u7B2C18\u5DE1\u3067\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF08\u3042\u3068${rem}\u5DE1\uFF09`,
         urgent: rem === 1
       };
     }
     return {
       currentLevel: 2,
-      currentLabel: "\u6EC5\u30FB\u5168\u30DE\u30B92",
+      currentLabel: "\u4FB5\u98DF-2\u30FB\u5168\u30DE\u30B9",
       currentScope: "\u5168\u30DE\u30B92\u30C0\u30E1",
       nextRound: null,
       roundsRemaining: null,
-      nextSummary: "\u6700\u5927\u4FB5\u98DF\uFF08\u6BCE\u5DE1\u7D42\u4E86\u6642\u30FB\u5168\u30DE\u30B92\u30C0\u30E1\uFF09",
-      shortText: "\u6700\u5927\u4FB5\u98DF\u300C\u6EC5\u300D\u767A\u52D5\u4E2D\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B92\u30C0\u30E1\uFF09",
+      nextSummary: "\u6700\u5927\u4FB5\u98DF\uFF08\u6BCE\u5DE1\u7D42\u4E86\u6642\u30FB\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF09",
+      shortText: "\u6700\u5927\u4FB5\u98DF\uFF08\u4FB5\u98DF-2\uFF09\u767A\u52D5\u4E2D\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B92\u30C0\u30E1\uFF09",
       urgent: true
     };
   }
@@ -5707,7 +5707,7 @@
     {
       term: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3",
       tag: "\u76E4\u9762\u30EB\u30FC\u30EB",
-      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
+      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u4FB5\u98DF\u3055\u308C\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u5217 \u4FB5\u98DF-1\u219214R2\u5217\u76EE \u4FB5\u98DF-1\u219216R\u516815\u30DE\u30B9 \u4FB5\u98DF-1\u219218R\u516815\u30DE\u30B9 \u4FB5\u98DF-2\uFF09\u3002"
     }
   ];
   var APP_VERSION = "v1.8";
@@ -10283,10 +10283,10 @@
     const roundStartEv = events.find((e) => e.type === "round_start");
     if (expandEv && expandEv.type === "erosion_expand") {
       const expandMsgMap = {
-        12: { badge: "\u7B2C12\u5DE1 \u4FB5\u98DF\u958B\u59CB", text: "\u6700\u5F8C\u5217\uFF08\u4E0A\u4E0B\u7AEF\uFF09\u304C\u7126\u3052\u305F\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        14: { badge: "\u7B2C14\u5DE1 \u4FB5\u98DF\u62E1\u5927", text: "2\u5217\u76EE\u307E\u3067\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        16: { badge: "\u7B2C16\u5DE1 \u5168\u76E4\u4FB5\u98DF", text: "\u516815\u30DE\u30B9\u306B\u7126\u3052\u76EE\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
-        18: { badge: "\u7B2C18\u5DE1 \u4FB5\u98DF\u52A0\u901F", text: "\u516815\u30DE\u30B9\u304C\u300C\u6EC5\u300D\u306B\u5909\u5316\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E862\u30C0\u30E1\uFF09" }
+        12: { badge: "\u7B2C12\u5DE1 \u4FB5\u98DF\u958B\u59CB", text: "\u6700\u5F8C\u5217\uFF08\u4E0A\u4E0B\u7AEF\uFF09\u304C\u4FB5\u98DF-1\u306B\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        14: { badge: "\u7B2C14\u5DE1 \u4FB5\u98DF\u62E1\u5927", text: "2\u5217\u76EE\u307E\u3067\u4FB5\u98DF-1\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        16: { badge: "\u7B2C16\u5DE1 \u5168\u76E4\u4FB5\u98DF", text: "\u516815\u30DE\u30B9\u306B\u4FB5\u98DF-1\u304C\u62E1\u5927\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E861\u30C0\u30E1\uFF09" },
+        18: { badge: "\u7B2C18\u5DE1 \u4FB5\u98DF\u52A0\u901F", text: "\u516815\u30DE\u30B9\u304C\u4FB5\u98DF-2\u306B\u5F37\u5316\uFF01\uFF08\u6BCE\u5DE1\u7D42\u4E862\u30C0\u30E1\uFF09" }
       };
       const info = expandMsgMap[expandEv.round] ?? {
         badge: `\u7B2C${expandEv.round}\u5DE1 \u4FB5\u98DF\u62E1\u5927`,
@@ -11291,10 +11291,10 @@
     ].filter(Boolean).join(" ");
     const fillCls = cd.currentLevel === 2 ? "is-lv2" : cd.currentLevel === 1 ? "is-lv1" : isImminent ? "is-imminent" : "is-calm";
     const nextScopeMap = {
-      12: "\u6700\u5F8C\u5217\u306B\u7126(-1)",
-      14: "2\u5217\u76EE\u3078\u7126(-1)",
-      16: "\u516815\u30DE\u30B9\u7126(-1)",
-      18: "\u516815\u30DE\u30B9\u6EC5(-2)"
+      12: "\u6700\u5F8C\u5217\u30FB\u4FB5\u98DF-1",
+      14: "2\u5217\u76EE\u3078\u4FB5\u98DF-1",
+      16: "\u516815\u30DE\u30B9\u4FB5\u98DF-1",
+      18: "\u516815\u30DE\u30B9\u4FB5\u98DF-2"
     };
     const cdPillHtml = cd.nextRound !== null && cd.roundsRemaining !== null ? `<span class="erosion-cd-pill ${isImminent ? "is-imminent" : ""}">${isImminent ? `\u26A0 \u6B21\u5DE1 ${cd.nextRound}R!` : `\u3042\u3068${cd.roundsRemaining}\u5DE1\u2192${cd.nextRound}R`}</span>` : `<span class="erosion-cd-pill is-max">\u6BCE\u5DE1-2</span>`;
     const scopeIconHtml = renderErosionScopeIconSVG(cd.nextRound, cd.currentLevel);
@@ -12479,10 +12479,10 @@
              </svg>` : ero === 1 ? `<svg class="erosion-flame-svg is-lv1" viewBox="0 0 64 32" preserveAspectRatio="none" aria-hidden="true">
                  <path d="M0,32 L0,22 Q10,12 18,24 Q30,10 40,24 Q52,13 64,22 L64,32 Z" class="ef-back"/>
                </svg>` : "";
-        const erosionCornerBadge = ero > 0 ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? "\u6EC5-2" : "\u7126-1"}</span>` : "";
+        const erosionCornerBadge = ero > 0 ? `<span class="erosion-dmg-pill lv-${ero}">${ero === 2 ? "\u4FB5\u98DF-2" : "\u4FB5\u98DF-1"}</span>` : "";
         const watermark = ero > 0 ? `<div class="erosion-layer lv-${ero} ${erosionLayerCls}">${flameSvg}</div>
              <div class="erosion-watermark lv-${ero}">
-               <span class="erosion-watermark-kanji">${ero === 2 ? "\u6EC5" : "\u7126"}</span>
+               <span class="erosion-watermark-kanji">\u4FB5</span>
                <span class="erosion-watermark-sub">${ero === 2 ? "\u6BCE\u5DE1 -2" : "\u6BCE\u5DE1 -1"}</span>
              </div>
              ${erosionCornerBadge}` : "";
@@ -12493,10 +12493,10 @@
             preview.imminent ? "is-imminent" : "",
             preview.isEscalation ? "is-lv2" : ""
           ].filter(Boolean).join(" ");
-          const badgeText = preview.isEscalation ? preview.imminent ? "\u6B21\u6EC5-2" : `${preview.nextRound}R\u6EC5-2` : preview.imminent ? `\u6B21${preview.nextRound}R\u7126` : `${preview.nextRound}R\u7126`;
+          const badgeText = preview.isEscalation ? preview.imminent ? "\u6B21\u4FB5\u98DF-2" : `${preview.nextRound}R\u4FB5\u98DF-2` : preview.imminent ? `\u6B21${preview.nextRound}R\u4FB5\u98DF` : `${preview.nextRound}R\u4FB5\u98DF`;
           const centerHint = ero === 0 && !u && !ghost ? `<div class="erosion-preview-watermark ${preview.imminent ? "is-imminent" : ""}">
                  <span class="erosion-preview-round">${preview.nextRound}R\u4E88\u544A</span>
-                 <span class="erosion-preview-dmg">\u7126 -${preview.nextDamage}</span>
+                 <span class="erosion-preview-dmg">\u4FB5\u98DF-${preview.nextDamage}</span>
                </div>` : "";
           previewHtml = `
           <div class="${pLayerCls}"></div>
@@ -14147,10 +14147,10 @@
         <div class="rule-block rule-block-erosion">
           <h2 class="rule-block-title">\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\uFF08\u6BCE\u5DE1\u7D42\u4E86\u6642\u30FB\u4E21\u8ECD\u540C\u6642\uFF09</h2>
           <div class="erosion-schedule-grid">
-            <div class="ero-sched-cell"><strong>\u7B2C12\u5DE1\u301C</strong><span>\u6700\u5F8C\u5217\u306B1\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell"><strong>\u7B2C14\u5DE1\u301C</strong><span>2\u5217\u76EE\u307E\u30671\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell"><strong>\u7B2C16\u5DE1\u301C</strong><span>\u516815\u30DE\u30B91\u30C0\u30E1\uFF08\u7126\uFF09</span></div>
-            <div class="ero-sched-cell is-lv2"><strong>\u7B2C18\u5DE1\u301C</strong><span>\u516815\u30DE\u30B92\u30C0\u30E1\uFF08\u6EC5\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C12\u5DE1\u301C</strong><span>\u6700\u5F8C\u5217\u306B1\u30C0\u30E1\uFF08\u4FB5\u98DF-1\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C14\u5DE1\u301C</strong><span>2\u5217\u76EE\u307E\u30671\u30C0\u30E1\uFF08\u4FB5\u98DF-1\uFF09</span></div>
+            <div class="ero-sched-cell"><strong>\u7B2C16\u5DE1\u301C</strong><span>\u516815\u30DE\u30B91\u30C0\u30E1\uFF08\u4FB5\u98DF-1\uFF09</span></div>
+            <div class="ero-sched-cell is-lv2"><strong>\u7B2C18\u5DE1\u301C</strong><span>\u516815\u30DE\u30B92\u30C0\u30E1\uFF08\u4FB5\u98DF-2\uFF09</span></div>
           </div>
         </div>
       </div>
