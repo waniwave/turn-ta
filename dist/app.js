@@ -502,6 +502,9 @@
   function getAllExpansions() {
     return [...expansions.values()];
   }
+  function getRegisteredExpansionIds() {
+    return [...expansions.keys()];
+  }
   function normalizeExpansionIds(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return ["exp01"];
     const validSet = new Set(ids.filter((id) => expansions.has(id)));
@@ -3186,6 +3189,964 @@
     return scored[0].act;
   }
 
+  // src/engine/arcade.ts
+  var ARCADE_PERSONAS = [
+    {
+      id: "melee",
+      name: "\u8FD1\u63A5\u6D3E",
+      styleTitle: "\u8FD1\u63A5\u30B4\u30EA\u62BC\u3057",
+      hint: "\u9AD8\u706B\u529B\u3068\u7A81\u9032\u672D\u3092\u597D\u307F\u3001\u4E2D\u592E\u3078\u8E0F\u307F\u8FBC\u3093\u3067\u6B63\u9762\u7A81\u7834\u3092\u72D9\u3046\u3002",
+      badgeChar: "\u653B"
+    },
+    {
+      id: "special",
+      name: "\u7279\u6B8A\u6D3E",
+      styleTitle: "\u7279\u6B8A\u52DD\u5229\u30FB\u5909\u8EAB\u72D9\u3044",
+      hint: "\u4F50\u3005\u6728\u306E\u4E2D\u592E\u5236\u5727\u3084\u30AB\u30EC\u30FC\u5909\u8EAB\u30FB\u30C1\u30E3\u30FC\u30B8\u7832\u3092\u6700\u512A\u5148\u3067\u901A\u3059\u3002",
+      badgeChar: "\u5947"
+    },
+    {
+      id: "formation",
+      name: "\u8ABF\u5408\u6D3E",
+      styleTitle: "\u8ABF\u5408\u30FB\u96A3\u63A5\u91CD\u8996",
+      hint: "\u5473\u65B9\u540C\u58EB\u306E\u96A3\u63A5\u9663\u5F62\u3092\u56FA\u3081\u3001\u8ABF\u5408\u5F37\u5316\u3084\u56DE\u5FA9\u306E\u9023\u9396\u3067\u62BC\u3059\u3002",
+      badgeChar: "\u8ABF"
+    },
+    {
+      id: "control",
+      name: "\u6301\u4E45\u6D3E",
+      styleTitle: "\u9632\u5FA1\u30FB\u4FB5\u98DF\u5F85\u3061",
+      hint: "\u7F60\u30FB\u62BC\u3057\u51FA\u3057\u30FB\u56DE\u5FA9\u30FB\u8EFD\u6E1B\u58C1\u3092\u99C6\u4F7F\u3057\u3001\u7D42\u76E4\u306E\u4FB5\u98DF\u6226\u3078\u8A98\u3046\u3002",
+      badgeChar: "\u5B88"
+    },
+    {
+      id: "counter",
+      name: "\u5BFE\u7B56\u6D3E",
+      styleTitle: "\u5BFE\u7B56\u30D4\u30C3\u30AF\u91CD\u8996",
+      hint: "\u3053\u3061\u3089\u306E\u7DE8\u6210\u3092\u898B\u3066\u7279\u52B9\u30FB\u5C01\u3058\u30FB\u5D29\u3057\u672D\u3092\u7684\u78BA\u306B\u5DEE\u3057\u8FBC\u3080\u3002",
+      badgeChar: "\u5BFE"
+    },
+    {
+      id: "threat",
+      name: "\u8981\u6CE8\u610F\u6D3E",
+      styleTitle: "\u8981\u6CE8\u610F\u504F\u91CD",
+      hint: "\u8981\u6CE8\u610F\u672D\u3092\u6700\u512A\u5148\u3067\u78BA\u4FDD\u3057\u3001\u5727\u5012\u7684\u306A\u5358\u4F53\u6027\u80FD\u3067\u62BC\u3057\u5207\u308B\u3002",
+      badgeChar: "\u8B66"
+    }
+  ];
+  var ARCADE_TIERS = [
+    { tier: 1, rankName: "\u898B\u7FD2\u3044", bandLabel: "\u5E8F\u76E4", stageRangeLabel: "1\u6226\u76EE" },
+    { tier: 2, rankName: "\u756A\u982D", bandLabel: "\u5E8F\u76E4\u301C\u4E2D\u76E4", stageRangeLabel: "2\u6226\u76EE" },
+    { tier: 3, rankName: "\u4E2D\u5805", bandLabel: "\u4E2D\u76E4", stageRangeLabel: "3\u301C4\u6226\u76EE" },
+    { tier: 4, rankName: "\u5927\u95A2", bandLabel: "\u7D42\u76E4", stageRangeLabel: "5\u301C6\u6226\u76EE" },
+    { tier: 5, rankName: "\u6A2A\u7DB1", bandLabel: "\u6700\u5965", stageRangeLabel: "7\u6226\u76EE\u301C" }
+  ];
+  function getArcadeTierMeta(tier) {
+    return ARCADE_TIERS.find((t) => t.tier === tier) ?? ARCADE_TIERS[0];
+  }
+  function getTierForStage(stage) {
+    if (stage <= 1) return 1;
+    if (stage === 2) return 2;
+    if (stage <= 4) return 3;
+    if (stage <= 6) return 4;
+    return 5;
+  }
+  function getBanzukeRankForStreak(streak) {
+    if (streak <= 0) return "\u524D\u76F8\u64B2";
+    if (streak === 1) return "\u5E8F\u30CE\u53E3";
+    if (streak === 2) return "\u5E8F\u4E8C\u6BB5";
+    if (streak === 3) return "\u4E09\u6BB5\u76EE";
+    if (streak === 4) return "\u5E55\u4E0B";
+    if (streak === 5) return "\u5341\u4E21";
+    if (streak === 6) return "\u524D\u982D";
+    if (streak === 7) return "\u5C0F\u7D50";
+    if (streak === 8) return "\u95A2\u8107";
+    if (streak === 9) return "\u5927\u95A2";
+    return "\u6A2A\u7DB1";
+  }
+  function formatArcadeDate(d = /* @__PURE__ */ new Date()) {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}.${mm}.${dd}`;
+  }
+  function formatArcadeExpansionCompact(ids) {
+    const norm = normalizeExpansionIds(ids);
+    const allRegistered = getRegisteredExpansionIds();
+    if (norm.length >= 3 && norm.length === allRegistered.length) {
+      return `\u5168${norm.length}\u5F3E`;
+    }
+    const labels = norm.map((id) => {
+      const slot = EXPANSION_SLOTS.find((s) => s.id === id);
+      if (slot) return slot.shortName.replace(/編$/, "");
+      try {
+        return getExpansion(id).name;
+      } catch {
+        return id;
+      }
+    });
+    return labels.join("\uFF0B");
+  }
+  function deterministicShuffle(items, seed) {
+    const arr = [...items];
+    let s = seed | 0;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const [val, next] = nextRandom(s);
+      s = next;
+      const j = Math.floor(val * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+  function sameExpansionSet(a, b) {
+    if (!b || a.length !== b.length) return false;
+    return a.every((id, idx) => id === b[idx]);
+  }
+  function generateArcadeStageExpansions(stage, runSeed, prevExpansionIds, registeredIdsOverride) {
+    const registered = registeredIdsOverride && registeredIdsOverride.length > 0 ? [...registeredIdsOverride] : getRegisteredExpansionIds();
+    const n = registered.length;
+    if (n <= 1) {
+      return { expansionIds: [registered[0] ?? "exp01"], kind: "single" };
+    }
+    const singlesOrder = deterministicShuffle(registered, runSeed ^ 1103515245);
+    const allSet = normalizeExpansionIds(registered);
+    const pairSets = [];
+    if (n >= 3) {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          pairSets.push(normalizeExpansionIds([registered[i], registered[j]]));
+        }
+      }
+    }
+    const shuffledPairs = deterministicShuffle(pairSets, runSeed ^ 668265261);
+    const pickNonRepeating = (candidates) => {
+      for (const c of candidates) {
+        if (!sameExpansionSet(c, prevExpansionIds)) return c;
+      }
+      return candidates[0];
+    };
+    let chosen;
+    if (stage <= 1) {
+      chosen = [singlesOrder[0]];
+    } else if (stage === 2) {
+      chosen = pickNonRepeating(singlesOrder.slice(1).map((id) => [id]).concat([[singlesOrder[0]]]));
+    } else if (n === 2) {
+      if (stage % 2 === 1) {
+        chosen = allSet;
+      } else {
+        const idx = Math.floor(stage / 2 - 1) % n;
+        const orderedSingles = [
+          [singlesOrder[idx]],
+          [singlesOrder[(idx + 1) % n]]
+        ];
+        chosen = pickNonRepeating(orderedSingles);
+      }
+    } else {
+      if (stage <= 4) {
+        const idx = (stage - 3) % shuffledPairs.length;
+        const rotated = [...shuffledPairs.slice(idx), ...shuffledPairs.slice(0, idx)];
+        chosen = pickNonRepeating(rotated);
+      } else if (stage % 2 === 1) {
+        chosen = allSet;
+      } else {
+        const idx = (Math.floor(stage / 2) - 1) % shuffledPairs.length;
+        const rotated = [...shuffledPairs.slice(idx), ...shuffledPairs.slice(0, idx)];
+        chosen = pickNonRepeating(rotated);
+      }
+    }
+    const normalized = normalizeExpansionIds(chosen);
+    const kind = normalized.length >= n ? "all" : normalized.length > 1 ? "mixed" : "single";
+    return { expansionIds: normalized, kind };
+  }
+  function chooseArcadeStagePersona(stage, expansionIds, runSeed, prevPersonaId) {
+    const hasChougouPool = getCardsForExpansions([...expansionIds]).some(
+      (c) => isChougouCard(c.id)
+    );
+    const eligible = ARCADE_PERSONAS.filter(
+      (p) => hasChougouPool ? true : p.id !== "formation"
+    );
+    const cycleIdx = Math.floor((stage - 1) / eligible.length);
+    const shuffled = deterministicShuffle(
+      eligible,
+      runSeed ^ (cycleIdx + 1) * 2654435761
+    );
+    const slot = (stage - 1) % shuffled.length;
+    let picked = shuffled[slot];
+    if (prevPersonaId && picked.id === prevPersonaId && shuffled.length > 1) {
+      picked = shuffled[(slot + 1) % shuffled.length];
+    }
+    return picked;
+  }
+  function generateArcadeStageConfig(stage, runSeed, prevStage, registeredIdsOverride) {
+    const { expansionIds, kind } = generateArcadeStageExpansions(
+      stage,
+      runSeed,
+      prevStage?.expansionIds,
+      registeredIdsOverride
+    );
+    const persona = chooseArcadeStagePersona(
+      stage,
+      expansionIds,
+      runSeed,
+      prevStage?.persona.id
+    );
+    const tier = getArcadeTierMeta(getTierForStage(stage));
+    const isVariantRule = stage >= 4 && stage % 4 === 0;
+    const killsToWin = isVariantRule ? 2 : 3;
+    const matchSeed = (runSeed ^ stage * 2246822507 ^ 324508639) >>> 0;
+    return {
+      stage,
+      expansionIds,
+      expansionKind: kind,
+      expansionLabel: formatActiveExpansionsSummary(expansionIds),
+      expansionShortLabel: formatArcadeExpansionCompact(expansionIds),
+      persona,
+      tier,
+      lottery: "competitive",
+      killsToWin,
+      isVariantRule,
+      matchSeed: matchSeed || 1
+    };
+  }
+  function createArcadeRun(prevBestStreak, seedOverride, nowDate = /* @__PURE__ */ new Date()) {
+    const runSeed = seedOverride ?? makeSeed();
+    const stageConfig = generateArcadeStageConfig(1, runSeed, null);
+    return {
+      runId: `arc_${runSeed.toString(36)}_${Date.now().toString(36)}`,
+      runSeed,
+      dateStr: formatArcadeDate(nowDate),
+      currentStage: 1,
+      streak: 0,
+      stageConfig,
+      history: [],
+      status: "prematch",
+      endReason: null,
+      isNewBest: false,
+      prevBestStreak
+    };
+  }
+  function recordArcadeMatchResult(run, finishedState) {
+    const cfg = run.stageConfig;
+    const result = finishedState.winner === "A" ? "win" : finishedState.winner === "B" ? "lose" : "draw";
+    const rec = {
+      stage: cfg.stage,
+      expansionIds: [...cfg.expansionIds],
+      expansionShortLabel: cfg.expansionShortLabel,
+      expansionKind: cfg.expansionKind,
+      personaId: cfg.persona.id,
+      personaName: cfg.persona.name,
+      personaBadgeChar: cfg.persona.badgeChar,
+      tier: cfg.tier.tier,
+      tierName: cfg.tier.rankName,
+      killsToWin: cfg.killsToWin,
+      result,
+      rounds: finishedState.round,
+      turns: finishedState.turnCount,
+      winReason: finishedState.winReason,
+      playerPicks: [...finishedState.picks.A],
+      cpuPicks: [...finishedState.picks.B]
+    };
+    const nextHistory = [...run.history, rec];
+    if (result === "win") {
+      const nextStreak = run.streak + 1;
+      const nextStage = cfg.stage + 1;
+      const nextStageConfig = generateArcadeStageConfig(nextStage, run.runSeed, cfg);
+      return {
+        ...run,
+        streak: nextStreak,
+        currentStage: nextStage,
+        stageConfig: nextStageConfig,
+        history: nextHistory,
+        status: "prematch",
+        endReason: null,
+        isNewBest: nextStreak > run.prevBestStreak
+      };
+    }
+    return {
+      ...run,
+      history: nextHistory,
+      status: "ended",
+      endReason: result === "draw" ? "draw" : "lose",
+      isNewBest: run.streak > run.prevBestStreak
+    };
+  }
+  function updateArcadeBestRecord(best, run) {
+    const reachedStage = run.history.length > 0 ? run.history[run.history.length - 1].stage : run.currentStage;
+    const improvedStreak = run.streak > best.bestStreak;
+    const improvedStage = run.streak === best.bestStreak && reachedStage > best.bestStage;
+    return {
+      bestStreak: improvedStreak ? run.streak : best.bestStreak,
+      bestStage: improvedStreak || improvedStage ? reachedStage : best.bestStage,
+      bestDate: improvedStreak || improvedStage ? run.dateStr : best.bestDate,
+      totalRuns: best.totalRuns + 1
+    };
+  }
+
+  // src/engine/arcadeCpu.ts
+  var ARCADE_TIER_PARAMS = {
+    // Tier 1 (見習い・1戦目): target player(normal CPU) win rate ~88-92%
+    1: {
+      draftNoise: 20,
+      draftSkillWeight: 0.45,
+      draftDenyWeight: 0,
+      placeNoise: 12,
+      placeRandomChance: 0.58,
+      randomActionChance: 0.34,
+      blunderChance: 0.34,
+      hesitateActiveChance: 0.34,
+      tacticalWeight: 0.38,
+      personaWeight: 0.75,
+      actionNoise: 15,
+      lookaheadWeight: 0,
+      lookaheadTopK: 0,
+      checkEnemyDanger: false
+    },
+    // Tier 2 (番頭・2戦目): target player(normal CPU) win rate ~76-82%
+    2: {
+      draftNoise: 12,
+      draftSkillWeight: 0.72,
+      draftDenyWeight: 0.12,
+      placeNoise: 8,
+      placeRandomChance: 0.25,
+      randomActionChance: 0.2,
+      blunderChance: 0.19,
+      hesitateActiveChance: 0.18,
+      tacticalWeight: 0.65,
+      personaWeight: 0.88,
+      actionNoise: 10.5,
+      lookaheadWeight: 0,
+      lookaheadTopK: 0,
+      checkEnemyDanger: false
+    },
+    // Tier 3 (中堅・3〜4戦目): target player(normal CPU) win rate ~62-70%
+    3: {
+      draftNoise: 6.5,
+      draftSkillWeight: 0.95,
+      draftDenyWeight: 0.3,
+      placeNoise: 4.5,
+      placeRandomChance: 0.05,
+      randomActionChance: 0.08,
+      blunderChance: 0.08,
+      hesitateActiveChance: 0.06,
+      tacticalWeight: 0.9,
+      personaWeight: 1,
+      actionNoise: 6.5,
+      lookaheadWeight: 0.12,
+      lookaheadTopK: 4,
+      checkEnemyDanger: false
+    },
+    // Tier 4 (大関・5〜6戦目): target player(normal CPU) win rate ~50-56%
+    4: {
+      draftNoise: 4,
+      draftSkillWeight: 1.05,
+      draftDenyWeight: 0.45,
+      placeNoise: 3,
+      placeRandomChance: 0,
+      randomActionChance: 0.035,
+      blunderChance: 0.035,
+      hesitateActiveChance: 0.02,
+      tacticalWeight: 1,
+      personaWeight: 1,
+      actionNoise: 4.8,
+      lookaheadWeight: 0.38,
+      lookaheadTopK: 6,
+      checkEnemyDanger: false
+    },
+    // Tier 5 (横綱・7戦目〜): target player(normal CPU) win rate ~42-48% (strong but beatable by humans!)
+    5: {
+      draftNoise: 2.8,
+      draftSkillWeight: 1.15,
+      draftDenyWeight: 0.65,
+      placeNoise: 2.2,
+      placeRandomChance: 0,
+      randomActionChance: 0.02,
+      blunderChance: 0.02,
+      hesitateActiveChance: 0,
+      tacticalWeight: 1.05,
+      personaWeight: 1,
+      actionNoise: 3.8,
+      lookaheadWeight: 0.7,
+      lookaheadTopK: 10,
+      checkEnemyDanger: true
+    }
+  };
+  function makeArcadeRng(state, salt) {
+    let seed = state.rngState ^ state.turnCount * 2654435761 ^ salt | 0;
+    return () => {
+      const [val, next] = nextRandom(seed);
+      seed = next;
+      return val;
+    };
+  }
+  function isFormationPartner2(cardId) {
+    return isChougouCard(cardId) || cardId === "turmeric" || cardId === "burnt_onion";
+  }
+  function hasKeyword(c, kw) {
+    return (c.keywords ?? []).includes(kw);
+  }
+  function isMeleeCard(c) {
+    if (c.id === "karaage" || c.id === "neko" || c.id === "dangan" || c.id === "maap" || c.id === "spice_100" || c.id === "empty_retort" || c.id === "garam_masala" || c.id === "wrong_ratio" || c.id === "hard_rice" || c.id === "spicy_thali") {
+      return true;
+    }
+    return (c.move === "orth" || c.move === "jump") && (c.hp >= 5 || hasKeyword(c, "\u7A81\u9032"));
+  }
+  function isSpecialCard(c) {
+    return c.id === "sasaki" || c.id === "turmeric_rice" || c.id === "turmeric" || c.id === "ham" || c.id === "taakaku" || c.id === "nafuda" || hasKeyword(c, "\u7279\u6B8A\u52DD\u5229") || hasKeyword(c, "\u5909\u8EAB") || hasKeyword(c, "\u30C1\u30E3\u30FC\u30B8");
+  }
+  function isControlCard(c) {
+    return c.id === "ori" || c.id === "school_corridor" || c.id === "celebu" || c.id === "kekkai" || c.id === "ishi" || c.id === "doctor" || c.id === "sweet_lassi" || c.id === "burnt_onion" || c.id === "taakaku" || c.id === "big_naan" || c.id === "second_day_pot" || c.id === "instant_coffee" || c.id === "fukujinzuke" || c.id === "kisei" || c.move === "none" || hasKeyword(c, "\u7F60") || hasKeyword(c, "\u62BC\u3057\u51FA\u3057") || hasKeyword(c, "\u56DE\u5FA9") || hasKeyword(c, "\u5C01\u3058") || hasKeyword(c, "\u79FB\u52D5\u4E0D\u53EF");
+  }
+  function isCounterCard(c) {
+    return c.counters && c.counters.length > 0 || hasKeyword(c, "\u5C01\u3058") || hasKeyword(c, "\u7279\u52B9");
+  }
+  function personaDraftScore(c, persona, myPicks, enemyPicks, pool) {
+    let bonus = 0;
+    const enemyThreats = enemyPicks.filter((id) => getCard(id).threat);
+    const poolThreats = pool.filter((id) => getCard(id).threat);
+    switch (persona) {
+      case "melee":
+        if (isMeleeCard(c)) bonus += 11;
+        if (c.hp >= 5) bonus += 4;
+        if (c.id === "karaage" || c.id === "neko" || c.id === "maap" || c.id === "spice_100" || c.id === "garam_masala") {
+          bonus += 5;
+        }
+        if (c.move === "none") bonus -= 6;
+        if (c.id === "doctor" || c.id === "sweet_lassi") bonus -= 4;
+        break;
+      case "special":
+        if (c.id === "sasaki" || c.id === "turmeric_rice") bonus += 15;
+        else if (c.id === "ham" || c.id === "turmeric") bonus += 10;
+        else if (isSpecialCard(c)) bonus += 8;
+        if (c.id === "turmeric" && myPicks.includes("turmeric_rice")) bonus += 11;
+        if (c.id === "turmeric_rice" && myPicks.includes("turmeric")) bonus += 11;
+        if ((c.id === "kekkai" || c.id === "burnt_onion" || c.id === "doctor") && myPicks.some((p) => isSpecialCard(getCard(p)))) {
+          bonus += 6;
+        }
+        break;
+      case "formation":
+        if (isChougouCard(c.id)) bonus += 12;
+        if (c.id === "turmeric" || c.id === "burnt_onion") bonus += 14;
+        if (c.id === "turmeric_rice" || c.id === "spicy_thali" || c.id === "second_day_pot") bonus += 7;
+        if (c.id === "sweet_lassi" || c.id === "big_naan" || c.id === "kekkai" || c.id === "doctor") bonus += 6;
+        if (myPicks.some((p) => isChougouCard(p)) && (c.id === "turmeric" || isChougouCard(c.id))) {
+          bonus += 6;
+        }
+        break;
+      case "control":
+        if (isControlCard(c)) bonus += 10;
+        if (c.id === "ori" || c.id === "school_corridor" || c.id === "celebu" || c.id === "second_day_pot") {
+          bonus += 6;
+        }
+        if (c.id === "doctor" || c.id === "sweet_lassi" || c.id === "kekkai" || c.id === "burnt_onion") {
+          bonus += 6;
+        }
+        if (c.hp >= 5) bonus += 3;
+        break;
+      case "counter":
+        if (isCounterCard(c)) bonus += 9;
+        if ((c.counters ?? []).some((t) => enemyPicks.includes(t))) bonus += 16;
+        if ((c.counters ?? []).some((t) => enemyThreats.includes(t))) bonus += 10;
+        if ((c.counters ?? []).some((t) => poolThreats.includes(t))) bonus += 5;
+        if (c.id === "kisei" || c.id === "water_drinker" || c.id === "hard_rice" || c.id === "wani" || c.id === "fukujinzuke") {
+          bonus += 4;
+        }
+        break;
+      case "threat":
+        if (c.threat) bonus += 24;
+        if (c.id === "dangan" || c.id === "garam_masala" || c.id === "soutou" || c.id === "rakkyo") {
+          bonus += 6;
+        }
+        if (c.hp >= 5) bonus += 3;
+        break;
+    }
+    return bonus;
+  }
+  function chooseArcadeCpuDraftPick(state, profile) {
+    const params = ARCADE_TIER_PARAMS[profile.tier];
+    const rand = makeArcadeRng(state, 20753 + state.pool.length * 43 + profile.tier * 13);
+    const mySide = state.pickTurn;
+    const myPicks = state.picks[mySide];
+    const enemyPicks = state.picks[otherSide(mySide)];
+    const enemyThreats = enemyPicks.filter((p) => getCard(p).threat);
+    const hasChougouPick = myPicks.some((p) => isChougouCard(p));
+    const hasTurmericRice = myPicks.includes("turmeric_rice");
+    const hasTurmeric = myPicks.includes("turmeric");
+    const scored = state.pool.map((id) => {
+      const c = getCard(id);
+      let core = c.hp * 1.4;
+      if (c.threat) core += 18;
+      if ((c.counters ?? []).some((t) => enemyThreats.includes(t))) core += 7.5;
+      if (id === "turmeric" && hasChougouPick) core += 5;
+      if (id === "turmeric" && hasTurmericRice) core += 7;
+      if (id === "turmeric_rice" && hasTurmeric) core += 7;
+      if (id === "hard_rice" && enemyPicks.some((p) => isChougouCard(p))) core += 6;
+      if ((id === "rakkyo" || id === "soutou") && enemyPicks.some((p) => getCard(p).hp >= 6 || p === "turmeric_rice")) {
+        core += 5;
+      }
+      let deny = 0;
+      if (params.draftDenyWeight > 0) {
+        if (id === "turmeric" && enemyPicks.includes("turmeric_rice")) deny += 8;
+        if (id === "turmeric_rice" && enemyPicks.includes("turmeric")) deny += 8;
+        if ((c.counters ?? []).some((t) => myPicks.includes(t))) deny += 5;
+      }
+      const pBonus = personaDraftScore(c, profile.persona, myPicks, enemyPicks, state.pool);
+      const total = core * params.draftSkillWeight + deny * params.draftDenyWeight + pBonus * params.personaWeight + rand() * params.draftNoise;
+      return { id, total };
+    });
+    scored.sort((a, b) => b.total - a.total);
+    return scored[0].id;
+  }
+  function chooseArcadeCpuPlacement(state, side, profile) {
+    const params = ARCADE_TIER_PARAMS[profile.tier];
+    const rand = makeArcadeRng(state, 25122 + (side === "A" ? 1 : 2) + profile.tier * 17);
+    const picks = [...state.picks[side]];
+    const enemy = aliveUnits(state, otherSide(side));
+    if (rand() < params.placeRandomChance) {
+      const shuffledPicks = [...picks];
+      for (let i = shuffledPicks.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [shuffledPicks[i], shuffledPicks[j]] = [shuffledPicks[j], shuffledPicks[i]];
+      }
+      const cols = [0, 1, 2];
+      for (let i = cols.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [cols[i], cols[j]] = [cols[j], cols[i]];
+      }
+      const slots = [null, null, null];
+      slots[cols[0]] = shuffledPicks[0];
+      slots[cols[1]] = shuffledPicks[1];
+      return slots;
+    }
+    let bestSlots = [picks[0], picks[1], null];
+    let bestScore = -1e9;
+    for (let reserveIdx = 0; reserveIdx < 3; reserveIdx++) {
+      const reserveId = picks[reserveIdx];
+      const starters = picks.filter((_, i) => i !== reserveIdx);
+      const pairs = [
+        [0, 1],
+        [1, 0],
+        [0, 2],
+        [2, 0],
+        [1, 2],
+        [2, 1]
+      ];
+      for (const [c0, c1] of pairs) {
+        const slots = [null, null, null];
+        slots[c0] = starters[0];
+        slots[c1] = starters[1];
+        const card0 = getCard(starters[0]);
+        const card1 = getCard(starters[1]);
+        const resCard = getCard(reserveId);
+        let sc = (card0.hp + card1.hp) * 1.1 + rand() * params.placeNoise;
+        if (reserveId === "doctor" || reserveId === "sweet_lassi") sc += 5;
+        if ((reserveId === "soutou" || reserveId === "rakkyo") && enemy.length > 0 && !enemy.some((u) => u.hp >= 6 || u.cardId === "turmeric_rice")) {
+          sc += 4;
+        }
+        if (resCard.threat) sc -= profile.persona === "threat" ? 9 : 3.5;
+        const adjacent = Math.abs(c0 - c1) === 1;
+        const wantsAdj = isFormationPartner2(starters[0]) || isFormationPartner2(starters[1]);
+        if (adjacent && wantsAdj) {
+          sc += profile.persona === "formation" ? 14 : 9;
+        }
+        if (adjacent && (starters[0] === "turmeric_rice" && starters[1] === "turmeric" || starters[1] === "turmeric_rice" && starters[0] === "turmeric")) {
+          sc += profile.persona === "special" || profile.persona === "formation" ? 14 : 8;
+        }
+        const placements = [
+          { cid: starters[0], card: card0, col: c0 },
+          { cid: starters[1], card: card1, col: c1 }
+        ];
+        for (const p of placements) {
+          if (p.col === 1 && (p.cid === "sasaki" || p.cid === "second_day_pot" || p.cid === "burnt_onion" || p.cid === "taakaku")) {
+            sc += profile.persona === "special" || profile.persona === "control" ? 6 : 3;
+          }
+          if (profile.persona === "melee" && isMeleeCard(p.card)) sc += 4;
+          if (profile.persona === "special" && isSpecialCard(p.card)) sc += 5;
+          if (profile.persona === "control" && isControlCard(p.card)) sc += 3.5;
+          if (profile.persona === "threat" && p.card.threat) sc += 5;
+          const foe = enemy.find((u) => u.x === p.col);
+          if (foe) {
+            if ((p.card.counters ?? []).includes(foe.cardId)) {
+              sc += profile.persona === "counter" ? 15 : 10;
+            }
+            if (p.card.threat && (getCard(foe.cardId).counters ?? []).includes(p.cid)) {
+              sc -= profile.persona === "threat" || profile.persona === "special" ? 13 : 9;
+            }
+            if (profile.persona === "melee" && isMeleeCard(p.card)) {
+              sc += 3;
+            }
+          }
+        }
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestSlots = slots;
+        }
+      }
+    }
+    return bestSlots;
+  }
+  function scoreArcadeDeploy(state, side, act, persona) {
+    const myAlive = aliveUnits(state, side);
+    const foes = aliveUnits(state, otherSide(side));
+    const c = getCard(act.cardId);
+    let s = 0;
+    if (myAlive.length <= 1) {
+      const survivor = myAlive[0];
+      s += 46;
+      if (survivor && survivor.hp <= 2) s += 30;
+      else if (survivor && survivor.hp <= 3) s += 16;
+    } else {
+      const anyLow = myAlive.some((u) => u.hp <= 2);
+      const anyDamaged = myAlive.some((u) => u.hp < u.maxhp);
+      const sasakiCenterThreat = foes.some((f) => f.cardId === "sasaki" && f.y === CENTER_ROW) && (c.counters ?? []).includes("sasaki");
+      if (state.round <= 1) s -= persona === "melee" || persona === "threat" ? 0 : 2.5;
+      else if (state.round === 2) s += persona === "melee" ? 7 : 3.5;
+      else if (state.round <= 4) s += 10;
+      else s += 14;
+      if (anyLow) s += 15;
+      else if (anyDamaged) s += 6;
+      if ((c.counters ?? []).some((t) => foes.some((f) => f.cardId === t))) {
+        s += persona === "counter" ? 11 : 5;
+      }
+      if (sasakiCenterThreat) s += 18;
+      if ((act.cardId === "doctor" || act.cardId === "sweet_lassi") && myAlive.some((u) => u.maxhp - u.hp >= 2)) {
+        s += persona === "control" || persona === "formation" ? 13 : 9;
+      }
+      if (act.cardId === "sasaki" && state.round >= 2) {
+        s += persona === "special" ? 14 : 8;
+      }
+      if (c.threat && persona === "threat") s += 8;
+      if (persona === "control" && state.round <= 2 && !anyDamaged) s -= 4;
+    }
+    if (erosionDamageAt(state.round, act.x, act.y) > 0) {
+      s -= myAlive.length <= 1 ? 6 : persona === "control" ? 19 : 14;
+    }
+    if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) {
+      s -= 42;
+    }
+    const adjAllies = myAlive.filter((a) => manhattan({ x: act.x, y: act.y }, a) === 1);
+    if (adjAllies.length > 0 && !isChougouBlockedAt(state, side, act.x, act.y)) {
+      const deployIsChougou = isFormationPartner2(act.cardId);
+      const allyIsChougou = adjAllies.some((a) => isFormationPartner2(a.cardId) && !a.isCurry);
+      if (deployIsChougou || allyIsChougou) {
+        s += persona === "formation" ? 16 : 11;
+      }
+      if (act.cardId === "turmeric" && adjAllies.some((a) => a.cardId === "turmeric_rice" && !a.isCurry) || act.cardId === "turmeric_rice" && adjAllies.some((a) => a.cardId === "turmeric")) {
+        s += persona === "special" || persona === "formation" ? 13 : 8;
+      }
+    }
+    const colFoe = foes.find((f) => f.x === act.x);
+    if (colFoe) {
+      if ((c.counters ?? []).includes(colFoe.cardId)) s += persona === "counter" ? 8 : 4;
+      if (act.cardId === "wani" || act.cardId === "free_naan") s += 3;
+      if (act.cardId === "rakkyo" && (colFoe.isCurry || colFoe.hp >= 6)) s += 7;
+      if (c.threat && (getCard(colFoe.cardId).counters ?? []).includes(act.cardId)) s -= 6;
+    }
+    if (act.x === 1) s += 1.5;
+    return s;
+  }
+  function scoreHeuristicAction(state, side, act, persona, tacticalW, personaW) {
+    const myAlive = aliveUnits(state, side);
+    const foes = aliveUnits(state, otherSide(side));
+    let tactical = 0;
+    let pMod = 0;
+    if (act.type === "MOVE") {
+      const u = state.units.find((unit) => unit.uid === act.uid);
+      const c = getCard(u.cardId);
+      tactical -= Math.abs(act.y - CENTER_ROW) * 2;
+      const curErosion = erosionDamageAt(state.round, u.x, u.y);
+      const destErosion = erosionDamageAt(state.round, act.x, act.y);
+      if (destErosion > 0) tactical -= 13 * destErosion;
+      if (curErosion > 0 && destErosion === 0) tactical += 10;
+      if (state.round >= 10 && erosionDamageAt(state.round + 2, act.x, act.y) > 0) {
+        tactical -= persona === "control" ? 7 : 3;
+      }
+      if (state.traps.some((t) => t.x === act.x && t.y === act.y && t.side !== side)) {
+        tactical -= 32;
+      }
+      if (u.cardId === "sasaki" && act.y === CENTER_ROW) {
+        tactical += 26;
+        if (persona === "special") pMod += 16;
+      }
+      if (u.cardId === "ham" && foes.some((f) => Math.abs(f.x - act.x) + Math.abs(f.y - act.y) >= 3)) {
+        tactical += 6;
+        if (persona === "special" || persona === "threat") pMod += 5;
+      }
+      const curMinDist = foes.reduce((m, f) => Math.min(m, manhattan(u, f)), 99);
+      const nextMinDist = foes.reduce((m, f) => Math.min(m, manhattan({ x: act.x, y: act.y }, f)), 99);
+      if (persona === "melee") {
+        if (nextMinDist < curMinDist) pMod += 7;
+        if (nextMinDist === 1) pMod += 6;
+      } else if (persona === "control") {
+        if (destErosion === 0 && curErosion > 0) pMod += 8;
+        if (act.y === CENTER_ROW) pMod += 4;
+      }
+      const destAdjAllies = myAlive.filter(
+        (a) => a.uid !== u.uid && manhattan({ x: act.x, y: act.y }, a) === 1
+      );
+      const destBlocked = isChougouBlockedAt(state, side, act.x, act.y);
+      const selfNeedsChougou = isFormationPartner2(u.cardId) && !u.isCurry;
+      const allyNeedsChougou = destAdjAllies.some((a) => isFormationPartner2(a.cardId) && !a.isCurry);
+      if (destAdjAllies.length > 0 && !destBlocked && (selfNeedsChougou || allyNeedsChougou)) {
+        tactical += 8;
+        if (persona === "formation") pMod += 12;
+        if (u.cardId === "turmeric_rice" && !u.isCurry || destAdjAllies.some((a) => a.cardId === "second_day_pot" || a.cardId === "turmeric_rice" && !a.isCurry)) {
+          tactical += 7;
+          if (persona === "special" || persona === "formation") pMod += 8;
+        }
+        if (u.cardId === "turmeric_rice" && !u.isCurry && destAdjAllies.some((a) => a.cardId === "turmeric") || u.cardId === "turmeric" && destAdjAllies.some((a) => a.cardId === "turmeric_rice" && !a.isCurry)) {
+          tactical += 6;
+          if (persona === "special" || persona === "formation") pMod += 7;
+        }
+      }
+      if (selfNeedsChougou && isChougouBlockedAt(state, side, u.x, u.y) && !destBlocked) {
+        tactical += 6;
+      }
+      if (u.cardId === "hard_rice") {
+        if (foes.some((f) => isChougouCard(f.cardId) && !f.isCurry && manhattan({ x: act.x, y: act.y }, f) === 1)) {
+          tactical += 10;
+          if (persona === "counter") pMod += 10;
+        }
+      }
+      if (persona === "counter" && (c.counters ?? []).length > 0) {
+        const targetFoe = foes.find((f) => (c.counters ?? []).includes(f.cardId));
+        if (targetFoe && manhattan({ x: act.x, y: act.y }, targetFoe) < manhattan(u, targetFoe)) {
+          pMod += 8;
+        }
+      }
+      if (persona === "threat" && (c.threat || u.isCurry) && nextMinDist < curMinDist) {
+        pMod += 5;
+      }
+    } else if (act.type === "ACTIVE") {
+      const u = state.units.find((unit) => unit.uid === act.uid);
+      const c = getCard(u.cardId);
+      const t = act.targetUid ? state.units.find((unit) => unit.uid === act.targetUid) : void 0;
+      if (t && t.side !== side) {
+        tactical += 14;
+        if (t.hp <= 2) tactical += 30;
+        if (getCard(t.cardId).threat || t.isCurry) {
+          tactical += 18;
+          if (persona === "counter") pMod += 12;
+        }
+        if (t.cardId === "sasaki" && t.y === CENTER_ROW) {
+          tactical += 48;
+          if (persona === "counter") pMod += 10;
+        }
+        if (persona === "melee") pMod += 7;
+        if (persona === "threat" && (c.threat || u.isCurry)) pMod += 10;
+      } else {
+        tactical += 8;
+      }
+      if (u.cardId === "ham" && !u.charged) {
+        tactical += 10;
+        if (persona === "special" || persona === "threat") pMod += 11;
+      }
+      if (u.cardId === "doctor") {
+        tactical += 6;
+        if (persona === "control" || persona === "formation") pMod += 8;
+        if (persona === "melee") pMod -= 4;
+      }
+      if (u.cardId === "ori" || u.cardId === "school_corridor") {
+        if (persona === "control") pMod += 11;
+      }
+      if (u.cardId === "celebu" || u.cardId === "fukujinzuke" || u.cardId === "second_day_pot") {
+        if (persona === "control" && state.round >= 9) pMod += 9;
+      }
+      if (u.cardId === "turmeric_rice" && !u.isCurry) {
+        if (isChougouActive(state, u)) {
+          tactical += 30;
+          if (hasAdjacentTurmericAt(state, u, u.x, u.y)) tactical += 11;
+          if (persona === "special" || persona === "formation" || persona === "threat") pMod += 14;
+        } else if (t && t.hp > 1) {
+          tactical -= 7;
+        }
+      } else if (u.cardId === "spicy_thali" && isChougouActive(state, u)) {
+        const fy = u.y + frontDir(u.side);
+        const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
+        tactical += 11 + Math.max(0, hitCount - 1) * 20;
+        if (persona === "formation" || persona === "threat") pMod += 8;
+      } else if (u.cardId === "empty_retort" && act.x !== void 0 && act.y !== void 0) {
+        if (isChougouActiveAt(state, u, act.x, act.y)) {
+          tactical += 12;
+          if (persona === "formation") pMod += 8;
+        }
+        if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) tactical -= 32;
+      } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
+        tactical += 12;
+        if (persona === "formation") pMod += 10;
+        if (u.cardId === "sweet_lassi") {
+          tactical += 6;
+          if (persona === "control" || persona === "formation") pMod += 6;
+        }
+      } else if (u.cardId === "sweet_lassi") {
+        tactical += 6;
+        if (persona === "control" || persona === "formation") pMod += 7;
+      } else if (u.cardId === "rakkyo" && t && (t.isCurry || t.hp >= 6)) {
+        tactical += 17;
+        if (persona === "counter") pMod += 10;
+      } else if (u.cardId === "soutou" && t && t.hp >= 6) {
+        tactical += 17;
+        if (persona === "counter") pMod += 10;
+      } else if (u.cardId === "fukujinzuke" && t) {
+        if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
+          tactical += 9;
+          if (persona === "counter") pMod += 9;
+        }
+      } else if ((u.cardId === "water_drinker" || u.cardId === "kisei") && t) {
+        if (isFormationPartner2(t.cardId) || t.cardId === "hard_rice" || t.charged || t.cardId === "sasaki") {
+          tactical += 9;
+          if (persona === "counter" || persona === "control") pMod += 9;
+        }
+      }
+    } else if (act.type === "DEPLOY") {
+      tactical += scoreArcadeDeploy(state, side, act, persona);
+    } else {
+      tactical -= 12;
+    }
+    return tactical * tacticalW + pMod * personaW;
+  }
+  function evaluatePostActionBoard(next, side, persona, checkEnemyDanger) {
+    const opp = otherSide(side);
+    if (next.winner === side) return 1e3;
+    if (next.winner === opp) return -1e3;
+    if (next.winner === "draw") return -40;
+    const myAlive = aliveUnits(next, side);
+    const foeAlive = aliveUnits(next, opp);
+    const myRes = next.reserve[side] ? 1 : 0;
+    const foeRes = next.reserve[opp] ? 1 : 0;
+    let score = 0;
+    score += (myAlive.length - foeAlive.length) * 34;
+    score += (myRes - foeRes) * 24;
+    score += (next.kills[side] - next.kills[opp]) * (next.killsToWin === 2 ? 32 : 20);
+    if (myAlive.length === 1 && myRes === 1) {
+      const solo = myAlive[0];
+      if (solo.hp <= 2) score -= 55;
+      else if (solo.hp <= 3) score -= 24;
+    }
+    if (foeAlive.length === 1 && foeRes === 1 && foeAlive[0].hp <= 2) {
+      score += 36;
+    }
+    const evalUnit = (u, isOwn) => {
+      const c = getCard(u.cardId);
+      let v = u.hp * 10;
+      if (c.threat || u.isCurry) v += 10;
+      if (u.isCurry) v += 14;
+      if (u.charged) v += 9;
+      if (u.sealed > 0) v -= 7;
+      if (u.moveLock > 0) v -= 6;
+      if (u.cardId === "sasaki") {
+        v += u.centerCount * 32;
+        if (u.y === CENTER_ROW) v += persona === "special" && isOwn ? 24 : 16;
+      }
+      const eNow = erosionDamageAt(next.round, u.x, u.y);
+      if (eNow > 0) {
+        v -= eNow * (u.hp <= eNow ? 26 : 10);
+      }
+      if (next.round >= 10) {
+        const eSoon = erosionDamageAt(next.round + 2, u.x, u.y);
+        if (eSoon > 0) v -= eSoon * (persona === "control" && isOwn ? 5 : 2.5);
+      }
+      v -= Math.abs(u.y - CENTER_ROW) * 1.6;
+      if (isFormationPartner2(u.cardId) && !u.isCurry && isChougouActive(next, u)) {
+        v += persona === "formation" && isOwn ? 9 : 5;
+      }
+      return v;
+    };
+    for (const u of myAlive) score += evalUnit(u, true);
+    for (const u of foeAlive) score -= evalUnit(u, false);
+    for (const tr of next.traps) {
+      score += tr.side === side ? persona === "control" ? 7 : 4 : -4;
+    }
+    if (checkEnemyDanger && !next.winner && next.turnSide === opp) {
+      const enemyActs = getAllActions(next, opp);
+      let worstPenalty = 0;
+      for (const ea of enemyActs) {
+        if (ea.type !== "ACTIVE") continue;
+        const afterEnemy = reduceGame(next, ea);
+        if (afterEnemy.winner === opp) {
+          worstPenalty = Math.max(worstPenalty, 220);
+          break;
+        }
+        const myAfter = aliveUnits(afterEnemy, side).length;
+        if (myAfter < myAlive.length) {
+          worstPenalty = Math.max(worstPenalty, 26);
+        }
+      }
+      score -= worstPenalty * 0.55;
+    }
+    return score;
+  }
+  function chooseArcadeCpuAction(state, side, profile) {
+    const params = ARCADE_TIER_PARAMS[profile.tier];
+    const rand = makeArcadeRng(
+      state,
+      29491 + state.round * 101 + profile.tier * 29 + (side === "A" ? 3 : 7)
+    );
+    const acts = getAllActions(state, side);
+    const nonPass = acts.filter((a) => a.type !== "PASS");
+    if (nonPass.length === 0) return acts[0];
+    const myAliveCount = aliveUnits(state, side).length;
+    const scored = nonPass.map((act) => {
+      let h = scoreHeuristicAction(
+        state,
+        side,
+        act,
+        profile.persona,
+        params.tacticalWeight,
+        params.personaWeight
+      );
+      if (act.type === "DEPLOY" && myAliveCount <= 1 && profile.tier >= 2) {
+        const baseDeploy = scoreArcadeDeploy(state, side, act, profile.persona);
+        h = Math.max(h, baseDeploy * 0.9);
+      }
+      return {
+        act,
+        heuristic: h,
+        finalScore: h + rand() * params.actionNoise
+      };
+    });
+    if (myAliveCount <= 1 && profile.tier >= 2) {
+      const deploys = scored.filter((item) => item.act.type === "DEPLOY");
+      if (deploys.length > 0 && rand() < (profile.tier >= 4 ? 0.92 : 0.78)) {
+        deploys.sort((a, b) => b.finalScore - a.finalScore);
+        return deploys[0].act;
+      }
+    }
+    if (params.lookaheadWeight > 0 && params.lookaheadTopK > 0) {
+      const byHeuristic = [...scored].sort((a, b) => b.heuristic - a.heuristic);
+      const evalCount = Math.min(params.lookaheadTopK, byHeuristic.length);
+      for (let i = 0; i < evalCount; i++) {
+        const item = byHeuristic[i];
+        const next = reduceGame(state, item.act);
+        const boardVal = evaluatePostActionBoard(
+          next,
+          side,
+          profile.persona,
+          params.checkEnemyDanger
+        );
+        if (next.winner === side) {
+          return item.act;
+        }
+        item.finalScore = item.heuristic * (1 - params.lookaheadWeight * 0.45) + boardVal * params.lookaheadWeight + rand() * params.actionNoise;
+      }
+    }
+    const roll = rand();
+    if (roll < params.blunderChance && scored.length > 1) {
+      const byAsc = [...scored].sort((a, b) => a.heuristic - b.heuristic);
+      const weakPool = Math.max(1, Math.ceil(byAsc.length * 0.5));
+      return byAsc[Math.floor(rand() * weakPool)].act;
+    }
+    if (roll < params.blunderChance + params.randomActionChance) {
+      return nonPass[Math.floor(rand() * nonPass.length)];
+    }
+    const moves = scored.filter((item) => item.act.type === "MOVE");
+    if (moves.length > 0 && rand() < params.hesitateActiveChance) {
+      moves.sort((a, b) => b.finalScore - a.finalScore);
+      return moves[0].act;
+    }
+    scored.sort((a, b) => b.finalScore - a.finalScore);
+    return scored[0].act;
+  }
+
   // src/net/peerClient.ts
   var ROOM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   var PEER_PREFIX = "turnta-room-v1-";
@@ -3632,6 +4593,550 @@
       return `<circle cx="${cx}" cy="${cy}" r="1.15" class="md-dim"/>`;
     }).join("");
     return `<svg class="${className}" viewBox="0 0 26 26" aria-hidden="true">${cells}</svg>`;
+  }
+
+  // src/data/glossary.ts
+  var GLOSSARY_ENTRIES = [
+    {
+      term: "\u63A7\u3048\u30FB\u51FA\u6483\uFF08\u30EA\u30B6\u30FC\u30D6\u5236\uFF09",
+      tag: "\u57FA\u672C\u30EB\u30FC\u30EB",
+      desc: "\u30D4\u30C3\u30AF\u3057\u305F3\u679A\u306E\u3046\u30612\u4F53\u3092\u521D\u671F\u914D\u7F6E\u3057\u3001\u6B8B\u308A1\u4F53\u306F\u5B8C\u5168\u516C\u958B\u306E\u300C\u63A7\u3048\u300D\u3068\u306A\u308B\u3002\u81EA\u5206\u306E\u624B\u756A\u306B1\u624B\u756A\u6D88\u8CBB\u3057\u3066\u81EA\u9663\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u51FA\u6483\u3067\u304D\u3001\u51FA\u6483\u30BF\u30FC\u30F3\u306F\u884C\u52D5\u4E0D\u53EF\uFF08\u4FB5\u98DF\u4E2D\u3067\u3082\u51FA\u6483\u53EF\u30FB\u6700\u5F8C\u5217\u304C\u5168\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u51FA\u6483\u4E0D\u53EF\uFF09\u3002\u63A7\u3048\u3092\u51FA\u6483\u3055\u305B\u306A\u3044\u307E\u307E\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3059\u308B\u3068\u6557\u5317\u3068\u306A\u308B\u3002"
+    },
+    {
+      term: "\u8981\u6CE8\u610F\u30AB\u30FC\u30C9",
+      tag: "\u533A\u5206",
+      desc: "\u6731\u8272\u5730\u306E\u5F37\u529B\u306A\u4E3B\u5F79\u672D\u3002\u7AF6\u6280\u62BD\u9078\u3067\u306F3\xD73\u5171\u6709\u30D7\u30FC\u30EB\uFF089\u679A\uFF09\u306E\u4E2D\u306B\u6700\u59272\u679A\u307E\u3067\u51FA\u73FE\u3057\u3001\u5BFE\u5FDC\u3059\u308B\u5BFE\u7B56\u30AB\u30FC\u30C9\u3082\u6700\u4F4E1\u679A\u4FDD\u8A3C\u3055\u308C\u308B\u3002",
+      cards: ["\u30DE\u30FC\u30D7", "\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC", "\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"]
+    },
+    {
+      term: "\u7A81\u9032",
+      tag: "\u884C\u52D5",
+      desc: "1\u30DE\u30B9\u79FB\u52D5\u3057\u3001\u79FB\u52D5\u5148\u304B\u3089\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B\u305D\u306E\u307E\u307E1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u30021\u624B\u756A\u3067\u79FB\u52D5\u3068\u653B\u6483\u3092\u540C\u6642\u306B\u884C\u3046\u3002",
+      cards: ["\u732B\u30D1\u30F3\u30C1"]
+    },
+    {
+      term: "\u30C1\u30E3\u30FC\u30B8",
+      tag: "\u884C\u52D5",
+      desc: "1\u624B\u756A\u5F85\u6A5F\u3057\u3066\u300C\u6E9C\u3081\u300D\u72B6\u614B\u306B\u306A\u308B\u3002\u6B21\u306E\u624B\u756A\u4EE5\u964D\u3001\u8DDD\u96E23\u301C4\u30DE\u30B9\u306E\u65751\u4F53\u306B3\u30C0\u30E1\u30FC\u30B8\u3092\u653E\u3066\u308B\uFF08\u81F3\u8FD11\u301C2\u30DE\u30B9\u306F\u6B7B\u89D2\uFF09\u3002\u79FB\u52D5\u3059\u308B\u3068\u6E9C\u3081\u306F\u89E3\u9664\u3055\u308C\u308B\u3002",
+      cards: ["\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"]
+    },
+    {
+      term: "\u30EF\u30FC\u30D7",
+      tag: "\u79FB\u52D5",
+      desc: "\u8DDD\u96E2\u3084\u969C\u5BB3\u7269\u3092\u554F\u308F\u305A\u3001\u76E4\u9762\u4E0A\u306E\u4EFB\u610F\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u77AC\u9593\u79FB\u52D5\u3067\u304D\u308B\u3002",
+      cards: ["\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u3067\u901A\u308A\u904E\u304E\u305F\u4F55\u304B"]
+    },
+    {
+      term: "2\u30DE\u30B9\u8DF3\u8E8D",
+      tag: "\u79FB\u52D5",
+      desc: "\u4ED6\u306E\u99D2\u3092\u98DB\u3073\u8D8A\u3048\u3066\u3001\u3061\u3087\u3046\u3069\u8DDD\u96E22\uFF08\u30DE\u30F3\u30CF\u30C3\u30BF\u30F3\u8DDD\u96E22\uFF09\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u79FB\u52D5\u3067\u304D\u308B\u3002",
+      cards: ["\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38"]
+    },
+    {
+      term: "\u62BC\u3057\u51FA\u3057",
+      tag: "\u5F37\u5236\u79FB\u52D5",
+      desc: "\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u305F\u5F8C\u3001\u5BFE\u8C61\u3092\u653B\u6483\u65B9\u5411\u30781\u30DE\u30B9\u62BC\u3057\u51FA\u3059\u3002\u62BC\u3057\u51FA\u3057\u5148\u304C\u76E4\u5916\u307E\u305F\u306F\u4ED6\u306E\u99D2\u3067\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u305B\u305A\u3001\u8FFD\u52A0\u30C0\u30E1\u30FC\u30B8\u3082\u306A\u3044\u3002",
+      cards: ["\u30DE\u30FC\u30D7", "\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC"]
+    },
+    {
+      term: "\u5F15\u304D\u5BC4\u305B",
+      tag: "\u5F37\u5236\u79FB\u52D5",
+      desc: "\u540C\u3058\u7E26\u5217\uFF08\u540C\u5217\uFF09\u306B\u3044\u308B\u65751\u4F53\u3092\u81EA\u5206\u5074\u30781\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u30011\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u3059\u3067\u306B\u96A3\u63A5\u3059\u308B\u6575\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u624B\u524D\u304C\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u3057\u306A\u3044\u3002",
+      cards: ["\u30EF\u30CB\uFF08\u672C\u7269\uFF09"]
+    },
+    {
+      term: "\u4F4D\u7F6E\u5165\u308C\u66FF\u3048",
+      tag: "\u5F37\u5236\u79FB\u52D5",
+      desc: "\u8DDD\u96E2\u7121\u5236\u9650\u3067\u76E4\u9762\u4E0A\u306E\u5473\u65B9\u307E\u305F\u306F\u65751\u4F53\u3068\u81EA\u5206\u306E\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u3002\u5BFE\u8C61\u304C\u6575\u306A\u30891\u30C0\u30E1\u30FC\u30B8\u3001\u5473\u65B9\u306A\u3089HP\u30921\u56DE\u5FA9\u3059\u308B\u3002",
+      cards: ["\u4F50\u3005\u6728\u306E\u540D\u672D"]
+    },
+    {
+      term: "\u7F60\u30FB\u79FB\u52D5\u4E0D\u53EF",
+      tag: "\u8A2D\u7F6E\u30FB\u72B6\u614B\u7570\u5E38",
+      desc: "\u7A7A\u304D\u30DE\u30B9\u306B\u7F60\u3092\u8A2D\u7F6E\u3059\u308B\u3002\u6575\u304C\u305D\u306E\u30DE\u30B9\u306B\u5165\u308B\u3068\u7F60\u304C\u767A\u52D5\u3057\u30013\u30C0\u30E1\u30FC\u30B8\uFF0B\u6B21\u306E\u624B\u756A\u306E\u9593\u300C\u79FB\u52D5\u4E0D\u53EF\uFF08\u7E1B\uFF09\u300D\u306B\u3059\u308B\u3002",
+      cards: ["\u3086\u8650\u306E\u6ABB"]
+    },
+    {
+      term: "\u5C01\u3058",
+      tag: "\u72B6\u614B\u7570\u5E38",
+      desc: "2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3064\u3064\u3001\u5BFE\u8C61\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u304A\u3088\u3073\u30D1\u30C3\u30B7\u30D6\u52B9\u679C\u3092\u6B21\u306E\u624B\u756A\u307E\u3067\u7121\u52B9\u5316\u3059\u308B\uFF08\u901A\u5E38\u79FB\u52D5\u306F\u53EF\u80FD\uFF09\u3002",
+      cards: ["\u66F8\u304D\u8FBC\u307F\u898F\u5236"]
+    },
+    {
+      term: "\u7D50\u754C\uFF08\u30D1\u30C3\u30B7\u30D6\u9632\u8B77\uFF09",
+      tag: "\u30D1\u30C3\u30B7\u30D6",
+      desc: "\u540C\u3058\u7E26\u5217\u306B\u3044\u308B\u5473\u65B9\u306F\u3001\u7BC4\u56F2\u30C0\u30E1\u30FC\u30B8\u3084\u30D1\u30C3\u30B7\u30D6\u30C0\u30E1\u30FC\u30B8\uFF08\u30BF\u30FC\u89D2\u306E\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u30C0\u30E1\u30FC\u30B8\u7B49\uFF09\u3092\u53D7\u3051\u306A\u3044\u3002\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306F\u9632\u3052\u306A\u3044\u3002",
+      cards: ["\u5BBF\u306E\u7D50\u754C"]
+    },
+    {
+      term: "\u7279\u52B9\uFF08HP6\u4EE5\u4E0A\uFF09",
+      tag: "\u6761\u4EF6\u706B\u529B",
+      desc: "\u5BFE\u8C61\u306E\u73FE\u5728HP\u304C6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u30015\u4EE5\u4E0B\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u9AD8HP\u306E\u58C1\u3084\u8981\u6CE8\u610F\u672D\u3078\u306E\u5207\u308A\u672D\u3002",
+      cards: ["\u76F8\u5F53\u8001"]
+    },
+    {
+      term: "\u56DE\u5FA9",
+      tag: "\u652F\u63F4",
+      desc: "\u5473\u65B91\u4F53\u306EHP\u3092\u56DE\u5FA9\u3059\u308B\uFF08\u6700\u5927HP\u3092\u8D85\u3048\u3066\u56DE\u5FA9\u306F\u3057\u306A\u3044\uFF09\u3002",
+      cards: ["\u30C9\u30AF\u30BF\u30FC\u30E0", "\u4F50\u3005\u6728\u306E\u540D\u672D"]
+    },
+    {
+      term: "\u4E2D\u592E\u5217\u5236\u5727",
+      tag: "\u30D1\u30C3\u30B7\u30D6",
+      desc: "\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u6642\u3001\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u306B\u3044\u308B\u6575\u5168\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u5BBF\u306E\u7D50\u754C\u3068\u540C\u5217\u306E\u5473\u65B9\u306F\u9632\u8B77\u3055\u308C\u308B\u3002",
+      cards: ["\u30BF\u30FC\u89D2"]
+    },
+    {
+      term: "\u7279\u6B8A\u52DD\u5229",
+      tag: "\u52DD\u5229\u6761\u4EF6",
+      desc: "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u3067\u81EA\u5206\u306E\u624B\u756A\u7D42\u4E86\u3092\u7D2F\u8A083\u56DE\u8FCE\u3048\u308B\u3068\u3001\u6B8B\u5B58\u4F53\u6570\u306B\u95A2\u308F\u3089\u305A\u5373\u5EA7\u306B\u52DD\u5229\u3059\u308B\u3002",
+      cards: ["\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC"]
+    },
+    {
+      term: "\u8ABF\u5408\uFF08\u30AB\u30EC\u30FC\u7DE8\u30AD\u30FC\u30EF\u30FC\u30C9\uFF09",
+      tag: "\u9663\u5F62\u30FB\u5F37\u5316",
+      desc: "\u4ED6\u306E\u5473\u65B91\u4F53\u3068\u4E0A\u4E0B\u5DE6\u53F3\u306B\u96A3\u63A5\u3057\u3066\u3044\u308B\u72B6\u614B\u3067\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u7528\u3059\u308B\u3068\u3001\u5F37\u5316\u52B9\u679C\uFF08\u30C0\u30E1\u30FC\u30B8\u5897\u52A0\u30FB\u7BC4\u56F2\u5316\u30FB\u56DE\u5FA9\u5F37\u5316\u30FB\u300E\u30AB\u30EC\u30FC\u300F\u3078\u306E\u5909\u8EAB\u306A\u3069\uFF09\u304C\u767A\u52D5\u3059\u308B\u3002\u6575\u306E\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\u3068\u96A3\u63A5\u3057\u3066\u3044\u308B\u9593\u306F\u8ABF\u5408\u3092\u767A\u52D5\u3067\u304D\u306A\u3044\u3002",
+      cards: [
+        "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9",
+        "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC",
+        "\u4E8C\u65E5\u76EE\u306E\u934B",
+        "\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8",
+        "\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC",
+        "\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF",
+        "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09",
+        "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u84CB\u304C\u5916\u308C\u305F\u77AC\u9593",
+        "\u30E9\u30C3\u30B7\u30FC\uFF08\u7518\u3059\u304E\u308B\uFF09"
+      ]
+    },
+    {
+      term: "\u5909\u8EAB\uFF08\u30AB\u30EC\u30FC\uFF09",
+      tag: "\u8ABF\u5408\u30FB\u5909\u8EAB",
+      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u5473\u65B9\u96A3\u63A5\u306E\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u767A\u52D5\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u30FC\u30B8\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
+      cards: ["\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF"]
+    },
+    {
+      term: "\u8ABF\u5408\u5C01\u3058\u30FB\u5F37\u5316\u5C01\u3058",
+      tag: "\u5BFE\u7B56\u30FB\u30D1\u30C3\u30B7\u30D6",
+      desc: "\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\u306F\u96A3\u63A5\u3059\u308B\u6575\u306E\u300E\u8ABF\u5408\u300F\u3092\u5E38\u6642\u5C01\u3058\u308B\u3002\u300C\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2\u300D\u306F2\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3001\u5BFE\u8C61\u306E\u5F37\u5316\u30FB\u8ABF\u5408\u30FB\u30D1\u30C3\u30B7\u30D6\u30921\u30BF\u30FC\u30F3\u5C01\u3058\u308B\u3002",
+      cards: ["\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73", "\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2"]
+    },
+    {
+      term: "\u88AB\u30C0\u30E1\u30FC\u30B8\u8EFD\u6E1B",
+      tag: "\u30D1\u30C3\u30B7\u30D6",
+      desc: "\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306B\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306F\u3001\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u3092\u9664\u304F\u53D7\u3051\u308B\u30C0\u30E1\u30FC\u30B8\u304C1\u8EFD\u6E1B\u3055\u308C\u308B\u3002",
+      cards: ["\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E"]
+    },
+    {
+      term: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3",
+      tag: "\u76E4\u9762\u30EB\u30FC\u30EB",
+      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
+    }
+  ];
+  var APP_VERSION = "v1.8";
+  var CURRENT_EXPANSION_ID = "exp01";
+  var CURRENT_EXPANSION_BADGE = "\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\uFF08\u516836\u679A\uFF09";
+
+  // src/ui/arcadeCardCanvas.ts
+  var PALETTE = {
+    night: "#171a2e",
+    wood: "#efe6d0",
+    vermilion: "#e2553f",
+    teal: "#6cc8bd",
+    amber: "#f2b648",
+    muted: "#4a4e69"
+  };
+  var CARD_W = 720;
+  var CARD_H = 1040;
+  var cachedLogoImg = null;
+  var logoLoadAttempted = false;
+  function loadLogoImage() {
+    if (logoLoadAttempted) return Promise.resolve(cachedLogoImg);
+    logoLoadAttempted = true;
+    if (typeof Image === "undefined") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        cachedLogoImg = img;
+        resolve(img);
+      };
+      img.onerror = () => {
+        resolve(null);
+      };
+      img.src = "assets/logo.png";
+    });
+  }
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+  function fitText(ctx, text, maxWidth) {
+    if (ctx.measureText(text).width <= maxWidth) return text;
+    let out = text;
+    while (out.length > 1 && ctx.measureText(`${out}\u2026`).width > maxWidth) {
+      out = out.slice(0, -1);
+    }
+    return `${out}\u2026`;
+  }
+  async function drawArcadeRecordCanvas(canvas, run, best) {
+    canvas.width = CARD_W;
+    canvas.height = CARD_H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      try {
+        await document.fonts.ready;
+      } catch {
+      }
+    }
+    const logoImg = await loadLogoImage();
+    const reachedStage = run.history.length > 0 ? run.history[run.history.length - 1].stage : run.currentStage;
+    const rankName = getBanzukeRankForStreak(run.streak);
+    const wins = run.history.filter((m) => m.result === "win");
+    const finalMatch = run.history[run.history.length - 1] ?? null;
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.strokeStyle = PALETTE.amber;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(16, 16, CARD_W - 32, CARD_H - 32);
+    const sheetX = 28;
+    const sheetY = 28;
+    const sheetW = CARD_W - 56;
+    const sheetH = CARD_H - 56;
+    drawRoundedRect(ctx, sheetX, sheetY, sheetW, sheetH, 8);
+    ctx.fillStyle = PALETTE.wood;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = PALETTE.night;
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = PALETTE.muted;
+    ctx.strokeRect(sheetX + 8, sheetY + 8, sheetW - 16, sheetH - 16);
+    const roofX = sheetX + 12;
+    const roofY = sheetY + 12;
+    const roofW = sheetW - 24;
+    const roofH = 92;
+    drawRoundedRect(ctx, roofX, roofY, roofW, roofH, 4);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fill();
+    if (logoImg && logoImg.naturalWidth > 0) {
+      const targetH = 74;
+      const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
+      const targetW = Math.min(180, targetH * aspect);
+      ctx.drawImage(logoImg, roofX + 14, roofY + (roofH - targetH) / 2, targetW, targetH);
+    } else {
+      ctx.fillStyle = PALETTE.wood;
+      ctx.font = '400 28px "Dela Gothic One", sans-serif';
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u30BF\u30FC\u30F3\u30BF", roofX + 20, roofY + 38);
+      ctx.fillStyle = PALETTE.amber;
+      ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+      ctx.fillText("TURN-TA", roofX + 22, roofY + 68);
+    }
+    ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '400 22px "Dela Gothic One", sans-serif';
+    ctx.fillText("\u5BBF\u5834\u756A\u4ED8\u30FB\u30A2\u30FC\u30B1\u30FC\u30C9\u9023\u6226\u8A18\u9332", roofX + roofW - 18, roofY + 42);
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '700 16px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText(`${run.dateStr}  |  ${APP_VERSION}`, roofX + roofW - 18, roofY + 72);
+    ctx.textAlign = "left";
+    const heroX = sheetX + 20;
+    const heroY = roofY + roofH + 16;
+    const heroW = sheetW - 40;
+    const heroH = 192;
+    drawRoundedRect(ctx, heroX, heroY, heroW, heroH, 6);
+    ctx.fillStyle = PALETTE.night;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PALETTE.amber;
+    ctx.stroke();
+    const hankoSize = 114;
+    const hankoX = heroX + 22;
+    const hankoY = heroY + (heroH - hankoSize) / 2;
+    drawRoundedRect(ctx, hankoX, hankoY, hankoSize, hankoSize, 6);
+    ctx.fillStyle = PALETTE.vermilion;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = PALETTE.wood;
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(hankoX + 7, hankoY + 7, hankoSize - 14, hankoSize - 14);
+    ctx.textAlign = "center";
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText("\u756A\u4ED8\u79F0\u53F7", hankoX + hankoSize / 2, hankoY + 28);
+    ctx.font = `400 ${rankName.length >= 3 ? 28 : 34}px "Dela Gothic One", sans-serif`;
+    ctx.fillText(rankName, hankoX + hankoSize / 2, hankoY + 72);
+    ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillStyle = PALETTE.amber;
+    ctx.fillText(`\u7B2C${reachedStage}\u6226\u5230\u9054`, hankoX + hankoSize / 2, hankoY + 98);
+    const statX = hankoX + hankoSize + 28;
+    ctx.textAlign = "left";
+    ctx.fillStyle = PALETTE.teal;
+    ctx.font = '700 16px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText("\u52DD\u3061\u629C\u304D\u8A18\u9332", statX, heroY + 42);
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '400 72px "Dela Gothic One", sans-serif';
+    const streakNum = String(run.streak);
+    ctx.fillText(streakNum, statX, heroY + 116);
+    const numW = ctx.measureText(streakNum).width;
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '400 32px "Dela Gothic One", sans-serif';
+    ctx.fillText("\u9023\u52DD", statX + numW + 8, heroY + 112);
+    if (run.isNewBest && run.streak > 0) {
+      const pillW = 152;
+      const pillH = 30;
+      const pillX = heroX + heroW - pillW - 18;
+      const pillY = heroY + 20;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4);
+      ctx.fillStyle = PALETTE.vermilion;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = PALETTE.amber;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillStyle = PALETTE.wood;
+      ctx.font = '400 15px "Dela Gothic One", sans-serif';
+      ctx.fillText("\u81EA\u5DF1\u30D9\u30B9\u30C8\u66F4\u65B0\uFF01", pillX + pillW / 2, pillY + 21);
+      ctx.textAlign = "left";
+    }
+    const stopLabel = run.endReason === "draw" ? `\u7B2C${reachedStage}\u6226 \u5F15\u5206\u7D42\u4E86\uFF08${finalMatch?.personaName ?? ""}\uFF09` : run.endReason === "retire" ? `\u7B2C${reachedStage}\u6226 \u9014\u4E2D\u7D42\u4E86` : finalMatch ? `\u7B2C${reachedStage}\u6226 ${finalMatch.personaName}\uFF08${finalMatch.tierName}\uFF09\u306B\u6557\u5317` : "\u5BFE\u5C40\u672A\u5B9F\u65BD";
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '700 16px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText(fitText(ctx, stopLabel, heroW - (statX - heroX) - 18), statX, heroY + 148);
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '700 15px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText(
+      `\u81EA\u5DF1\u6700\u9AD8\uFF1A${Math.max(best.bestStreak, run.streak)}\u9023\u52DD\uFF08\u7B2C${Math.max(best.bestStage, reachedStage)}\u6226\u5230\u9054\uFF09`,
+      statX,
+      heroY + 174
+    );
+    const expSecX = sheetX + 20;
+    const expSecY = heroY + heroH + 18;
+    const expSecW = sheetW - 40;
+    const expSecH = 122;
+    drawRoundedRect(ctx, expSecX, expSecY, expSecW, expSecH, 5);
+    ctx.fillStyle = PALETTE.wood;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PALETTE.night;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(expSecX, expSecY, expSecW, 32);
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '400 15px "Dela Gothic One", sans-serif';
+    ctx.fillText("\u4F7F\u7528\u5F3E\u306E\u7D44\u307F\u5408\u308F\u305B\u5C65\u6B74", expSecX + 12, expSecY + 22);
+    ctx.textAlign = "right";
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText(`\u5168${run.history.length}\u6226`, expSecX + expSecW - 12, expSecY + 21);
+    ctx.textAlign = "left";
+    const maxChips = 8;
+    const shownExp = run.history.slice(0, maxChips);
+    const chipCols = 4;
+    const chipGap = 8;
+    const chipAreaX = expSecX + 10;
+    const chipAreaY = expSecY + 40;
+    const chipW = (expSecW - 20 - chipGap * (chipCols - 1)) / chipCols;
+    const chipH = 34;
+    shownExp.forEach((rec, idx) => {
+      const col = idx % chipCols;
+      const row = Math.floor(idx / chipCols);
+      const cx = chipAreaX + col * (chipW + chipGap);
+      const cy = chipAreaY + row * (chipH + 6);
+      drawRoundedRect(ctx, cx, cy, chipW, chipH, 4);
+      ctx.fillStyle = rec.expansionKind === "all" ? PALETTE.night : rec.expansionKind === "mixed" ? PALETTE.muted : PALETTE.wood;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = rec.result === "win" ? PALETTE.teal : PALETTE.vermilion;
+      ctx.stroke();
+      const textColor = rec.expansionKind === "single" ? PALETTE.night : PALETTE.wood;
+      ctx.fillStyle = textColor;
+      ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+      const label = `${rec.stage}\u6226:${rec.expansionShortLabel}`;
+      ctx.fillText(fitText(ctx, label, chipW - 12), cx + 6, cy + 22);
+    });
+    if (run.history.length > maxChips) {
+      ctx.fillStyle = PALETTE.muted;
+      ctx.font = '700 12px "Zen Kaku Gothic New", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(`\u2026\u307B\u304B ${run.history.length - maxChips}\u6226`, expSecX + expSecW - 12, expSecY + expSecH - 8);
+      ctx.textAlign = "left";
+    }
+    const listX = sheetX + 20;
+    const listY = expSecY + expSecH + 16;
+    const listW = sheetW - 40;
+    const footerH = 44;
+    const listH = sheetY + sheetH - footerH - 14 - listY;
+    drawRoundedRect(ctx, listX, listY, listW, listH, 5);
+    ctx.fillStyle = PALETTE.wood;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = PALETTE.night;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.night;
+    ctx.fillRect(listX, listY, listW, 34);
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '400 16px "Dela Gothic One", sans-serif';
+    ctx.fillText("\u5012\u3057\u305FCPU\u306E\u65B9\u5411\u6027\u30FB\u5168\u5BFE\u6226\u756A\u4ED8", listX + 12, listY + 23);
+    ctx.textAlign = "right";
+    ctx.fillStyle = PALETTE.teal;
+    ctx.font = '700 14px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText(`\u6483\u7834 ${wins.length}\u4EBA`, listX + listW - 12, listY + 22);
+    ctx.textAlign = "left";
+    const maxRows = 10;
+    const displayRows = run.history.length <= maxRows ? run.history : [...run.history.slice(0, maxRows - 1), run.history[run.history.length - 1]];
+    const omittedCount = Math.max(0, run.history.length - displayRows.length);
+    const rowStartY = listY + 42;
+    const availH = listH - 52 - (omittedCount > 0 ? 22 : 0);
+    const rowH = Math.min(39, Math.floor(availH / Math.max(1, displayRows.length)));
+    if (displayRows.length === 0) {
+      ctx.fillStyle = PALETTE.muted;
+      ctx.font = '700 18px "Zen Kaku Gothic New", sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText("\u5BFE\u5C40\u5C65\u6B74\u306A\u3057", listX + listW / 2, rowStartY + 60);
+      ctx.textAlign = "left";
+    } else {
+      displayRows.forEach((rec, i) => {
+        const ry = rowStartY + i * rowH;
+        if (i % 2 === 1) {
+          ctx.fillStyle = "rgba(23, 26, 46, 0.06)";
+          ctx.fillRect(listX + 6, ry, listW - 12, rowH - 2);
+        }
+        ctx.strokeStyle = "rgba(74, 78, 105, 0.3)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(listX + 10, ry + rowH - 2);
+        ctx.lineTo(listX + listW - 10, ry + rowH - 2);
+        ctx.stroke();
+        const midY = ry + Math.round(rowH * 0.65);
+        ctx.fillStyle = PALETTE.night;
+        ctx.font = '400 15px "Dela Gothic One", sans-serif';
+        ctx.fillText(`${rec.stage}\u4EBA\u76EE`, listX + 14, midY);
+        const resTag = rec.result === "win" ? "\u52DD" : rec.result === "lose" ? "\u6557" : "\u5F15";
+        const resBg = rec.result === "win" ? PALETTE.teal : rec.result === "lose" ? PALETTE.vermilion : PALETTE.muted;
+        const badgeY = ry + Math.floor((rowH - 24) / 2);
+        drawRoundedRect(ctx, listX + 82, badgeY, 28, 24, 3);
+        ctx.fillStyle = resBg;
+        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.fillStyle = rec.result === "win" ? PALETTE.night : PALETTE.wood;
+        ctx.font = '400 14px "Dela Gothic One", sans-serif';
+        ctx.fillText(resTag, listX + 96, badgeY + 18);
+        ctx.textAlign = "left";
+        drawRoundedRect(ctx, listX + 120, badgeY, 24, 24, 3);
+        ctx.fillStyle = PALETTE.night;
+        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.fillStyle = PALETTE.amber;
+        ctx.font = '400 13px "Dela Gothic One", sans-serif';
+        ctx.fillText(rec.personaBadgeChar, listX + 132, badgeY + 17);
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.night;
+        ctx.font = '400 15px "Dela Gothic One", sans-serif';
+        ctx.fillText(rec.personaName, listX + 150, midY);
+        ctx.fillStyle = PALETTE.muted;
+        ctx.font = '700 13.5px "Zen Kaku Gothic New", sans-serif';
+        ctx.fillText(`(${rec.tierName})`, listX + 230, midY);
+        ctx.fillStyle = PALETTE.night;
+        ctx.font = '700 14px "Zen Kaku Gothic New", sans-serif';
+        ctx.fillText(fitText(ctx, rec.expansionShortLabel, 158), listX + 314, midY);
+        ctx.textAlign = "right";
+        const ruleTag = rec.killsToWin === 2 ? "2\u4F53\u6226\u30FB" : "";
+        ctx.fillStyle = rec.killsToWin === 2 ? PALETTE.vermilion : PALETTE.muted;
+        ctx.font = '700 14px "Zen Kaku Gothic New", sans-serif';
+        ctx.fillText(`${ruleTag}R${rec.rounds}/${rec.turns}\u624B`, listX + listW - 14, midY);
+        ctx.textAlign = "left";
+      });
+      if (omittedCount > 0) {
+        ctx.fillStyle = PALETTE.muted;
+        ctx.font = '700 13px "Zen Kaku Gothic New", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText(
+          `\uFF08\u9014\u4E2D ${omittedCount}\u6226\u7701\u7565\u30FB\u5168${wins.length}\u52DD\u306E\u9023\u52DD\u756A\u4ED8\uFF09`,
+          listX + listW / 2,
+          listY + listH - 10
+        );
+        ctx.textAlign = "left";
+      }
+    }
+    const footY = sheetY + sheetH - footerH - 8;
+    ctx.fillStyle = PALETTE.night;
+    drawRoundedRect(ctx, sheetX + 20, footY, sheetW - 40, footerH - 4, 4);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.wood;
+    ctx.font = '700 14px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText("\u5BBF\u5834\u756A\u4ED8\u5408\u6226 \u30BF\u30FC\u30F3\u30BF\uFF08TURN-TA\uFF09", sheetX + 34, footY + 25);
+    ctx.textAlign = "right";
+    ctx.fillStyle = PALETTE.amber;
+    ctx.font = '700 14px "Zen Kaku Gothic New", sans-serif';
+    ctx.fillText("#\u30BF\u30FC\u30F3\u30BF #\u30A2\u30FC\u30B1\u30FC\u30C9\u9023\u52DD\u756A\u4ED8", sheetX + sheetW - 34, footY + 25);
+    ctx.textAlign = "left";
+  }
+  function buildArcadeRecordFilename(run) {
+    const compactDate = run.dateStr.replace(/\./g, "");
+    return `turn-ta-arcade-${compactDate}-${run.streak}wins.png`;
+  }
+  async function generateArcadeRecordPng(run, best) {
+    const canvas = document.createElement("canvas");
+    await drawArcadeRecordCanvas(canvas, run, best);
+    const filename = buildArcadeRecordFilename(run);
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise((resolve) => {
+      if (typeof canvas.toBlob === "function") {
+        canvas.toBlob((b) => resolve(b), "image/png");
+      } else {
+        resolve(null);
+      }
+    });
+    return { dataUrl, blob, filename };
+  }
+  async function shareOrDownloadArcadeRecord(run, best, preferDownload = false) {
+    const { dataUrl, blob, filename } = await generateArcadeRecordPng(run, best);
+    const rank = getBanzukeRankForStreak(run.streak);
+    const shareText = `\u30BF\u30FC\u30F3\u30BF\uFF08TURN-TA\uFF09\u30A2\u30FC\u30B1\u30FC\u30C9\u30E2\u30FC\u30C9\uFF1A${run.streak}\u9023\u52DD\uFF08\u79F0\u53F7\uFF1A${rank}\uFF09\uFF01 #\u30BF\u30FC\u30F3\u30BF`;
+    if (!preferDownload && blob && typeof File !== "undefined" && typeof navigator !== "undefined") {
+      const file = new File([blob], filename, { type: "image/png" });
+      const nav = navigator;
+      if (typeof nav.share === "function" && typeof nav.canShare === "function") {
+        try {
+          if (nav.canShare({ files: [file] })) {
+            await nav.share({
+              title: "\u30BF\u30FC\u30F3\u30BF \u30A2\u30FC\u30B1\u30FC\u30C9\u9023\u6226\u8A18\u9332",
+              text: shareText,
+              files: [file]
+            });
+            return { method: "share", filename };
+          }
+        } catch (err) {
+          if (err && typeof err === "object" && err.name === "AbortError") {
+            return { method: "share", filename, cancelled: true };
+          }
+        }
+      }
+    }
+    const link = document.createElement("a");
+    link.href = blob ? URL.createObjectURL(blob) : dataUrl;
+    link.download = filename;
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    if (blob) {
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 2e3);
+    }
+    return { method: "download", filename };
   }
 
   // src/audio/sfx.ts
@@ -4137,147 +5642,6 @@
     }
   };
   var bgm = new BgmEngine();
-
-  // src/data/glossary.ts
-  var GLOSSARY_ENTRIES = [
-    {
-      term: "\u63A7\u3048\u30FB\u51FA\u6483\uFF08\u30EA\u30B6\u30FC\u30D6\u5236\uFF09",
-      tag: "\u57FA\u672C\u30EB\u30FC\u30EB",
-      desc: "\u30D4\u30C3\u30AF\u3057\u305F3\u679A\u306E\u3046\u30612\u4F53\u3092\u521D\u671F\u914D\u7F6E\u3057\u3001\u6B8B\u308A1\u4F53\u306F\u5B8C\u5168\u516C\u958B\u306E\u300C\u63A7\u3048\u300D\u3068\u306A\u308B\u3002\u81EA\u5206\u306E\u624B\u756A\u306B1\u624B\u756A\u6D88\u8CBB\u3057\u3066\u81EA\u9663\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u51FA\u6483\u3067\u304D\u3001\u51FA\u6483\u30BF\u30FC\u30F3\u306F\u884C\u52D5\u4E0D\u53EF\uFF08\u4FB5\u98DF\u4E2D\u3067\u3082\u51FA\u6483\u53EF\u30FB\u6700\u5F8C\u5217\u304C\u5168\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u51FA\u6483\u4E0D\u53EF\uFF09\u3002\u63A7\u3048\u3092\u51FA\u6483\u3055\u305B\u306A\u3044\u307E\u307E\u76E4\u9762\u306E2\u4F53\u304C\u5168\u6EC5\u3059\u308B\u3068\u6557\u5317\u3068\u306A\u308B\u3002"
-    },
-    {
-      term: "\u8981\u6CE8\u610F\u30AB\u30FC\u30C9",
-      tag: "\u533A\u5206",
-      desc: "\u6731\u8272\u5730\u306E\u5F37\u529B\u306A\u4E3B\u5F79\u672D\u3002\u7AF6\u6280\u62BD\u9078\u3067\u306F3\xD73\u5171\u6709\u30D7\u30FC\u30EB\uFF089\u679A\uFF09\u306E\u4E2D\u306B\u6700\u59272\u679A\u307E\u3067\u51FA\u73FE\u3057\u3001\u5BFE\u5FDC\u3059\u308B\u5BFE\u7B56\u30AB\u30FC\u30C9\u3082\u6700\u4F4E1\u679A\u4FDD\u8A3C\u3055\u308C\u308B\u3002",
-      cards: ["\u30DE\u30FC\u30D7", "\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC", "\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"]
-    },
-    {
-      term: "\u7A81\u9032",
-      tag: "\u884C\u52D5",
-      desc: "1\u30DE\u30B9\u79FB\u52D5\u3057\u3001\u79FB\u52D5\u5148\u304B\u3089\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B\u305D\u306E\u307E\u307E1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u30021\u624B\u756A\u3067\u79FB\u52D5\u3068\u653B\u6483\u3092\u540C\u6642\u306B\u884C\u3046\u3002",
-      cards: ["\u732B\u30D1\u30F3\u30C1"]
-    },
-    {
-      term: "\u30C1\u30E3\u30FC\u30B8",
-      tag: "\u884C\u52D5",
-      desc: "1\u624B\u756A\u5F85\u6A5F\u3057\u3066\u300C\u6E9C\u3081\u300D\u72B6\u614B\u306B\u306A\u308B\u3002\u6B21\u306E\u624B\u756A\u4EE5\u964D\u3001\u8DDD\u96E23\u301C4\u30DE\u30B9\u306E\u65751\u4F53\u306B3\u30C0\u30E1\u30FC\u30B8\u3092\u653E\u3066\u308B\uFF08\u81F3\u8FD11\u301C2\u30DE\u30B9\u306F\u6B7B\u89D2\uFF09\u3002\u79FB\u52D5\u3059\u308B\u3068\u6E9C\u3081\u306F\u89E3\u9664\u3055\u308C\u308B\u3002",
-      cards: ["\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0"]
-    },
-    {
-      term: "\u30EF\u30FC\u30D7",
-      tag: "\u79FB\u52D5",
-      desc: "\u8DDD\u96E2\u3084\u969C\u5BB3\u7269\u3092\u554F\u308F\u305A\u3001\u76E4\u9762\u4E0A\u306E\u4EFB\u610F\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u77AC\u9593\u79FB\u52D5\u3067\u304D\u308B\u3002",
-      cards: ["\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u3067\u901A\u308A\u904E\u304E\u305F\u4F55\u304B"]
-    },
-    {
-      term: "2\u30DE\u30B9\u8DF3\u8E8D",
-      tag: "\u79FB\u52D5",
-      desc: "\u4ED6\u306E\u99D2\u3092\u98DB\u3073\u8D8A\u3048\u3066\u3001\u3061\u3087\u3046\u3069\u8DDD\u96E22\uFF08\u30DE\u30F3\u30CF\u30C3\u30BF\u30F3\u8DDD\u96E22\uFF09\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u79FB\u52D5\u3067\u304D\u308B\u3002",
-      cards: ["\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38"]
-    },
-    {
-      term: "\u62BC\u3057\u51FA\u3057",
-      tag: "\u5F37\u5236\u79FB\u52D5",
-      desc: "\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u305F\u5F8C\u3001\u5BFE\u8C61\u3092\u653B\u6483\u65B9\u5411\u30781\u30DE\u30B9\u62BC\u3057\u51FA\u3059\u3002\u62BC\u3057\u51FA\u3057\u5148\u304C\u76E4\u5916\u307E\u305F\u306F\u4ED6\u306E\u99D2\u3067\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u305B\u305A\u3001\u8FFD\u52A0\u30C0\u30E1\u30FC\u30B8\u3082\u306A\u3044\u3002",
-      cards: ["\u30DE\u30FC\u30D7", "\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC"]
-    },
-    {
-      term: "\u5F15\u304D\u5BC4\u305B",
-      tag: "\u5F37\u5236\u79FB\u52D5",
-      desc: "\u540C\u3058\u7E26\u5217\uFF08\u540C\u5217\uFF09\u306B\u3044\u308B\u65751\u4F53\u3092\u81EA\u5206\u5074\u30781\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u30011\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u3059\u3067\u306B\u96A3\u63A5\u3059\u308B\u6575\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u624B\u524D\u304C\u585E\u304C\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u79FB\u52D5\u3057\u306A\u3044\u3002",
-      cards: ["\u30EF\u30CB\uFF08\u672C\u7269\uFF09"]
-    },
-    {
-      term: "\u4F4D\u7F6E\u5165\u308C\u66FF\u3048",
-      tag: "\u5F37\u5236\u79FB\u52D5",
-      desc: "\u8DDD\u96E2\u7121\u5236\u9650\u3067\u76E4\u9762\u4E0A\u306E\u5473\u65B9\u307E\u305F\u306F\u65751\u4F53\u3068\u81EA\u5206\u306E\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u3002\u5BFE\u8C61\u304C\u6575\u306A\u30891\u30C0\u30E1\u30FC\u30B8\u3001\u5473\u65B9\u306A\u3089HP\u30921\u56DE\u5FA9\u3059\u308B\u3002",
-      cards: ["\u4F50\u3005\u6728\u306E\u540D\u672D"]
-    },
-    {
-      term: "\u7F60\u30FB\u79FB\u52D5\u4E0D\u53EF",
-      tag: "\u8A2D\u7F6E\u30FB\u72B6\u614B\u7570\u5E38",
-      desc: "\u7A7A\u304D\u30DE\u30B9\u306B\u7F60\u3092\u8A2D\u7F6E\u3059\u308B\u3002\u6575\u304C\u305D\u306E\u30DE\u30B9\u306B\u5165\u308B\u3068\u7F60\u304C\u767A\u52D5\u3057\u30013\u30C0\u30E1\u30FC\u30B8\uFF0B\u6B21\u306E\u624B\u756A\u306E\u9593\u300C\u79FB\u52D5\u4E0D\u53EF\uFF08\u7E1B\uFF09\u300D\u306B\u3059\u308B\u3002",
-      cards: ["\u3086\u8650\u306E\u6ABB"]
-    },
-    {
-      term: "\u5C01\u3058",
-      tag: "\u72B6\u614B\u7570\u5E38",
-      desc: "2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3064\u3064\u3001\u5BFE\u8C61\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u304A\u3088\u3073\u30D1\u30C3\u30B7\u30D6\u52B9\u679C\u3092\u6B21\u306E\u624B\u756A\u307E\u3067\u7121\u52B9\u5316\u3059\u308B\uFF08\u901A\u5E38\u79FB\u52D5\u306F\u53EF\u80FD\uFF09\u3002",
-      cards: ["\u66F8\u304D\u8FBC\u307F\u898F\u5236"]
-    },
-    {
-      term: "\u7D50\u754C\uFF08\u30D1\u30C3\u30B7\u30D6\u9632\u8B77\uFF09",
-      tag: "\u30D1\u30C3\u30B7\u30D6",
-      desc: "\u540C\u3058\u7E26\u5217\u306B\u3044\u308B\u5473\u65B9\u306F\u3001\u7BC4\u56F2\u30C0\u30E1\u30FC\u30B8\u3084\u30D1\u30C3\u30B7\u30D6\u30C0\u30E1\u30FC\u30B8\uFF08\u30BF\u30FC\u89D2\u306E\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u30C0\u30E1\u30FC\u30B8\u7B49\uFF09\u3092\u53D7\u3051\u306A\u3044\u3002\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u306F\u9632\u3052\u306A\u3044\u3002",
-      cards: ["\u5BBF\u306E\u7D50\u754C"]
-    },
-    {
-      term: "\u7279\u52B9\uFF08HP6\u4EE5\u4E0A\uFF09",
-      tag: "\u6761\u4EF6\u706B\u529B",
-      desc: "\u5BFE\u8C61\u306E\u73FE\u5728HP\u304C6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u30015\u4EE5\u4E0B\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u9AD8HP\u306E\u58C1\u3084\u8981\u6CE8\u610F\u672D\u3078\u306E\u5207\u308A\u672D\u3002",
-      cards: ["\u76F8\u5F53\u8001"]
-    },
-    {
-      term: "\u56DE\u5FA9",
-      tag: "\u652F\u63F4",
-      desc: "\u5473\u65B91\u4F53\u306EHP\u3092\u56DE\u5FA9\u3059\u308B\uFF08\u6700\u5927HP\u3092\u8D85\u3048\u3066\u56DE\u5FA9\u306F\u3057\u306A\u3044\uFF09\u3002",
-      cards: ["\u30C9\u30AF\u30BF\u30FC\u30E0", "\u4F50\u3005\u6728\u306E\u540D\u672D"]
-    },
-    {
-      term: "\u4E2D\u592E\u5217\u5236\u5727",
-      tag: "\u30D1\u30C3\u30B7\u30D6",
-      desc: "\u30E9\u30A6\u30F3\u30C9\u7D42\u4E86\u6642\u3001\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u306B\u3044\u308B\u6575\u5168\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002\u5BBF\u306E\u7D50\u754C\u3068\u540C\u5217\u306E\u5473\u65B9\u306F\u9632\u8B77\u3055\u308C\u308B\u3002",
-      cards: ["\u30BF\u30FC\u89D2"]
-    },
-    {
-      term: "\u7279\u6B8A\u52DD\u5229",
-      tag: "\u52DD\u5229\u6761\u4EF6",
-      desc: "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u3067\u81EA\u5206\u306E\u624B\u756A\u7D42\u4E86\u3092\u7D2F\u8A083\u56DE\u8FCE\u3048\u308B\u3068\u3001\u6B8B\u5B58\u4F53\u6570\u306B\u95A2\u308F\u3089\u305A\u5373\u5EA7\u306B\u52DD\u5229\u3059\u308B\u3002",
-      cards: ["\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC"]
-    },
-    {
-      term: "\u8ABF\u5408\uFF08\u30AB\u30EC\u30FC\u7DE8\u30AD\u30FC\u30EF\u30FC\u30C9\uFF09",
-      tag: "\u9663\u5F62\u30FB\u5F37\u5316",
-      desc: "\u4ED6\u306E\u5473\u65B91\u4F53\u3068\u4E0A\u4E0B\u5DE6\u53F3\u306B\u96A3\u63A5\u3057\u3066\u3044\u308B\u72B6\u614B\u3067\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u7528\u3059\u308B\u3068\u3001\u5F37\u5316\u52B9\u679C\uFF08\u30C0\u30E1\u30FC\u30B8\u5897\u52A0\u30FB\u7BC4\u56F2\u5316\u30FB\u56DE\u5FA9\u5F37\u5316\u30FB\u300E\u30AB\u30EC\u30FC\u300F\u3078\u306E\u5909\u8EAB\u306A\u3069\uFF09\u304C\u767A\u52D5\u3059\u308B\u3002\u6575\u306E\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\u3068\u96A3\u63A5\u3057\u3066\u3044\u308B\u9593\u306F\u8ABF\u5408\u3092\u767A\u52D5\u3067\u304D\u306A\u3044\u3002",
-      cards: [
-        "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9",
-        "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC",
-        "\u4E8C\u65E5\u76EE\u306E\u934B",
-        "\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8",
-        "\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC",
-        "\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF",
-        "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09",
-        "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u84CB\u304C\u5916\u308C\u305F\u77AC\u9593",
-        "\u30E9\u30C3\u30B7\u30FC\uFF08\u7518\u3059\u304E\u308B\uFF09"
-      ]
-    },
-    {
-      term: "\u5909\u8EAB\uFF08\u30AB\u30EC\u30FC\uFF09",
-      tag: "\u8ABF\u5408\u30FB\u5909\u8EAB",
-      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u5473\u65B9\u96A3\u63A5\u306E\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u767A\u52D5\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u30FC\u30B8\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
-      cards: ["\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF"]
-    },
-    {
-      term: "\u8ABF\u5408\u5C01\u3058\u30FB\u5F37\u5316\u5C01\u3058",
-      tag: "\u5BFE\u7B56\u30FB\u30D1\u30C3\u30B7\u30D6",
-      desc: "\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\u306F\u96A3\u63A5\u3059\u308B\u6575\u306E\u300E\u8ABF\u5408\u300F\u3092\u5E38\u6642\u5C01\u3058\u308B\u3002\u300C\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2\u300D\u306F2\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3001\u5BFE\u8C61\u306E\u5F37\u5316\u30FB\u8ABF\u5408\u30FB\u30D1\u30C3\u30B7\u30D6\u30921\u30BF\u30FC\u30F3\u5C01\u3058\u308B\u3002",
-      cards: ["\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73", "\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2"]
-    },
-    {
-      term: "\u88AB\u30C0\u30E1\u30FC\u30B8\u8EFD\u6E1B",
-      tag: "\u30D1\u30C3\u30B7\u30D6",
-      desc: "\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306B\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306F\u3001\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u3092\u9664\u304F\u53D7\u3051\u308B\u30C0\u30E1\u30FC\u30B8\u304C1\u8EFD\u6E1B\u3055\u308C\u308B\u3002",
-      cards: ["\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E"]
-    },
-    {
-      term: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3",
-      tag: "\u76E4\u9762\u30EB\u30FC\u30EB",
-      desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u7126\u3052\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u52171\u219214R2\u5217\u76EE1\u219216R\u516815\u30DE\u30B91\u219218R\u516815\u30DE\u30B92\uFF09\u3002"
-    }
-  ];
-  var APP_VERSION = "v1.8";
-  var CURRENT_EXPANSION_ID = "exp01";
-  var CURRENT_EXPANSION_BADGE = "\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\uFF08\u516836\u679A\uFF09";
 
   // src/data/story.ts
   var STORY_ARCS = [
@@ -6127,6 +7491,12 @@
 
   // src/storage/settings.ts
   var STORAGE_KEY = "turn_ta_settings_v1";
+  var DEFAULT_ARCADE_BEST = {
+    bestStreak: 0,
+    bestStage: 0,
+    bestDate: null,
+    totalRuns: 0
+  };
   var DEFAULT_SETTINGS = {
     muted: false,
     animSpeed: "normal",
@@ -6136,7 +7506,8 @@
     killsToWin: 3,
     storyFirstClear: false,
     storyClearedEpisodes: [],
-    battleSoftGuardSeen: false
+    battleSoftGuardSeen: false,
+    arcadeBest: { ...DEFAULT_ARCADE_BEST }
   };
   function loadPersistedSettings() {
     try {
@@ -6144,7 +7515,8 @@
         return {
           ...DEFAULT_SETTINGS,
           activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
-          storyClearedEpisodes: []
+          storyClearedEpisodes: [],
+          arcadeBest: { ...DEFAULT_ARCADE_BEST }
         };
       }
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -6152,7 +7524,8 @@
         return {
           ...DEFAULT_SETTINGS,
           activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
-          storyClearedEpisodes: []
+          storyClearedEpisodes: [],
+          arcadeBest: { ...DEFAULT_ARCADE_BEST }
         };
       }
       const parsed = JSON.parse(raw);
@@ -6171,6 +7544,11 @@
         activeExpansions = ["exp01"];
       }
       const draftFirstPref = parsed.draftFirstPref === "host" || parsed.draftFirstPref === "guest" ? parsed.draftFirstPref : "random";
+      const rawArcade = parsed.arcadeBest;
+      const bestStreak = rawArcade && typeof rawArcade.bestStreak === "number" && Number.isFinite(rawArcade.bestStreak) ? Math.max(0, Math.floor(rawArcade.bestStreak)) : 0;
+      const bestStage = rawArcade && typeof rawArcade.bestStage === "number" && Number.isFinite(rawArcade.bestStage) ? Math.max(bestStreak > 0 ? bestStreak : 0, Math.floor(rawArcade.bestStage)) : bestStreak;
+      const bestDate = rawArcade && typeof rawArcade.bestDate === "string" && rawArcade.bestDate.length <= 32 ? rawArcade.bestDate : null;
+      const totalRuns = rawArcade && typeof rawArcade.totalRuns === "number" && Number.isFinite(rawArcade.totalRuns) ? Math.max(0, Math.floor(rawArcade.totalRuns)) : 0;
       return {
         muted: typeof parsed.muted === "boolean" ? parsed.muted : DEFAULT_SETTINGS.muted,
         animSpeed: parsed.animSpeed === "fast" ? "fast" : "normal",
@@ -6180,13 +7558,20 @@
         killsToWin: parsed.killsToWin === 2 ? 2 : 3,
         storyFirstClear: storyClearedEpisodes.includes(1),
         storyClearedEpisodes,
-        battleSoftGuardSeen: Boolean(parsed.battleSoftGuardSeen)
+        battleSoftGuardSeen: Boolean(parsed.battleSoftGuardSeen),
+        arcadeBest: {
+          bestStreak,
+          bestStage,
+          bestDate,
+          totalRuns
+        }
       };
     } catch {
       return {
         ...DEFAULT_SETTINGS,
         activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
-        storyClearedEpisodes: []
+        storyClearedEpisodes: [],
+        arcadeBest: { ...DEFAULT_ARCADE_BEST }
       };
     }
   }
@@ -6292,7 +7677,8 @@
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
       storyClearedEpisodes: [...ui.storyClearedEpisodes],
-      battleSoftGuardSeen: ui.battleSoftGuardSeen
+      battleSoftGuardSeen: ui.battleSoftGuardSeen,
+      arcadeBest: { ...ui.arcadeBest }
     });
   }
   function shouldShowStoryOnboarding() {
@@ -6360,13 +7746,160 @@
     expansionMinWarn: false,
     lottery: initialSettings.lottery,
     killsToWin: initialSettings.killsToWin,
-    online: createEmptyOnlineState()
+    online: createEmptyOnlineState(),
+    arcadeBest: { ...initialSettings.arcadeBest },
+    arcadeRun: null,
+    arcadeActiveMatchStage: null,
+    arcadeMatchRecorded: false,
+    arcadeBestCommittedRunId: null,
+    arcadeShareStatus: null,
+    arcadeShareBusy: false
   };
   var peerClient = null;
   var minWarnTimer = null;
   var copyToastTimer = null;
   function isOnlineMode() {
     return ui.online.active && ui.game.mode === "online";
+  }
+  function isArcadeMode() {
+    return ui.arcadeRun !== null && ui.arcadeActiveMatchStage !== null && !isOnlineMode() && ui.activeStoryEpisodeId === null;
+  }
+  function commitArcadeBestIfNeeded(run) {
+    if (ui.arcadeBestCommittedRunId === run.runId) return;
+    ui.arcadeBestCommittedRunId = run.runId;
+    ui.arcadeBest = updateArcadeBestRecord(ui.arcadeBest, run);
+    persistSettings();
+  }
+  function openArcadeLobby(forceNew = false, seedOverride) {
+    cleanupOnlineSession(true);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    ui.activeStoryEpisodeId = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
+    ui.arcadeShareStatus = null;
+    ui.arcadeShareBusy = false;
+    if (forceNew || !ui.arcadeRun || ui.arcadeRun.status === "ended") {
+      ui.arcadeRun = createArcadeRun(ui.arcadeBest.bestStreak, seedOverride);
+      ui.arcadeBestCommittedRunId = null;
+    } else {
+      ui.arcadeRun = {
+        ...ui.arcadeRun,
+        status: "prematch"
+      };
+    }
+    ui.screen = "arcade-lobby";
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    render();
+  }
+  function startArcadeStageMatch() {
+    if (!ui.arcadeRun || ui.arcadeRun.status === "ended") {
+      openArcadeLobby(true);
+      return;
+    }
+    cleanupOnlineSession(true);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    const cfg = ui.arcadeRun.stageConfig;
+    ui.arcadeRun = {
+      ...ui.arcadeRun,
+      status: "playing"
+    };
+    ui.arcadeActiveMatchStage = cfg;
+    ui.arcadeMatchRecorded = false;
+    ui.activeStoryEpisodeId = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
+    ui.screen = "game";
+    ui.game = createInitialState({
+      mode: "cpu",
+      expansionIds: cfg.expansionIds,
+      lottery: cfg.lottery,
+      killsToWin: cfg.killsToWin,
+      seed: cfg.matchSeed
+    });
+    ui.draftFocusId = ui.game.initialPool[0] ?? null;
+    ui.placeSlots = [null, null, null];
+    ui.placeSelectedCardId = null;
+    ui.selectedUnitUid = null;
+    ui.deployMode = false;
+    ui.inspectedUnitUid = null;
+    ui.inspectedCardId = null;
+    ui.inspectedReserveSide = null;
+    ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    ui.resultOverlayReady = false;
+    ui.resultOverlayDismissed = false;
+    sfx.playWoodClack(460, 0.2);
+    render();
+    scheduleCpuIfNeeded(0);
+  }
+  function finishArcadeToResult(retire = false) {
+    if (!ui.arcadeRun) {
+      navigateTo("title");
+      return;
+    }
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    if (retire && ui.arcadeRun.status !== "ended") {
+      ui.arcadeRun = {
+        ...ui.arcadeRun,
+        status: "ended",
+        endReason: "retire",
+        isNewBest: ui.arcadeRun.streak > ui.arcadeRun.prevBestStreak
+      };
+    }
+    commitArcadeBestIfNeeded(ui.arcadeRun);
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeShareStatus = null;
+    ui.arcadeShareBusy = false;
+    ui.screen = "arcade-result";
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    render();
+  }
+  async function triggerArcadeImageSave(preferDownload = false) {
+    if (!ui.arcadeRun || ui.arcadeShareBusy) return;
+    ui.arcadeShareBusy = true;
+    ui.arcadeShareStatus = "\u756A\u4ED8\u753B\u50CF\u3092\u751F\u6210\u4E2D\u2026";
+    render();
+    try {
+      const res = await shareOrDownloadArcadeRecord(
+        ui.arcadeRun,
+        ui.arcadeBest,
+        preferDownload
+      );
+      if (res.cancelled) {
+        ui.arcadeShareStatus = "\u5171\u6709\u3092\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F\uFF08\u518D\u5EA6\u4FDD\u5B58\u30FB\u5171\u6709\u3067\u304D\u307E\u3059\uFF09";
+      } else if (res.method === "share") {
+        ui.arcadeShareStatus = `\u5171\u6709\u30B7\u30FC\u30C8\u3092\u958B\u304D\u307E\u3057\u305F\uFF08${res.filename}\uFF09`;
+      } else {
+        ui.arcadeShareStatus = `PNG\u753B\u50CF\u3092\u4FDD\u5B58\u3057\u307E\u3057\u305F\uFF08${res.filename}\uFF09`;
+      }
+      sfx.playWoodClack(620, 0.16);
+    } catch {
+      ui.arcadeShareStatus = "\u753B\u50CF\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002";
+    } finally {
+      ui.arcadeShareBusy = false;
+      render();
+    }
   }
   function localSide() {
     return ui.online.active ? ui.online.localSide : "A";
@@ -6381,12 +7914,18 @@
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30B2\u30B9\u30C8" : "\u30DB\u30B9\u30C8";
     }
+    if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+      return `${ui.arcadeActiveMatchStage.stage}\u4EBA\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}`;
+    }
     const storyEp = getActiveStoryEpisode();
     return storyEp ? storyEp.opponentShort : "CPU";
   }
   function opponentFullLabel() {
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30D5\u30EC\u30F3\u30C9\uFF08\u30B2\u30B9\u30C8\uFF09" : "\u30D5\u30EC\u30F3\u30C9\uFF08\u30DB\u30B9\u30C8\uFF09";
+    }
+    if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+      return `${ui.arcadeActiveMatchStage.stage}\u4EBA\u76EE\uFF1A${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.tier.rankName}\uFF09`;
     }
     const storyEp = getActiveStoryEpisode();
     return storyEp ? storyEp.opponentName : "CPU";
@@ -6456,6 +7995,8 @@
     clearResultOverlayTimer();
     clearTransientAnimations();
     ui.activeStoryEpisodeId = null;
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
@@ -7045,6 +8586,8 @@
     clearCpuTimer();
     clearResultOverlayTimer();
     clearTransientAnimations();
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
     ui.activeStoryEpisodeId = ep.id;
     ui.storyArcTab = ep.arc;
     ui.screen = "game";
@@ -7141,6 +8684,8 @@
     if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
     persistSettings();
     ui.activeStoryEpisodeId = null;
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
@@ -7328,6 +8873,22 @@
       if (next.winner === "A" && ui.activeStoryEpisodeId !== null) {
         markEpisodeCleared(ui.activeStoryEpisodeId);
       }
+      if (isArcadeMode() && ui.arcadeRun && !ui.arcadeMatchRecorded) {
+        ui.arcadeMatchRecorded = true;
+        const updatedRun = recordArcadeMatchResult(ui.arcadeRun, next);
+        ui.arcadeRun = updatedRun;
+        if (updatedRun.status === "ended") {
+          commitArcadeBestIfNeeded(updatedRun);
+        } else if (updatedRun.streak > ui.arcadeBest.bestStreak) {
+          ui.arcadeBest = {
+            ...ui.arcadeBest,
+            bestStreak: updatedRun.streak,
+            bestStage: Math.max(ui.arcadeBest.bestStage, updatedRun.currentStage - 1),
+            bestDate: updatedRun.dateStr
+          };
+          persistSettings();
+        }
+      }
       ui.resultOverlayDismissed = false;
       ui.resultOverlayReady = false;
       const revealDelay = Math.max(ms(620), Math.min(ms(960), animDuration));
@@ -7415,6 +8976,24 @@
           dispatch(act);
         }
         return;
+      }
+      return;
+    }
+    if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+      const profile = {
+        tier: ui.arcadeActiveMatchStage.tier.tier,
+        persona: ui.arcadeActiveMatchStage.persona.id
+      };
+      if (st.phase === "draft" && st.pickTurn === "B") {
+        const pick = chooseArcadeCpuDraftPick(ui.game, profile);
+        ui.draftFocusId = pick;
+        dispatch({ type: "DRAFT_PICK", cardId: pick });
+      } else if (st.phase === "place" && st.placeTurn === "B") {
+        const slots = chooseArcadeCpuPlacement(ui.game, "B", profile);
+        dispatch({ type: "COMMIT_PLACEMENT", side: "B", slots });
+      } else if (st.phase === "battle" && st.turnSide === "B") {
+        const act = chooseArcadeCpuAction(ui.game, "B", profile);
+        dispatch(act);
       }
       return;
     }
@@ -8248,7 +9827,7 @@
     };
     const enemyPips = renderSidePips(opp);
     const playerPips = renderSidePips(me);
-    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]` : storyEp ? `${storyEp.arc === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8 " : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
+    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]` : isArcadeMode() && ui.arcadeActiveMatchStage ? `\u9023\u6226${ui.arcadeActiveMatchStage.stage}\u6226\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? "\u30FB2\u4F53\u6226" : ""}\uFF09` : storyEp ? `${storyEp.arc === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8 " : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
     return `
     <header class="top-header">
       <div class="brand-block">
@@ -9729,15 +11308,17 @@
     const me = localSide();
     const opp = remoteSide();
     const storyEp = getActiveStoryEpisode();
+    const arcadeStage = isArcadeMode() ? ui.arcadeActiveMatchStage : null;
+    const arcadeRun = arcadeStage ? ui.arcadeRun : null;
     const outcome = st.winner === me ? "win" : st.winner === opp ? "lose" : "draw";
     const reason = getWinReasonDescription(st);
     const myAlive = aliveUnits(st, me).length;
     const oppAlive = aliveUnits(st, opp).length;
-    const roofLabel = isOnlineMode() ? `\u756A\u4ED8 [${ui.online.roomCode}] \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : storyEp ? `${storyEp.arc === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8 " : ""}${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
+    const roofLabel = isOnlineMode() ? `\u756A\u4ED8 [${ui.online.roomCode}] \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : arcadeStage ? `\u30A2\u30FC\u30B1\u30FC\u30C9 \u7B2C${arcadeStage.stage}\u6226 \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u9023 \u52DD \u7D42 \u4E86" : "\u5F15 \u5206 \u7D42 \u4E86"}` : storyEp ? `${storyEp.arc === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8 " : ""}${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
     const hankoMain = outcome === "win" ? "\u52DD" : outcome === "lose" ? "\u6557" : "\u5F15";
     const hankoSub = outcome === "win" ? "\u767D\u661F" : outcome === "lose" ? "\u9ED2\u661F" : "\u5F15\u5206";
-    const mainTitle = outcome === "win" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : "\u3042\u306A\u305F\u306E\u52DD\u5229" : outcome === "lose" ? "\u6557\u5317" : "\u5F15\u304D\u5206\u3051";
-    const subtitle = isOnlineMode() ? outcome === "win" ? `${opponentShortLabel()}\u306B\u52DD\u5229\uFF01\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : outcome === "lose" ? `${opponentShortLabel()}\u306E\u52DD\u5229\u3002\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u5F15\u304D\u5206\u3051\u3068\u306A\u308A\u307E\u3057\u305F\u3002" : storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
+    const mainTitle = outcome === "win" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : arcadeRun ? `${arcadeRun.streak}\u9023\u52DD\u9054\u6210\uFF01` : "\u3042\u306A\u305F\u306E\u52DD\u5229" : outcome === "lose" ? "\u6557\u5317" : "\u5F15\u304D\u5206\u3051";
+    const subtitle = isOnlineMode() ? outcome === "win" ? `${opponentShortLabel()}\u306B\u52DD\u5229\uFF01\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : outcome === "lose" ? `${opponentShortLabel()}\u306E\u52DD\u5229\u3002\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u5F15\u304D\u5206\u3051\u3068\u306A\u308A\u307E\u3057\u305F\u3002" : arcadeStage && arcadeRun ? outcome === "win" ? `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\u3092\u6483\u7834\uFF01\u6B21\u306F\u7B2C${arcadeRun.currentStage}\u6226\u3078\u3002` : outcome === "draw" ? `\u5F15\u304D\u5206\u3051\u306E\u305F\u3081\u9023\u52DD\u7D42\u4E86\uFF08\u52DD\u3061\u661F\u52A0\u7B97\u306A\u3057\uFF09\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\uFF08${arcadeStage.tier.rankName}\uFF09\u306B\u6557\u5317\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
     const leftAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "dim");
     const rightAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "out");
     let ctaHtml = "";
@@ -9755,6 +11336,24 @@
         </div>
       </div>
     `;
+    } else if (arcadeStage && arcadeRun) {
+      ctaHtml = outcome === "win" ? `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="arcade-next-stage">\u6B21\u306E\u76F8\u624B\u3078\uFF08\u7B2C${arcadeRun.currentStage}\u6226\uFF09 \u25B8</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">\u76E4\u9762\u3092\u78BA\u8A8D</button>
+              <button class="btn btn-secondary-result" data-action="arcade-retire">\u8A18\u9332\u3092\u51FA\u3057\u3066\u7D42\u4E86</button>
+            </div>
+          </div>
+        ` : `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="arcade-open-result">\u9023\u52DD\u8A18\u9332\u30FB\u753B\u50CF\u51FA\u529B\u3078 \u25B8</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">\u76E4\u9762\u3092\u78BA\u8A8D</button>
+              <button class="btn btn-secondary-result" data-action="arcade-restart">\u3082\u3046\u4E00\u5EA6\u6311\u6226</button>
+            </div>
+          </div>
+        `;
     } else if (storyEp) {
       ctaHtml = outcome === "win" ? `
           <div class="result-cta-stack">
@@ -10020,6 +11619,28 @@
         </div>
       `;
       }
+      const arcadeStage = isArcadeMode() ? ui.arcadeActiveMatchStage : null;
+      if (arcadeStage && ui.arcadeRun) {
+        return `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-sheet" data-stop-prop="1">
+            <div class="modal-head">
+              <span class="modal-title">\u30A2\u30FC\u30B1\u30FC\u30C9\u5BFE\u5C40\u30E1\u30CB\u30E5\u30FC</span>
+              <button class="icon-btn" data-action="close-modal">\u9589\u3058\u308B</button>
+            </div>
+            <div class="modal-body">
+              <div class="detail-effect-box">
+                <strong>\u7B2C${arcadeStage.stage}\u6226\u30FB${escapeHtml(arcadeStage.persona.name)}\uFF08${escapeHtml(arcadeStage.tier.rankName)}\uFF09</strong><br>
+                \u73FE\u5728\u9023\u52DD\uFF1A${ui.arcadeRun.streak}\u9023\u52DD \uFF0F \u4F7F\u7528\u5F3E\uFF1A${escapeHtml(arcadeStage.expansionLabel)}<br>
+                \u30EB\u30FC\u30EB\uFF1A\u7AF6\u6280\u62BD\u9078\u30FB${arcadeStage.killsToWin === 2 ? "\u5909\u52472\u4F53\u7834\u58CA\u6226" : "3\u4F53\u5168\u6EC5"}\uFF08\u6557\u5317\u30FB\u5F15\u5206\u3067\u7D42\u4E86\uFF09
+              </div>
+              <button class="btn btn-primary" data-action="arcade-retire">\u9023\u6226\u3092\u9014\u4E2D\u7D42\u4E86\u3057\u3066\u8A18\u9332\u753B\u9762\u3078</button>
+              <button class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u753B\u9762\u3078\u623B\u308B</button>
+            </div>
+          </div>
+        </div>
+      `;
+      }
       const storyEp = getActiveStoryEpisode();
       if (storyEp) {
         return `
@@ -10121,6 +11742,8 @@
   function renderTitleScreen() {
     const showOnboarding = shouldShowStoryOnboarding();
     const storyDisabled = !STORY_ENABLED;
+    const best = ui.arcadeBest;
+    const arcadeSub = best.bestStreak > 0 ? `CPU\u9023\u6226\u30FB\u6700\u9AD8 ${best.bestStreak}\u9023\u52DD\uFF08\u7B2C${best.bestStage}\u6226\u5230\u9054\uFF09` : "CPU\u9023\u6226\u30FB\u52DD\u3061\u629C\u304D\u756A\u4ED8";
     return `
     <div class="title-screen">
       <div class="title-inner">
@@ -10147,6 +11770,17 @@
             ${showOnboarding ? '<span class="kifuda-onboarding-badge">\u307E\u305A\u306F\u3053\u3053\u304B\u3089</span>' : ""}
           </button>
 
+          <button type="button" class="kifuda-btn is-arcade-entry" data-action="open-arcade">
+            <div class="kifuda-text">
+              <span class="kifuda-main">\u30A2\u30FC\u30B1\u30FC\u30C9</span>
+              <span class="kifuda-sub">${escapeHtml(arcadeSub)}</span>
+            </div>
+            <div class="kifuda-right-pack">
+              ${best.bestStreak > 0 ? `<span class="kifuda-best-chip">\u6700\u9AD8${best.bestStreak}\u9023\u52DD</span>` : '<span class="kifuda-new-chip">\u9023\u6226</span>'}
+              <span class="kifuda-arrow">\u25B8</span>
+            </div>
+          </button>
+
           <button type="button" class="kifuda-btn" data-action="open-match-select">
             <div class="kifuda-text">
               <span class="kifuda-main">\u5BFE\u6226</span>
@@ -10155,21 +11789,23 @@
             <span class="kifuda-arrow">\u25B8</span>
           </button>
 
-          <button type="button" class="kifuda-btn" data-action="open-dex">
-            <div class="kifuda-text">
-              <span class="kifuda-main">\u672D\u4E00\u89A7</span>
-              <span class="kifuda-sub">\u5168\u30AB\u30FC\u30C9\u30FB\u7528\u8A9E\u89E3\u8AAC</span>
-            </div>
-            <span class="kifuda-arrow">\u25B8</span>
-          </button>
+          <div class="title-menu-pair">
+            <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-dex">
+              <div class="kifuda-text">
+                <span class="kifuda-main">\u672D\u4E00\u89A7</span>
+                <span class="kifuda-sub">\u30AB\u30FC\u30C9\u30FB\u7528\u8A9E</span>
+              </div>
+              <span class="kifuda-arrow">\u25B8</span>
+            </button>
 
-          <button type="button" class="kifuda-btn" data-action="open-settings-screen">
-            <div class="kifuda-text">
-              <span class="kifuda-main">\u8A2D\u5B9A</span>
-              <span class="kifuda-sub">\u97F3\u30FB\u30EB\u30FC\u30EB\u8868\u793A</span>
-            </div>
-            <span class="kifuda-arrow">\u25B8</span>
-          </button>
+            <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-settings-screen">
+              <div class="kifuda-text">
+                <span class="kifuda-main">\u8A2D\u5B9A</span>
+                <span class="kifuda-sub">\u97F3\u30FB\u30EB\u30FC\u30EB</span>
+              </div>
+              <span class="kifuda-arrow">\u25B8</span>
+            </button>
+          </div>
         </nav>
 
         <footer class="title-footer">
@@ -10503,6 +12139,212 @@
           <span class="sub-header-spacer" aria-hidden="true"></span>
         </header>
         ${bodyHtml}
+      </div>
+    </div>
+  `;
+  }
+  function renderArcadeLobbyScreen() {
+    const run = ui.arcadeRun ?? createArcadeRun(ui.arcadeBest.bestStreak);
+    const cfg = run.stageConfig;
+    const best = ui.arcadeBest;
+    const currentRank = getBanzukeRankForStreak(run.streak);
+    const expKindTag = cfg.expansionKind === "all" ? "\u5168\u5F3E\u6DF7\u5408" : cfg.expansionKind === "mixed" ? "\u6DF7\u5408\u5F3E" : "\u5358\u5F3E";
+    const trailHtml = run.history.length > 0 ? `
+        <div class="arcade-trail-card" aria-label="\u3053\u3053\u307E\u3067\u306E\u52DD\u3061\u629C\u304D\u5C65\u6B74">
+          <div class="arcade-trail-head">
+            <span>\u6483\u7834\u5C65\u6B74\uFF08${run.streak}\u9023\u52DD\uFF09</span>
+            <span>\u73FE\u5728\u79F0\u53F7\uFF1A${escapeHtml(currentRank)}</span>
+          </div>
+          <div class="arcade-trail-chips">
+            ${run.history.slice(-6).map(
+      (m) => `
+                  <span class="arcade-trail-chip">
+                    <strong>${m.stage}\u6226</strong> ${escapeHtml(m.personaName)}\u30FB${escapeHtml(m.expansionShortLabel)}
+                  </span>
+                `
+    ).join("")}
+          </div>
+        </div>
+      ` : `
+        <div class="arcade-rule-note">
+          1\u6226\u3054\u3068\u306B\u4F7F\u7528\u5F3E\u3068\u76F8\u624B\u306E\u50BE\u5411\u304C\u5909\u5316\u3002\u5168\u767B\u9332\u5F3E\u304C\u81EA\u52D5\u3067\u7D44\u307F\u8FBC\u307E\u308C\u307E\u3059\u3002\u6557\u5317\u30FB\u5F15\u304D\u5206\u3051\u3067\u9023\u52DD\u7D42\u4E86\u3002
+        </div>
+      `;
+    return `
+    <div class="sub-screen arcade-screen">
+      <div class="sub-screen-inner arcade-inner">
+        ${renderSubScreenHeader("\u30A2\u30FC\u30B1\u30FC\u30C9", "CPU\u9023\u6226\u30FB\u52DD\u3061\u629C\u304D\u756A\u4ED8")}
+
+        <section class="arcade-score-strip" aria-label="\u9023\u52DD\u30B9\u30C6\u30FC\u30BF\u30B9">
+          <div class="arcade-stat-tile is-current">
+            <span class="arcade-stat-k">\u73FE\u5728\u306E\u9023\u52DD</span>
+            <div class="arcade-stat-v-row">
+              <strong class="arcade-stat-num">${run.streak}</strong>
+              <span class="arcade-stat-unit">\u9023\u52DD</span>
+              <span class="arcade-rank-tag">${escapeHtml(currentRank)}</span>
+            </div>
+          </div>
+          <div class="arcade-stat-tile is-best">
+            <span class="arcade-stat-k">\u81EA\u5DF1\u6700\u9AD8\u8A18\u9332</span>
+            <div class="arcade-stat-v-row">
+              <strong class="arcade-stat-num">${best.bestStreak}</strong>
+              <span class="arcade-stat-unit">\u9023\u52DD</span>
+              <span class="arcade-best-stage">${best.bestStage > 0 ? `\u7B2C${best.bestStage}\u6226\u5230\u9054` : "\u672A\u6311\u6226"}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="arcade-match-card" aria-label="\u6B21\u306E\u5BFE\u6226\u76F8\u624B\u3068\u4F7F\u7528\u5F3E">
+          <div class="arcade-match-roof">
+            <span class="arcade-stage-label">\u7B2C${cfg.stage}\u6226\uFF08${cfg.stage}\u4EBA\u76EE\uFF09</span>
+            <span class="arcade-tier-pill tier-${cfg.tier.tier}">${escapeHtml(cfg.tier.rankName)}\u30FB${escapeHtml(cfg.tier.bandLabel)}</span>
+          </div>
+
+          <div class="arcade-match-body">
+            <div class="arcade-persona-row">
+              <div class="arcade-persona-stamp" aria-hidden="true">${escapeHtml(cfg.persona.badgeChar)}</div>
+              <div class="arcade-persona-info">
+                <div class="arcade-persona-title">${cfg.stage}\u4EBA\u76EE\uFF1A${escapeHtml(cfg.persona.name)}</div>
+                <div class="arcade-persona-style">${escapeHtml(cfg.persona.styleTitle)}</div>
+                <p class="arcade-persona-hint">${escapeHtml(cfg.persona.hint)}</p>
+              </div>
+            </div>
+
+            <div class="arcade-exp-panel" data-arcade-expansions="${escapeHtml(cfg.expansionIds.join(","))}">
+              <div class="arcade-exp-head">
+                <span class="arcade-exp-k">\u3053\u306E\u8A66\u5408\u306E\u4F7F\u7528\u5F3E</span>
+                <span class="arcade-exp-kind-badge kind-${cfg.expansionKind}">${expKindTag}</span>
+              </div>
+              <div class="arcade-exp-name">${escapeHtml(cfg.expansionLabel)}</div>
+            </div>
+
+            <div class="arcade-rules-row">
+              <span class="arcade-rule-chip">\u7AF6\u6280\u62BD\u9078</span>
+              <span class="arcade-rule-chip ${cfg.isVariantRule ? "is-variant" : ""}">
+                ${cfg.killsToWin === 2 ? "\u5909\u5247\uFF1A2\u4F53\u7834\u58CA\u6226" : "3\u4F53\u5168\u6EC5"}
+              </span>
+              <span class="arcade-rule-chip">\u5B8C\u5168\u60C5\u5831</span>
+            </div>
+          </div>
+        </section>
+
+        ${trailHtml}
+
+        <div class="arcade-cta-stack">
+          <button type="button" class="btn btn-primary arcade-start-btn" data-action="arcade-start-match">
+            \u7B2C${cfg.stage}\u6226\u306B\u6311\u3080\uFF08${escapeHtml(cfg.persona.name)}\uFF09
+          </button>
+          ${run.streak > 0 ? `
+                <button type="button" class="btn arcade-retire-btn" data-action="arcade-retire">
+                  \u3053\u3053\u3067\u9023\u6226\u3092\u7D42\u4E86\u3057\u3066\u756A\u4ED8\u8A18\u9332\u3092\u4F5C\u6210
+                </button>
+              ` : ""}
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  function renderArcadeResultScreen() {
+    const run = ui.arcadeRun;
+    if (!run) {
+      return renderArcadeLobbyScreen();
+    }
+    const best = ui.arcadeBest;
+    const reachedStage = run.history.length > 0 ? run.history[run.history.length - 1].stage : run.currentStage;
+    const rankName = getBanzukeRankForStreak(run.streak);
+    const wins = run.history.filter((m) => m.result === "win");
+    const finalMatch = run.history[run.history.length - 1] ?? null;
+    const endSummary = run.endReason === "draw" ? `\u7B2C${reachedStage}\u6226 \u5F15\u5206\u7D42\u4E86\uFF08${finalMatch?.personaName ?? ""}\uFF09` : run.endReason === "retire" ? `\u7B2C${reachedStage}\u6226 \u9014\u4E2D\u7D42\u4E86` : finalMatch ? `\u7B2C${reachedStage}\u6226 ${finalMatch.personaName}\uFF08${finalMatch.tierName}\uFF09\u306B\u6557\u5317` : "\u5BFE\u5C40\u672A\u5B9F\u65BD";
+    const expChipsHtml = run.history.slice(0, 8).map(
+      (m) => `
+        <span class="arc-rec-exp-chip kind-${m.expansionKind} res-${m.result}">
+          ${m.stage}\u6226:${escapeHtml(m.expansionShortLabel)}
+        </span>
+      `
+    ).join("");
+    const extraExpCount = Math.max(0, run.history.length - 8);
+    const shownMatches = run.history.length <= 8 ? run.history : [...run.history.slice(0, 7), run.history[run.history.length - 1]];
+    const omittedMatches = Math.max(0, run.history.length - shownMatches.length);
+    const matchListHtml = shownMatches.length > 0 ? shownMatches.map((m) => {
+      const resMark = m.result === "win" ? "\u52DD" : m.result === "lose" ? "\u6557" : "\u5F15";
+      return `
+              <div class="arc-rec-row res-${m.result}">
+                <span class="arc-rec-stage">${m.stage}\u4EBA\u76EE</span>
+                <span class="arc-rec-res res-${m.result}">${resMark}</span>
+                <span class="arc-rec-persona">${escapeHtml(m.personaName)}</span>
+                <span class="arc-rec-meta">${escapeHtml(m.tierName)}${m.killsToWin === 2 ? "\u30FB2\u4F53" : ""}</span>
+              </div>
+            `;
+    }).join("") : '<div class="arc-rec-empty">\u5BFE\u5C40\u5C65\u6B74\u306A\u3057</div>';
+    return `
+    <div class="sub-screen arcade-result-screen">
+      <div class="sub-screen-inner arcade-result-inner">
+        ${renderSubScreenHeader("\u30A2\u30FC\u30B1\u30FC\u30C9\u8A18\u9332", "\u5BBF\u5834\u756A\u4ED8\u30FB\u9023\u52DD\u8A18\u9332\u672D")}
+
+        <article class="arcade-record-plaque" data-arcade-record-card="1" aria-label="\u756A\u4ED8\u98A8\u30A2\u30FC\u30B1\u30FC\u30C9\u8A18\u9332\u30AB\u30FC\u30C9">
+          <div class="arc-plaque-roof">
+            <img class="arc-plaque-logo" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF">
+            <div class="arc-plaque-roof-right">
+              <span class="arc-plaque-title">\u5BBF\u5834\u756A\u4ED8\u30FB\u9023\u6226\u8A18\u9332</span>
+              <span class="arc-plaque-date">${escapeHtml(run.dateStr)}</span>
+            </div>
+          </div>
+
+          <div class="arc-plaque-hero">
+            <div class="arc-rank-hanko">
+              <span class="arc-rank-hanko-sub">\u756A\u4ED8</span>
+              <span class="arc-rank-hanko-main">${escapeHtml(rankName)}</span>
+              <span class="arc-rank-hanko-stage">\u7B2C${reachedStage}\u6226</span>
+            </div>
+            <div class="arc-hero-stats">
+              <div class="arc-hero-streak-row">
+                <strong class="arc-hero-streak-num">${run.streak}</strong>
+                <span class="arc-hero-streak-unit">\u9023\u52DD</span>
+                ${run.isNewBest && run.streak > 0 ? '<span class="arc-new-best-tag">\u81EA\u5DF1\u30D9\u30B9\u30C8\u66F4\u65B0\uFF01</span>' : ""}
+              </div>
+              <div class="arc-hero-stop">${escapeHtml(endSummary)}</div>
+              <div class="arc-hero-best">\u81EA\u5DF1\u6700\u9AD8\uFF1A${best.bestStreak}\u9023\u52DD\uFF08\u7B2C${best.bestStage}\u6226\u5230\u9054\uFF09</div>
+            </div>
+          </div>
+
+          <div class="arc-plaque-section">
+            <div class="arc-sec-head">
+              <span>\u4F7F\u7528\u5F3E\u306E\u7D44\u307F\u5408\u308F\u305B\u5C65\u6B74</span>
+              <span>\u5168${run.history.length}\u6226</span>
+            </div>
+            <div class="arc-rec-exp-list">
+              ${expChipsHtml}
+              ${extraExpCount > 0 ? `<span class="arc-rec-more">+${extraExpCount}\u6226</span>` : ""}
+            </div>
+          </div>
+
+          <div class="arc-plaque-section arc-plaque-section-list">
+            <div class="arc-sec-head">
+              <span>\u5012\u3057\u305FCPU\u306E\u65B9\u5411\u6027\u4E00\u89A7</span>
+              <span>\u6483\u7834 ${wins.length}\u4EBA</span>
+            </div>
+            <div class="arc-rec-grid">
+              ${matchListHtml}
+            </div>
+            ${omittedMatches > 0 ? `<div class="arc-rec-omitted">\u307B\u304B\u9014\u4E2D${omittedMatches}\u6226\uFF08PNG\u753B\u50CF\u306B\u5168\u8A73\u7D30\u51FA\u529B\uFF09</div>` : ""}
+          </div>
+        </article>
+
+        <div class="arcade-result-actions">
+          <button
+            type="button"
+            class="btn btn-primary arcade-share-btn"
+            data-action="arcade-save-image"
+            ${ui.arcadeShareBusy ? "disabled" : ""}
+          >
+            ${ui.arcadeShareBusy ? "PNG\u753B\u50CF\u3092\u751F\u6210\u4E2D\u2026" : "\u8A18\u9332\u753B\u50CF\u3092\u4FDD\u5B58\u30FB\u5171\u6709\uFF08PNG\uFF09"}
+          </button>
+          <div class="result-cta-row">
+            <button type="button" class="btn" data-action="arcade-restart">\u3082\u3046\u4E00\u5EA6\u6311\u6226</button>
+            <button type="button" class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u3078</button>
+          </div>
+          ${ui.arcadeShareStatus ? `<div class="arcade-share-status" role="status">${escapeHtml(ui.arcadeShareStatus)}</div>` : ""}
+        </div>
       </div>
     </div>
   `;
@@ -10964,6 +12806,14 @@
       rootEl.innerHTML = `${renderOnlineLobbyScreen()}${renderModal(ui.game)}`;
       return;
     }
+    if (ui.screen === "arcade-lobby") {
+      rootEl.innerHTML = `${renderArcadeLobbyScreen()}${renderModal(ui.game)}`;
+      return;
+    }
+    if (ui.screen === "arcade-result") {
+      rootEl.innerHTML = `${renderArcadeResultScreen()}${renderModal(ui.game)}`;
+      return;
+    }
     if (ui.screen === "dex") {
       rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
       return;
@@ -11179,6 +13029,40 @@
         if (!STORY_ENABLED) return;
         sfx.playWoodClack(520, 0.16);
         navigateTo("story-select");
+        return;
+      }
+      if (act === "open-arcade") {
+        sfx.playWoodClack(520, 0.16);
+        openArcadeLobby(false);
+        return;
+      }
+      if (act === "arcade-start-match") {
+        sfx.playWoodClack(460, 0.2);
+        startArcadeStageMatch();
+        return;
+      }
+      if (act === "arcade-next-stage") {
+        sfx.playWoodClack(520, 0.16);
+        openArcadeLobby(false);
+        return;
+      }
+      if (act === "arcade-open-result") {
+        sfx.playWoodClack(520, 0.16);
+        finishArcadeToResult(false);
+        return;
+      }
+      if (act === "arcade-retire") {
+        sfx.playWoodClack(480, 0.16);
+        finishArcadeToResult(true);
+        return;
+      }
+      if (act === "arcade-restart") {
+        sfx.playWoodClack(520, 0.18);
+        openArcadeLobby(true);
+        return;
+      }
+      if (act === "arcade-save-image") {
+        void triggerArcadeImageSave(false);
         return;
       }
       if (act === "set-story-arc") {
@@ -12002,8 +13886,28 @@
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
       storyClearedEpisodes: [...ui.storyClearedEpisodes],
-      battleSoftGuardSeen: ui.battleSoftGuardSeen
+      battleSoftGuardSeen: ui.battleSoftGuardSeen,
+      arcadeBest: { ...ui.arcadeBest }
     }),
+    getArcadeState: () => ({
+      best: { ...ui.arcadeBest },
+      run: ui.arcadeRun,
+      activeMatchStage: ui.arcadeActiveMatchStage,
+      shareStatus: ui.arcadeShareStatus
+    }),
+    openArcadeForTest: (forceNew = true, seed) => {
+      openArcadeLobby(forceNew, seed);
+    },
+    startArcadeMatchForTest: () => {
+      startArcadeStageMatch();
+    },
+    finishArcadeToResultForTest: (retire = false) => {
+      finishArcadeToResult(retire);
+    },
+    generateArcadeImageForTest: async () => {
+      if (!ui.arcadeRun) return null;
+      return generateArcadeRecordPng(ui.arcadeRun, ui.arcadeBest);
+    },
     getOnlineState: () => ({
       active: ui.online.active,
       role: ui.online.role,
