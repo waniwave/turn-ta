@@ -1,5 +1,6 @@
 import type {
   ActiveEffectKind,
+  ArcadeBestRecord,
   BattleAction,
   Coord,
   DraftFirstPref,
@@ -18,14 +19,19 @@ import {
   BOARD_H,
   BOARD_W,
   CENTER_ROW,
+  chooseArcadeCpuAction,
+  chooseArcadeCpuDraftPick,
+  chooseArcadeCpuPlacement,
   chooseCpuAction,
   chooseCpuDraftPick,
   chooseCpuPlacement,
+  createArcadeRun,
   createInitialState,
   erosionDamageAt,
   frontCell,
   frontDir,
   getAllActions,
+  getBanzukeRankForStreak,
   getDeployDestinations,
   getErosionCountdown,
   getErosionGaugePercent,
@@ -40,9 +46,13 @@ import {
   manhattan,
   moveDestinations,
   otherSide,
+  recordArcadeMatchResult,
   reduceGame,
   reduceGameForSide,
   unitAt,
+  updateArcadeBestRecord,
+  type ArcadeRunState,
+  type ArcadeStageConfig,
 } from './engine/index.ts';
 import {
   EXPANSION_SLOTS,
@@ -67,6 +77,10 @@ import {
 } from './net/peerClient.ts';
 import { CURRY_TRANSFORMED_ART } from './expansions/exp02/cards.ts';
 import { renderMoveDotsSVG } from './ui/moveDots.ts';
+import {
+  generateArcadeRecordPng,
+  shareOrDownloadArcadeRecord,
+} from './ui/arcadeCardCanvas.ts';
 import { sfx } from './audio/sfx.ts';
 import { bgm, type BgmTrack } from './audio/bgm.ts';
 import {
@@ -124,6 +138,8 @@ type Screen =
   | 'title'
   | 'match-select'
   | 'online-lobby'
+  | 'arcade-lobby'
+  | 'arcade-result'
   | 'dex'
   | 'settings'
   | 'story-select'
@@ -281,6 +297,14 @@ interface UiState {
   killsToWin: 3 | 2;
   /** Online P2P session state */
   online: OnlineState;
+  /** Arcade mode persisted best record & live run state */
+  arcadeBest: ArcadeBestRecord;
+  arcadeRun: ArcadeRunState | null;
+  arcadeActiveMatchStage: ArcadeStageConfig | null;
+  arcadeMatchRecorded: boolean;
+  arcadeBestCommittedRunId: string | null;
+  arcadeShareStatus: string | null;
+  arcadeShareBusy: boolean;
 }
 
 const rootEl = document.getElementById('app')!;
@@ -349,6 +373,7 @@ function persistSettings(): void {
     storyFirstClear: ui.storyFirstClear,
     storyClearedEpisodes: [...ui.storyClearedEpisodes],
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
+    arcadeBest: { ...ui.arcadeBest },
   });
 }
 
@@ -421,6 +446,13 @@ const ui: UiState = {
   lottery: initialSettings.lottery,
   killsToWin: initialSettings.killsToWin,
   online: createEmptyOnlineState(),
+  arcadeBest: { ...initialSettings.arcadeBest },
+  arcadeRun: null,
+  arcadeActiveMatchStage: null,
+  arcadeMatchRecorded: false,
+  arcadeBestCommittedRunId: null,
+  arcadeShareStatus: null,
+  arcadeShareBusy: false,
 };
 
 let peerClient: PeerRoomClient | null = null;
@@ -429,6 +461,161 @@ let copyToastTimer: number | null = null;
 
 function isOnlineMode(): boolean {
   return ui.online.active && ui.game.mode === 'online';
+}
+
+function isArcadeMode(): boolean {
+  return (
+    ui.arcadeRun !== null &&
+    ui.arcadeActiveMatchStage !== null &&
+    !isOnlineMode() &&
+    ui.activeStoryEpisodeId === null
+  );
+}
+
+function commitArcadeBestIfNeeded(run: ArcadeRunState): void {
+  if (ui.arcadeBestCommittedRunId === run.runId) return;
+  ui.arcadeBestCommittedRunId = run.runId;
+  ui.arcadeBest = updateArcadeBestRecord(ui.arcadeBest, run);
+  persistSettings();
+}
+
+function openArcadeLobby(forceNew = false, seedOverride?: number): void {
+  cleanupOnlineSession(true);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  ui.activeStoryEpisodeId = null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
+  ui.arcadeShareStatus = null;
+  ui.arcadeShareBusy = false;
+
+  if (forceNew || !ui.arcadeRun || ui.arcadeRun.status === 'ended') {
+    ui.arcadeRun = createArcadeRun(ui.arcadeBest.bestStreak, seedOverride);
+    ui.arcadeBestCommittedRunId = null;
+  } else {
+    ui.arcadeRun = {
+      ...ui.arcadeRun,
+      status: 'prematch',
+    };
+  }
+  ui.screen = 'arcade-lobby';
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  render();
+}
+
+function startArcadeStageMatch(): void {
+  if (!ui.arcadeRun || ui.arcadeRun.status === 'ended') {
+    openArcadeLobby(true);
+    return;
+  }
+  cleanupOnlineSession(true);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  const cfg = ui.arcadeRun.stageConfig;
+  ui.arcadeRun = {
+    ...ui.arcadeRun,
+    status: 'playing',
+  };
+  ui.arcadeActiveMatchStage = cfg;
+  ui.arcadeMatchRecorded = false;
+  ui.activeStoryEpisodeId = null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
+
+  ui.screen = 'game';
+  ui.game = createInitialState({
+    mode: 'cpu',
+    expansionIds: cfg.expansionIds,
+    lottery: cfg.lottery,
+    killsToWin: cfg.killsToWin,
+    seed: cfg.matchSeed,
+  });
+  ui.draftFocusId = ui.game.initialPool[0] ?? null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = null;
+  ui.selectedUnitUid = null;
+  ui.deployMode = false;
+  ui.inspectedUnitUid = null;
+  ui.inspectedCardId = null;
+  ui.inspectedReserveSide = null;
+  ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  sfx.playWoodClack(460, 0.2);
+  render();
+  scheduleCpuIfNeeded(0);
+}
+
+function finishArcadeToResult(retire = false): void {
+  if (!ui.arcadeRun) {
+    navigateTo('title');
+    return;
+  }
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  if (retire && ui.arcadeRun.status !== 'ended') {
+    ui.arcadeRun = {
+      ...ui.arcadeRun,
+      status: 'ended',
+      endReason: 'retire',
+      isNewBest: ui.arcadeRun.streak > ui.arcadeRun.prevBestStreak,
+    };
+  }
+  commitArcadeBestIfNeeded(ui.arcadeRun);
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeShareStatus = null;
+  ui.arcadeShareBusy = false;
+  ui.screen = 'arcade-result';
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  render();
+}
+
+async function triggerArcadeImageSave(preferDownload = false): Promise<void> {
+  if (!ui.arcadeRun || ui.arcadeShareBusy) return;
+  ui.arcadeShareBusy = true;
+  ui.arcadeShareStatus = '番付画像を生成中…';
+  render();
+  try {
+    const res = await shareOrDownloadArcadeRecord(
+      ui.arcadeRun,
+      ui.arcadeBest,
+      preferDownload,
+    );
+    if (res.cancelled) {
+      ui.arcadeShareStatus = '共有をキャンセルしました（再度保存・共有できます）';
+    } else if (res.method === 'share') {
+      ui.arcadeShareStatus = `共有シートを開きました（${res.filename}）`;
+    } else {
+      ui.arcadeShareStatus = `PNG画像を保存しました（${res.filename}）`;
+    }
+    sfx.playWoodClack(620, 0.16);
+  } catch {
+    ui.arcadeShareStatus = '画像生成に失敗しました。もう一度お試しください。';
+  } finally {
+    ui.arcadeShareBusy = false;
+    render();
+  }
 }
 
 function localSide(): Side {
@@ -447,6 +634,9 @@ function opponentShortLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'ゲスト' : 'ホスト';
   }
+  if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+    return `${ui.arcadeActiveMatchStage.stage}人目・${ui.arcadeActiveMatchStage.persona.name}`;
+  }
   const storyEp = getActiveStoryEpisode();
   return storyEp ? storyEp.opponentShort : 'CPU';
 }
@@ -454,6 +644,9 @@ function opponentShortLabel(): string {
 function opponentFullLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'フレンド（ゲスト）' : 'フレンド（ホスト）';
+  }
+  if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+    return `${ui.arcadeActiveMatchStage.stage}人目：${ui.arcadeActiveMatchStage.persona.name}（${ui.arcadeActiveMatchStage.tier.rankName}）`;
   }
   const storyEp = getActiveStoryEpisode();
   return storyEp ? storyEp.opponentName : 'CPU';
@@ -530,6 +723,8 @@ function beginOnlineMatchFromInit(msg: Extract<OnlineMessage, { type: 'MATCH_INI
   clearResultOverlayTimer();
   clearTransientAnimations();
   ui.activeStoryEpisodeId = null;
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
@@ -1216,6 +1411,8 @@ function startStoryBattle(epId: number): void {
   clearCpuTimer();
   clearResultOverlayTimer();
   clearTransientAnimations();
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
   ui.activeStoryEpisodeId = ep.id;
   ui.storyArcTab = ep.arc;
   ui.screen = 'game';
@@ -1323,6 +1520,8 @@ function startNewGame(opts?: {
   if (opts?.killsToWin) ui.killsToWin = opts.killsToWin;
   persistSettings();
   ui.activeStoryEpisodeId = null;
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
@@ -1535,6 +1734,22 @@ function dispatch(
     if (next.winner === 'A' && ui.activeStoryEpisodeId !== null) {
       markEpisodeCleared(ui.activeStoryEpisodeId);
     }
+    if (isArcadeMode() && ui.arcadeRun && !ui.arcadeMatchRecorded) {
+      ui.arcadeMatchRecorded = true;
+      const updatedRun = recordArcadeMatchResult(ui.arcadeRun, next);
+      ui.arcadeRun = updatedRun;
+      if (updatedRun.status === 'ended') {
+        commitArcadeBestIfNeeded(updatedRun);
+      } else if (updatedRun.streak > ui.arcadeBest.bestStreak) {
+        ui.arcadeBest = {
+          ...ui.arcadeBest,
+          bestStreak: updatedRun.streak,
+          bestStage: Math.max(ui.arcadeBest.bestStage, updatedRun.currentStage - 1),
+          bestDate: updatedRun.dateStr,
+        };
+        persistSettings();
+      }
+    }
     ui.resultOverlayDismissed = false;
     ui.resultOverlayReady = false;
     const revealDelay = Math.max(ms(620), Math.min(ms(960), animDuration));
@@ -1634,6 +1849,24 @@ function runPendingCpuStepNow(): void {
         dispatch(act);
       }
       return;
+    }
+    return;
+  }
+  if (isArcadeMode() && ui.arcadeActiveMatchStage) {
+    const profile = {
+      tier: ui.arcadeActiveMatchStage.tier.tier,
+      persona: ui.arcadeActiveMatchStage.persona.id,
+    };
+    if (st.phase === 'draft' && st.pickTurn === 'B') {
+      const pick = chooseArcadeCpuDraftPick(ui.game, profile);
+      ui.draftFocusId = pick;
+      dispatch({ type: 'DRAFT_PICK', cardId: pick });
+    } else if (st.phase === 'place' && st.placeTurn === 'B') {
+      const slots = chooseArcadeCpuPlacement(ui.game, 'B', profile);
+      dispatch({ type: 'COMMIT_PLACEMENT', side: 'B', slots });
+    } else if (st.phase === 'battle' && st.turnSide === 'B') {
+      const act = chooseArcadeCpuAction(ui.game, 'B', profile);
+      dispatch(act);
     }
     return;
   }
@@ -2655,9 +2888,11 @@ function renderHeader(st: GameState): string {
   const playerPips = renderSidePips(me);
   const brandSub = isOnlineMode()
     ? `オンライン・${ui.online.role === 'host' ? 'ホスト' : 'ゲスト'} [${ui.online.roomCode}]`
-    : storyEp
-      ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral}・${storyEp.opponentShort}戦`
-      : `宿場番付合戦 ${APP_VERSION}`;
+    : isArcadeMode() && ui.arcadeActiveMatchStage
+      ? `連戦${ui.arcadeActiveMatchStage.stage}戦目・${ui.arcadeActiveMatchStage.persona.name}（${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? '・2体戦' : ''}）`
+      : storyEp
+        ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral}・${storyEp.opponentShort}戦`
+        : `宿場番付合戦 ${APP_VERSION}`;
 
   return `
     <header class="top-header">
@@ -4553,6 +4788,8 @@ function renderMatchResultOverlay(st: GameState): string {
   const me = localSide();
   const opp = remoteSide();
   const storyEp = getActiveStoryEpisode();
+  const arcadeStage = isArcadeMode() ? ui.arcadeActiveMatchStage : null;
+  const arcadeRun = arcadeStage ? ui.arcadeRun : null;
   const outcome = st.winner === me ? 'win' : st.winner === opp ? 'lose' : 'draw';
   const reason = getWinReasonDescription(st);
   const myAlive = aliveUnits(st, me).length;
@@ -4560,13 +4797,15 @@ function renderMatchResultOverlay(st: GameState): string {
 
   const roofLabel = isOnlineMode()
     ? `番付 [${ui.online.roomCode}] ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
-    : storyEp
-      ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
-      : outcome === 'win'
-        ? '宿 場 番 付 ・ 勝 負 決 着'
-        : outcome === 'lose'
-          ? '宿 場 番 付 ・ 対 局 終 了'
-          : '宿 場 番 付 ・ 引 き 分 け';
+    : arcadeStage
+      ? `アーケード 第${arcadeStage.stage}戦 ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '連 勝 終 了' : '引 分 終 了'}`
+      : storyEp
+        ? `${storyEp.arc === 'exp02' ? 'カレー編 ' : ''}${storyEp.numeral} ・ ${outcome === 'win' ? '勝 負 決 着' : outcome === 'lose' ? '対 局 終 了' : '引 き 分 け'}`
+        : outcome === 'win'
+          ? '宿 場 番 付 ・ 勝 負 決 着'
+          : outcome === 'lose'
+            ? '宿 場 番 付 ・ 対 局 終 了'
+            : '宿 場 番 付 ・ 引 き 分 け';
 
   const hankoMain = outcome === 'win' ? '勝' : outcome === 'lose' ? '敗' : '引';
   const hankoSub = outcome === 'win' ? '白星' : outcome === 'lose' ? '黒星' : '引分';
@@ -4575,7 +4814,9 @@ function renderMatchResultOverlay(st: GameState): string {
     outcome === 'win'
       ? st.winReason === 'sasaki'
         ? '特殊勝利！'
-        : 'あなたの勝利'
+        : arcadeRun
+          ? `${arcadeRun.streak}連勝達成！`
+          : 'あなたの勝利'
       : outcome === 'lose'
         ? '敗北'
         : '引き分け';
@@ -4586,15 +4827,21 @@ function renderMatchResultOverlay(st: GameState): string {
       : outcome === 'lose'
         ? `${opponentShortLabel()}の勝利。同じルームで再戦できます。`
         : '互いに譲らぬ引き分けとなりました。'
-    : storyEp
+    : arcadeStage && arcadeRun
       ? outcome === 'win'
-        ? `${storyEp.opponentName}に勝利！結末会話へ進めます。`
-        : 'この話の対戦からそのまま再挑戦できます。'
-      : outcome === 'win'
-        ? '見事な采配。行灯に灯がともりました。'
-        : outcome === 'lose'
-          ? '行灯の火が落ちました。次の一戦へ。'
-          : '互いに譲らぬ決着となりました。';
+        ? `${arcadeStage.stage}人目：${arcadeStage.persona.name}を撃破！次は第${arcadeRun.currentStage}戦へ。`
+        : outcome === 'draw'
+          ? `引き分けのため連勝終了（勝ち星加算なし）。連勝記録を確認できます。`
+          : `${arcadeStage.stage}人目：${arcadeStage.persona.name}（${arcadeStage.tier.rankName}）に敗北。連勝記録を確認できます。`
+      : storyEp
+        ? outcome === 'win'
+          ? `${storyEp.opponentName}に勝利！結末会話へ進めます。`
+          : 'この話の対戦からそのまま再挑戦できます。'
+        : outcome === 'win'
+          ? '見事な采配。行灯に灯がともりました。'
+          : outcome === 'lose'
+            ? '行灯の火が落ちました。次の一戦へ。'
+            : '互いに譲らぬ決着となりました。';
 
   const leftAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'dim');
   const rightAndon = renderAndonSvg(outcome === 'win' ? 'lit' : outcome === 'lose' ? 'out' : 'out');
@@ -4623,6 +4870,27 @@ function renderMatchResultOverlay(st: GameState): string {
         </div>
       </div>
     `;
+  } else if (arcadeStage && arcadeRun) {
+    ctaHtml =
+      outcome === 'win'
+        ? `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="arcade-next-stage">次の相手へ（第${arcadeRun.currentStage}戦） ▸</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+              <button class="btn btn-secondary-result" data-action="arcade-retire">記録を出して終了</button>
+            </div>
+          </div>
+        `
+        : `
+          <div class="result-cta-stack">
+            <button class="btn btn-primary result-cta-main" data-action="arcade-open-result">連勝記録・画像出力へ ▸</button>
+            <div class="result-cta-row">
+              <button class="btn btn-secondary-result" data-action="dismiss-result-overlay">盤面を確認</button>
+              <button class="btn btn-secondary-result" data-action="arcade-restart">もう一度挑戦</button>
+            </div>
+          </div>
+        `;
   } else if (storyEp) {
     ctaHtml =
       outcome === 'win'
@@ -4934,6 +5202,29 @@ function renderModal(st: GameState): string {
       `;
     }
 
+    const arcadeStage = isArcadeMode() ? ui.arcadeActiveMatchStage : null;
+    if (arcadeStage && ui.arcadeRun) {
+      return `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-sheet" data-stop-prop="1">
+            <div class="modal-head">
+              <span class="modal-title">アーケード対局メニュー</span>
+              <button class="icon-btn" data-action="close-modal">閉じる</button>
+            </div>
+            <div class="modal-body">
+              <div class="detail-effect-box">
+                <strong>第${arcadeStage.stage}戦・${escapeHtml(arcadeStage.persona.name)}（${escapeHtml(arcadeStage.tier.rankName)}）</strong><br>
+                現在連勝：${ui.arcadeRun.streak}連勝 ／ 使用弾：${escapeHtml(arcadeStage.expansionLabel)}<br>
+                ルール：競技抽選・${arcadeStage.killsToWin === 2 ? '変則2体破壊戦' : '3体全滅'}（敗北・引分で終了）
+              </div>
+              <button class="btn btn-primary" data-action="arcade-retire">連戦を途中終了して記録画面へ</button>
+              <button class="btn" data-action="go-title">タイトル画面へ戻る</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const storyEp = getActiveStoryEpisode();
     if (storyEp) {
       return `
@@ -5074,6 +5365,11 @@ function renderTitleShowcasePiece(cardId: string, slot: number): string {
 function renderTitleScreen(): string {
   const showOnboarding = shouldShowStoryOnboarding();
   const storyDisabled = !STORY_ENABLED;
+  const best = ui.arcadeBest;
+  const arcadeSub =
+    best.bestStreak > 0
+      ? `CPU連戦・最高 ${best.bestStreak}連勝（第${best.bestStage}戦到達）`
+      : 'CPU連戦・勝ち抜き番付';
 
   return `
     <div class="title-screen">
@@ -5109,6 +5405,21 @@ function renderTitleScreen(): string {
             }
           </button>
 
+          <button type="button" class="kifuda-btn is-arcade-entry" data-action="open-arcade">
+            <div class="kifuda-text">
+              <span class="kifuda-main">アーケード</span>
+              <span class="kifuda-sub">${escapeHtml(arcadeSub)}</span>
+            </div>
+            <div class="kifuda-right-pack">
+              ${
+                best.bestStreak > 0
+                  ? `<span class="kifuda-best-chip">最高${best.bestStreak}連勝</span>`
+                  : '<span class="kifuda-new-chip">連戦</span>'
+              }
+              <span class="kifuda-arrow">▸</span>
+            </div>
+          </button>
+
           <button type="button" class="kifuda-btn" data-action="open-match-select">
             <div class="kifuda-text">
               <span class="kifuda-main">対戦</span>
@@ -5117,21 +5428,23 @@ function renderTitleScreen(): string {
             <span class="kifuda-arrow">▸</span>
           </button>
 
-          <button type="button" class="kifuda-btn" data-action="open-dex">
-            <div class="kifuda-text">
-              <span class="kifuda-main">札一覧</span>
-              <span class="kifuda-sub">全カード・用語解説</span>
-            </div>
-            <span class="kifuda-arrow">▸</span>
-          </button>
+          <div class="title-menu-pair">
+            <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-dex">
+              <div class="kifuda-text">
+                <span class="kifuda-main">札一覧</span>
+                <span class="kifuda-sub">カード・用語</span>
+              </div>
+              <span class="kifuda-arrow">▸</span>
+            </button>
 
-          <button type="button" class="kifuda-btn" data-action="open-settings-screen">
-            <div class="kifuda-text">
-              <span class="kifuda-main">設定</span>
-              <span class="kifuda-sub">音・ルール表示</span>
-            </div>
-            <span class="kifuda-arrow">▸</span>
-          </button>
+            <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-settings-screen">
+              <div class="kifuda-text">
+                <span class="kifuda-main">設定</span>
+                <span class="kifuda-sub">音・ルール</span>
+              </div>
+              <span class="kifuda-arrow">▸</span>
+            </button>
+          </div>
         </nav>
 
         <footer class="title-footer">
@@ -5488,6 +5801,269 @@ function renderOnlineLobbyScreen(): string {
           <span class="sub-header-spacer" aria-hidden="true"></span>
         </header>
         ${bodyHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderArcadeLobbyScreen(): string {
+  const run = ui.arcadeRun ?? createArcadeRun(ui.arcadeBest.bestStreak);
+  const cfg = run.stageConfig;
+  const best = ui.arcadeBest;
+  const currentRank = getBanzukeRankForStreak(run.streak);
+  const expKindTag =
+    cfg.expansionKind === 'all'
+      ? '全弾混合'
+      : cfg.expansionKind === 'mixed'
+        ? '混合弾'
+        : '単弾';
+
+  const trailHtml =
+    run.history.length > 0
+      ? `
+        <div class="arcade-trail-card" aria-label="ここまでの勝ち抜き履歴">
+          <div class="arcade-trail-head">
+            <span>撃破履歴（${run.streak}連勝）</span>
+            <span>現在称号：${escapeHtml(currentRank)}</span>
+          </div>
+          <div class="arcade-trail-chips">
+            ${run.history
+              .slice(-6)
+              .map(
+                (m) => `
+                  <span class="arcade-trail-chip">
+                    <strong>${m.stage}戦</strong> ${escapeHtml(m.personaName)}・${escapeHtml(m.expansionShortLabel)}
+                  </span>
+                `,
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : `
+        <div class="arcade-rule-note">
+          1戦ごとに使用弾と相手の傾向が変化。全登録弾が自動で組み込まれます。敗北・引き分けで連勝終了。
+        </div>
+      `;
+
+  return `
+    <div class="sub-screen arcade-screen">
+      <div class="sub-screen-inner arcade-inner">
+        ${renderSubScreenHeader('アーケード', 'CPU連戦・勝ち抜き番付')}
+
+        <section class="arcade-score-strip" aria-label="連勝ステータス">
+          <div class="arcade-stat-tile is-current">
+            <span class="arcade-stat-k">現在の連勝</span>
+            <div class="arcade-stat-v-row">
+              <strong class="arcade-stat-num">${run.streak}</strong>
+              <span class="arcade-stat-unit">連勝</span>
+              <span class="arcade-rank-tag">${escapeHtml(currentRank)}</span>
+            </div>
+          </div>
+          <div class="arcade-stat-tile is-best">
+            <span class="arcade-stat-k">自己最高記録</span>
+            <div class="arcade-stat-v-row">
+              <strong class="arcade-stat-num">${best.bestStreak}</strong>
+              <span class="arcade-stat-unit">連勝</span>
+              <span class="arcade-best-stage">${best.bestStage > 0 ? `第${best.bestStage}戦到達` : '未挑戦'}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="arcade-match-card" aria-label="次の対戦相手と使用弾">
+          <div class="arcade-match-roof">
+            <span class="arcade-stage-label">第${cfg.stage}戦（${cfg.stage}人目）</span>
+            <span class="arcade-tier-pill tier-${cfg.tier.tier}">${escapeHtml(cfg.tier.rankName)}・${escapeHtml(cfg.tier.bandLabel)}</span>
+          </div>
+
+          <div class="arcade-match-body">
+            <div class="arcade-persona-row">
+              <div class="arcade-persona-stamp" aria-hidden="true">${escapeHtml(cfg.persona.badgeChar)}</div>
+              <div class="arcade-persona-info">
+                <div class="arcade-persona-title">${cfg.stage}人目：${escapeHtml(cfg.persona.name)}</div>
+                <div class="arcade-persona-style">${escapeHtml(cfg.persona.styleTitle)}</div>
+                <p class="arcade-persona-hint">${escapeHtml(cfg.persona.hint)}</p>
+              </div>
+            </div>
+
+            <div class="arcade-exp-panel" data-arcade-expansions="${escapeHtml(cfg.expansionIds.join(','))}">
+              <div class="arcade-exp-head">
+                <span class="arcade-exp-k">この試合の使用弾</span>
+                <span class="arcade-exp-kind-badge kind-${cfg.expansionKind}">${expKindTag}</span>
+              </div>
+              <div class="arcade-exp-name">${escapeHtml(cfg.expansionLabel)}</div>
+            </div>
+
+            <div class="arcade-rules-row">
+              <span class="arcade-rule-chip">競技抽選</span>
+              <span class="arcade-rule-chip ${cfg.isVariantRule ? 'is-variant' : ''}">
+                ${cfg.killsToWin === 2 ? '変則：2体破壊戦' : '3体全滅'}
+              </span>
+              <span class="arcade-rule-chip">完全情報</span>
+            </div>
+          </div>
+        </section>
+
+        ${trailHtml}
+
+        <div class="arcade-cta-stack">
+          <button type="button" class="btn btn-primary arcade-start-btn" data-action="arcade-start-match">
+            第${cfg.stage}戦に挑む（${escapeHtml(cfg.persona.name)}）
+          </button>
+          ${
+            run.streak > 0
+              ? `
+                <button type="button" class="btn arcade-retire-btn" data-action="arcade-retire">
+                  ここで連戦を終了して番付記録を作成
+                </button>
+              `
+              : ''
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderArcadeResultScreen(): string {
+  const run = ui.arcadeRun;
+  if (!run) {
+    return renderArcadeLobbyScreen();
+  }
+  const best = ui.arcadeBest;
+  const reachedStage =
+    run.history.length > 0 ? run.history[run.history.length - 1].stage : run.currentStage;
+  const rankName = getBanzukeRankForStreak(run.streak);
+  const wins = run.history.filter((m) => m.result === 'win');
+  const finalMatch = run.history[run.history.length - 1] ?? null;
+
+  const endSummary =
+    run.endReason === 'draw'
+      ? `第${reachedStage}戦 引分終了（${finalMatch?.personaName ?? ''}）`
+      : run.endReason === 'retire'
+        ? `第${reachedStage}戦 途中終了`
+        : finalMatch
+          ? `第${reachedStage}戦 ${finalMatch.personaName}（${finalMatch.tierName}）に敗北`
+          : '対局未実施';
+
+  // Expansion combination history chips (compact, zero-scroll friendly)
+  const expChipsHtml = run.history
+    .slice(0, 8)
+    .map(
+      (m) => `
+        <span class="arc-rec-exp-chip kind-${m.expansionKind} res-${m.result}">
+          ${m.stage}戦:${escapeHtml(m.expansionShortLabel)}
+        </span>
+      `,
+    )
+    .join('');
+  const extraExpCount = Math.max(0, run.history.length - 8);
+
+  // Defeated & final CPU personas list (compact 2-col grid so up to 8 rows fit cleanly on iPhone SE)
+  const shownMatches =
+    run.history.length <= 8
+      ? run.history
+      : [...run.history.slice(0, 7), run.history[run.history.length - 1]];
+  const omittedMatches = Math.max(0, run.history.length - shownMatches.length);
+
+  const matchListHtml =
+    shownMatches.length > 0
+      ? shownMatches
+          .map((m) => {
+            const resMark = m.result === 'win' ? '勝' : m.result === 'lose' ? '敗' : '引';
+            return `
+              <div class="arc-rec-row res-${m.result}">
+                <span class="arc-rec-stage">${m.stage}人目</span>
+                <span class="arc-rec-res res-${m.result}">${resMark}</span>
+                <span class="arc-rec-persona">${escapeHtml(m.personaName)}</span>
+                <span class="arc-rec-meta">${escapeHtml(m.tierName)}${m.killsToWin === 2 ? '・2体' : ''}</span>
+              </div>
+            `;
+          })
+          .join('')
+      : '<div class="arc-rec-empty">対局履歴なし</div>';
+
+  return `
+    <div class="sub-screen arcade-result-screen">
+      <div class="sub-screen-inner arcade-result-inner">
+        ${renderSubScreenHeader('アーケード記録', '宿場番付・連勝記録札')}
+
+        <article class="arcade-record-plaque" data-arcade-record-card="1" aria-label="番付風アーケード記録カード">
+          <div class="arc-plaque-roof">
+            <img class="arc-plaque-logo" src="assets/logo.png" alt="ターンタ">
+            <div class="arc-plaque-roof-right">
+              <span class="arc-plaque-title">宿場番付・連戦記録</span>
+              <span class="arc-plaque-date">${escapeHtml(run.dateStr)}</span>
+            </div>
+          </div>
+
+          <div class="arc-plaque-hero">
+            <div class="arc-rank-hanko">
+              <span class="arc-rank-hanko-sub">番付</span>
+              <span class="arc-rank-hanko-main">${escapeHtml(rankName)}</span>
+              <span class="arc-rank-hanko-stage">第${reachedStage}戦</span>
+            </div>
+            <div class="arc-hero-stats">
+              <div class="arc-hero-streak-row">
+                <strong class="arc-hero-streak-num">${run.streak}</strong>
+                <span class="arc-hero-streak-unit">連勝</span>
+                ${
+                  run.isNewBest && run.streak > 0
+                    ? '<span class="arc-new-best-tag">自己ベスト更新！</span>'
+                    : ''
+                }
+              </div>
+              <div class="arc-hero-stop">${escapeHtml(endSummary)}</div>
+              <div class="arc-hero-best">自己最高：${best.bestStreak}連勝（第${best.bestStage}戦到達）</div>
+            </div>
+          </div>
+
+          <div class="arc-plaque-section">
+            <div class="arc-sec-head">
+              <span>使用弾の組み合わせ履歴</span>
+              <span>全${run.history.length}戦</span>
+            </div>
+            <div class="arc-rec-exp-list">
+              ${expChipsHtml}
+              ${extraExpCount > 0 ? `<span class="arc-rec-more">+${extraExpCount}戦</span>` : ''}
+            </div>
+          </div>
+
+          <div class="arc-plaque-section arc-plaque-section-list">
+            <div class="arc-sec-head">
+              <span>倒したCPUの方向性一覧</span>
+              <span>撃破 ${wins.length}人</span>
+            </div>
+            <div class="arc-rec-grid">
+              ${matchListHtml}
+            </div>
+            ${
+              omittedMatches > 0
+                ? `<div class="arc-rec-omitted">ほか途中${omittedMatches}戦（PNG画像に全詳細出力）</div>`
+                : ''
+            }
+          </div>
+        </article>
+
+        <div class="arcade-result-actions">
+          <button
+            type="button"
+            class="btn btn-primary arcade-share-btn"
+            data-action="arcade-save-image"
+            ${ui.arcadeShareBusy ? 'disabled' : ''}
+          >
+            ${ui.arcadeShareBusy ? 'PNG画像を生成中…' : '記録画像を保存・共有（PNG）'}
+          </button>
+          <div class="result-cta-row">
+            <button type="button" class="btn" data-action="arcade-restart">もう一度挑戦</button>
+            <button type="button" class="btn" data-action="go-title">タイトルへ</button>
+          </div>
+          ${
+            ui.arcadeShareStatus
+              ? `<div class="arcade-share-status" role="status">${escapeHtml(ui.arcadeShareStatus)}</div>`
+              : ''
+          }
+        </div>
       </div>
     </div>
   `;
@@ -6040,6 +6616,16 @@ function render(): void {
     return;
   }
 
+  if (ui.screen === 'arcade-lobby') {
+    rootEl.innerHTML = `${renderArcadeLobbyScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'arcade-result') {
+    rootEl.innerHTML = `${renderArcadeResultScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
   if (ui.screen === 'dex') {
     rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
     return;
@@ -6305,6 +6891,40 @@ rootEl.addEventListener('click', (e) => {
       if (!STORY_ENABLED) return;
       sfx.playWoodClack(520, 0.16);
       navigateTo('story-select');
+      return;
+    }
+    if (act === 'open-arcade') {
+      sfx.playWoodClack(520, 0.16);
+      openArcadeLobby(false);
+      return;
+    }
+    if (act === 'arcade-start-match') {
+      sfx.playWoodClack(460, 0.2);
+      startArcadeStageMatch();
+      return;
+    }
+    if (act === 'arcade-next-stage') {
+      sfx.playWoodClack(520, 0.16);
+      openArcadeLobby(false);
+      return;
+    }
+    if (act === 'arcade-open-result') {
+      sfx.playWoodClack(520, 0.16);
+      finishArcadeToResult(false);
+      return;
+    }
+    if (act === 'arcade-retire') {
+      sfx.playWoodClack(480, 0.16);
+      finishArcadeToResult(true);
+      return;
+    }
+    if (act === 'arcade-restart') {
+      sfx.playWoodClack(520, 0.18);
+      openArcadeLobby(true);
+      return;
+    }
+    if (act === 'arcade-save-image') {
+      void triggerArcadeImageSave(false);
       return;
     }
     if (act === 'set-story-arc') {
@@ -7167,7 +7787,27 @@ window.addEventListener('keydown', (e) => {
     storyFirstClear: ui.storyFirstClear,
     storyClearedEpisodes: [...ui.storyClearedEpisodes],
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
+    arcadeBest: { ...ui.arcadeBest },
   }),
+  getArcadeState: () => ({
+    best: { ...ui.arcadeBest },
+    run: ui.arcadeRun,
+    activeMatchStage: ui.arcadeActiveMatchStage,
+    shareStatus: ui.arcadeShareStatus,
+  }),
+  openArcadeForTest: (forceNew = true, seed?: number) => {
+    openArcadeLobby(forceNew, seed);
+  },
+  startArcadeMatchForTest: () => {
+    startArcadeStageMatch();
+  },
+  finishArcadeToResultForTest: (retire = false) => {
+    finishArcadeToResult(retire);
+  },
+  generateArcadeImageForTest: async () => {
+    if (!ui.arcadeRun) return null;
+    return generateArcadeRecordPng(ui.arcadeRun, ui.arcadeBest);
+  },
   getOnlineState: () => ({
     active: ui.online.active,
     role: ui.online.role,
