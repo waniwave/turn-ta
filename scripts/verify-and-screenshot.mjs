@@ -5,7 +5,11 @@ import { chromium, firefox } from 'playwright-core';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { CURRY_TRANSFORMED_ART, EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
 import { STORY_EPISODES } from '../src/data/story.ts';
-import { chooseCpuAction } from '../src/engine/index.ts';
+import {
+  chooseCpuAction,
+  chooseCpuDraftPick,
+  chooseCpuPlacement,
+} from '../src/engine/index.ts';
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, 'screenshots');
@@ -3010,6 +3014,283 @@ try {
     console.log('[Online PeerJS] CDN/offline failure error screen & return to CPU match verified!');
   } finally {
     await offlineCtx.close();
+  }
+
+  // ===== ARCADE MODE E2E VERIFICATION (連戦開始 -> 勝ち抜き -> 敗北 -> 番付記録 -> PNG生成保存 -> リロード永続化) =====
+  const arcCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    acceptDownloads: true,
+  });
+  const arcPage = await arcCtx.newPage();
+  const arcErrors = [];
+  arcPage.on('pageerror', (err) => arcErrors.push(`arcade pageerror: ${err.message}`));
+  arcPage.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      const locUrl = msg.location()?.url || '';
+      if (!HAS_STORY_BGM && locUrl.includes('bgm-story.mp3')) return;
+      arcErrors.push(`arcade console.error: ${msg.text()} (${locUrl})`);
+    }
+  });
+
+  try {
+    await arcPage.goto(url, { waitUntil: 'networkidle' });
+    await arcPage.evaluate(() => {
+      window.localStorage.clear();
+      // Use fast animation speed for crisp E2E execution
+      window.localStorage.setItem(
+        'turn_ta_settings_v1',
+        JSON.stringify({ animSpeed: 'fast', muted: true }),
+      );
+    });
+    await arcPage.reload({ waitUntil: 'networkidle' });
+
+    // 1) Open Arcade from Title screen
+    await arcPage.locator('[data-action="open-arcade"]').click();
+    await arcPage.waitForTimeout(120);
+    const arcScreen1 = await arcPage.evaluate(() => window.__TURN_TA__.getScreen());
+    if (arcScreen1 !== 'arcade-lobby') {
+      throw new Error(`Expected arcade-lobby after clicking open-arcade, got ${arcScreen1}`);
+    }
+
+    // Use a deterministic run seed for reproducible E2E verification across stages 1..4
+    await arcPage.evaluate(() => window.__TURN_TA__.openArcadeForTest(true, 20261228));
+    await arcPage.waitForTimeout(120);
+    await checkAllImagesLoaded(arcPage, 'Arcade Lobby Stage 1');
+    await checkNoScroll(arcPage, 'Arcade Lobby Stage 1 (390x844)');
+    await arcPage.screenshot({ path: path.join(OUT_DIR, '96-mobile-arcade-lobby-stage1.png') });
+
+    // Check compact iPhone SE (375x667) & Desktop (1280x800) zero-scroll on Arcade Lobby
+    await arcPage.setViewportSize({ width: 375, height: 667 });
+    await arcPage.waitForTimeout(80);
+    await checkNoScroll(arcPage, 'Arcade Lobby Stage 1 iPhone SE (375x667)');
+    await arcPage.setViewportSize({ width: 1280, height: 800 });
+    await arcPage.waitForTimeout(80);
+    await checkNoScroll(arcPage, 'Arcade Lobby Stage 1 Desktop (1280x800)');
+    await arcPage.setViewportSize({ width: 390, height: 844 });
+    await arcPage.waitForTimeout(80);
+
+    // Helper: drive a single arcade match via real UI + engine actions
+    // `wantPlayerWin = true` plays normal CPU for A; `wantPlayerWin = false` passes/plays weakly so A loses cleanly on final stage
+    const playArcadeStage = async (wantPlayerWin) => {
+      await arcPage.locator('[data-action="arcade-start-match"]').click();
+      await arcPage.waitForFunction(() => window.__TURN_TA__.getScreen() === 'game', { timeout: 5000 });
+      await arcPage.waitForTimeout(60);
+
+      let safety = 0;
+      let idlePolls = 0;
+      while (safety < 260 && idlePolls < 600) {
+        const st = await arcPage.evaluate(() => window.__TURN_TA__.getState());
+        if (st.phase === 'end' && st.winner) break;
+
+        if (st.phase === 'draft' && st.pickTurn === 'A') {
+          const cid = wantPlayerWin ? chooseCpuDraftPick(st) : st.pool[st.pool.length - 1];
+          await arcPage.evaluate((cardId) => window.__TURN_TA__.dispatchForTest({ type: 'DRAFT_PICK', cardId }), cid);
+          safety++;
+          idlePolls = 0;
+        } else if (st.phase === 'place' && st.placeTurn === 'A') {
+          const slots = chooseCpuPlacement(st, 'A', wantPlayerWin ? 'normal' : 'story1');
+          await arcPage.evaluate((sl) => window.__TURN_TA__.dispatchForTest({ type: 'COMMIT_PLACEMENT', side: 'A', slots: sl }), slots);
+          safety++;
+          idlePolls = 0;
+        } else if (st.phase === 'battle' && st.turnSide === 'A') {
+          const act = wantPlayerWin
+            ? chooseCpuAction(st, 'A', 'normal')
+            : chooseCpuAction(st, 'A', 'story1');
+          await arcPage.evaluate((a) => window.__TURN_TA__.dispatchForTest(a), act);
+          safety++;
+          idlePolls = 0;
+        } else {
+          idlePolls++;
+          await arcPage.waitForTimeout(60);
+        }
+      }
+
+      await arcPage.waitForSelector('[data-result-overlay="1"]', { timeout: 10000 });
+      const endState = await arcPage.evaluate(() => window.__TURN_TA__.getState());
+      const arcInfo = await arcPage.evaluate(() => window.__TURN_TA__.getArcadeState());
+      return { endState, arcInfo };
+    };
+
+    // Play Stages 1..3 aiming to win (if a rare seed loss happens early, verify gracefully or retry seed)
+    const seenExpansionKeys = [];
+    let wonStages = 0;
+    let reachedDefeat = false;
+
+    for (let attemptStage = 1; attemptStage <= 5; attemptStage++) {
+      const preArc = await arcPage.evaluate(() => window.__TURN_TA__.getArcadeState());
+      const cfg = preArc.run.stageConfig;
+      seenExpansionKeys.push(cfg.expansionIds.join('+'));
+
+      if (cfg.stage === 3) {
+        await checkNoScroll(arcPage, 'Arcade Lobby Stage 3 Mixed (390x844)');
+        await arcPage.screenshot({ path: path.join(OUT_DIR, '97-mobile-arcade-lobby-stage3-mixed.png') });
+      }
+
+      const wantWin = cfg.stage <= 3;
+      if (cfg.stage === 4) {
+        // Capture in-battle Stage 4 (variant 2-kill rule) screenshot right after match starts
+        await arcPage.locator('[data-action="arcade-start-match"]').click();
+        await arcPage.waitForFunction(() => window.__TURN_TA__.getScreen() === 'game', { timeout: 5000 });
+        await arcPage.waitForTimeout(160);
+        await checkNoScroll(arcPage, 'Arcade Battle Stage 4 Draft (390x844)');
+        await arcPage.screenshot({ path: path.join(OUT_DIR, '98-mobile-arcade-battle-stage4.png') });
+        // Drive Stage 4 to defeat (using weak story1 play + pass preference so run terminates cleanly)
+        let safety = 0;
+        let idlePolls = 0;
+        while (safety < 260 && idlePolls < 600) {
+          const st = await arcPage.evaluate(() => window.__TURN_TA__.getState());
+          if (st.phase === 'end' && st.winner) break;
+          if (st.phase === 'draft' && st.pickTurn === 'A') {
+            await arcPage.evaluate((cardId) => window.__TURN_TA__.dispatchForTest({ type: 'DRAFT_PICK', cardId }), st.pool[st.pool.length - 1]);
+            safety++;
+            idlePolls = 0;
+          } else if (st.phase === 'place' && st.placeTurn === 'A') {
+            const slots = chooseCpuPlacement(st, 'A', 'story1');
+            await arcPage.evaluate((sl) => window.__TURN_TA__.dispatchForTest({ type: 'COMMIT_PLACEMENT', side: 'A', slots: sl }), slots);
+            safety++;
+            idlePolls = 0;
+          } else if (st.phase === 'battle' && st.turnSide === 'A') {
+            const act = st.passes.A < 2
+              ? { type: 'PASS', label: 'パス' }
+              : chooseCpuAction(st, 'A', 'story1');
+            await arcPage.evaluate((a) => window.__TURN_TA__.dispatchForTest(a), act);
+            safety++;
+            idlePolls = 0;
+          } else {
+            idlePolls++;
+            await arcPage.waitForTimeout(60);
+          }
+        }
+        await arcPage.waitForSelector('[data-result-overlay="1"]', { timeout: 10000 });
+        const endArc = await arcPage.evaluate(() => window.__TURN_TA__.getArcadeState());
+        if (endArc.run.status === 'ended') {
+          reachedDefeat = true;
+          await arcPage.locator('[data-action="arcade-open-result"]').click();
+          await arcPage.waitForTimeout(160);
+          break;
+        } else {
+          // If player still won Stage 4, proceed to Stage 5 and retire/lose cleanly
+          wonStages = endArc.run.streak;
+          await arcPage.locator('[data-action="arcade-next-stage"]').click();
+          await arcPage.waitForTimeout(120);
+          continue;
+        }
+      }
+
+      const { endState, arcInfo } = await playArcadeStage(wantWin);
+      if (endState.winner === 'A' && arcInfo.run.status !== 'ended') {
+        wonStages = arcInfo.run.streak;
+        await arcPage.locator('[data-action="arcade-next-stage"]').click();
+        await arcPage.waitForTimeout(120);
+      } else {
+        reachedDefeat = true;
+        await arcPage.locator('[data-action="arcade-open-result"]').click();
+        await arcPage.waitForTimeout(160);
+        break;
+      }
+    }
+
+    if (!reachedDefeat) {
+      await arcPage.locator('[data-action="arcade-retire"]').click();
+      await arcPage.waitForTimeout(160);
+    }
+
+    const resScreen = await arcPage.evaluate(() => window.__TURN_TA__.getScreen());
+    if (resScreen !== 'arcade-result') {
+      throw new Error(`Expected arcade-result screen after run end, got ${resScreen}`);
+    }
+    const finalArc = await arcPage.evaluate(() => window.__TURN_TA__.getArcadeState());
+    if (finalArc.run.history.length < 2) {
+      throw new Error(`Expected multi-match arcade run history, got ${finalArc.run.history.length}`);
+    }
+    // Verify expansion combinations changed between consecutive stages!
+    for (let i = 1; i < seenExpansionKeys.length; i++) {
+      if (seenExpansionKeys[i] === seenExpansionKeys[i - 1]) {
+        throw new Error(`Expected expansion combination to change each match, got ${seenExpansionKeys.join(' -> ')}`);
+      }
+    }
+
+    // Check zero-scroll & all images on Arcade Result screen across all 3 viewports!
+    await checkAllImagesLoaded(arcPage, 'Arcade Result Card (390x844)');
+    await checkNoScroll(arcPage, 'Arcade Result Card (390x844)');
+    await arcPage.screenshot({ path: path.join(OUT_DIR, '99-mobile-arcade-result-card.png') });
+
+    await arcPage.setViewportSize({ width: 375, height: 667 });
+    await arcPage.waitForTimeout(80);
+    await checkNoScroll(arcPage, 'Arcade Result Card iPhone SE (375x667)');
+
+    await arcPage.setViewportSize({ width: 1280, height: 800 });
+    await arcPage.waitForTimeout(80);
+    await checkNoScroll(arcPage, 'Arcade Result Card Desktop (1280x800)');
+    await arcPage.screenshot({ path: path.join(OUT_DIR, '100-desktop-arcade-result-card.png') });
+
+    await arcPage.setViewportSize({ width: 390, height: 844 });
+    await arcPage.waitForTimeout(80);
+
+    // Trigger real PNG generation:
+    // 1) Verify Web Share API path (when navigator.canShare({ files }) is supported)
+    await arcPage.evaluate(() => {
+      window.__SHARE_CAPTURED__ = null;
+      navigator.canShare = (data) => Boolean(data && Array.isArray(data.files) && data.files.length > 0);
+      navigator.share = async (data) => {
+        const f = data?.files?.[0];
+        window.__SHARE_CAPTURED__ = f
+          ? { name: f.name, type: f.type, size: f.size, title: data.title, text: data.text }
+          : null;
+      };
+    });
+    await arcPage.locator('[data-action="arcade-save-image"]').click();
+    await arcPage.waitForFunction(() => window.__SHARE_CAPTURED__ !== null, { timeout: 10000 });
+    const shareCap = await arcPage.evaluate(() => window.__SHARE_CAPTURED__);
+    if (!shareCap || shareCap.type !== 'image/png' || shareCap.size < 10000 || !/^turn-ta-arcade-\d{8}-\d+wins\.png$/.test(shareCap.name)) {
+      throw new Error(`Web Share API PNG capture failed: ${JSON.stringify(shareCap)}`);
+    }
+
+    // 2) Verify Download fallback path (when Web Share API is unsupported)
+    await arcPage.evaluate(() => {
+      navigator.canShare = () => false;
+    });
+    const [download] = await Promise.all([
+      arcPage.waitForEvent('download', { timeout: 10000 }),
+      arcPage.locator('[data-action="arcade-save-image"]').click(),
+    ]);
+    const suggestedName = download.suggestedFilename();
+    if (!/^turn-ta-arcade-\d{8}-\d+wins\.png$/.test(suggestedName)) {
+      throw new Error(`Unexpected arcade PNG filename: ${suggestedName}`);
+    }
+    const savedPngPath = path.join(OUT_DIR, '101-arcade-generated-record-png.png');
+    await download.saveAs(savedPngPath);
+    const pngStat = fs.statSync(savedPngPath);
+    if (pngStat.size < 10000) {
+      throw new Error(`Generated arcade PNG looks too small (${pngStat.size} bytes)`);
+    }
+    // Verify PNG header bytes (89 50 4E 47)
+    const pngHeader = fs.readFileSync(savedPngPath).subarray(0, 4);
+    if (pngHeader[0] !== 0x89 || pngHeader[1] !== 0x50 || pngHeader[2] !== 0x4e || pngHeader[3] !== 0x47) {
+      throw new Error('Generated arcade record file is not a valid PNG!');
+    }
+
+    // Reload page and verify Title Screen displays persisted best record from localStorage!
+    await arcPage.reload({ waitUntil: 'networkidle' });
+    await arcPage.waitForTimeout(160);
+    const persistedArc = await arcPage.evaluate(() => ({
+      best: window.__TURN_TA__.getArcadeState().best,
+      arcadeBtnText: document.querySelector('[data-action="open-arcade"]')?.textContent?.trim() ?? '',
+    }));
+    if (persistedArc.best.bestStreak !== finalArc.run.streak || !persistedArc.arcadeBtnText.includes(`最高${finalArc.run.streak}連勝`)) {
+      throw new Error(`Arcade localStorage persistence check failed: ${JSON.stringify(persistedArc)} vs streak=${finalArc.run.streak}`);
+    }
+    await checkNoScroll(arcPage, 'Mobile Title with Arcade Best (390x844)');
+    await arcPage.screenshot({ path: path.join(OUT_DIR, '102-mobile-title-with-arcade-best.png') });
+
+    if (arcErrors.length > 0) {
+      throw new Error(`Arcade E2E console/page errors:\n${arcErrors.join('\n')}`);
+    }
+    console.log(
+      `[Arcade E2E] Full run verified! Streak=${finalArc.run.streak}, Matches=${finalArc.run.history.length}, Sets=${seenExpansionKeys.join(' -> ')}, PNG=${suggestedName} (${(pngStat.size / 1024).toFixed(1)}KB), localStorage persisted!`,
+    );
+  } finally {
+    await arcCtx.close();
   }
 
   // ===== FIREFOX (PC 1280x800 + Mobile 390x844) FULL STORY TEXT & EVENT ART VERIFICATION =====
