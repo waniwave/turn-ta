@@ -675,6 +675,7 @@
   // src/expansions/registry.ts
   var expansions = /* @__PURE__ */ new Map();
   var cardIndex = /* @__PURE__ */ new Map();
+  var simCardOverrides = null;
   function registerExpansion(exp) {
     expansions.set(exp.id, exp);
     for (const card of exp.cards) {
@@ -775,11 +776,15 @@
   function getCardsForExpansions(ids = ["exp01"]) {
     const list = [];
     for (const id of ids) {
-      list.push(...getExpansion(id).cards);
+      for (const card of getExpansion(id).cards) {
+        list.push(simCardOverrides?.get(card.id) ?? card);
+      }
     }
     return list;
   }
   function getCard(cardId) {
+    const override = simCardOverrides?.get(cardId);
+    if (override) return override;
     const card = cardIndex.get(cardId);
     if (!card) throw new Error(`Unknown card: ${cardId}`);
     return card;
@@ -809,8 +814,77 @@
   var BOARD_W = 3;
   var BOARD_H = 5;
   var CENTER_ROW = 2;
-  function inBoard(x, y) {
-    return x >= 0 && x < BOARD_W && y >= 0 && y < BOARD_H;
+  var STANDARD_FORMAT = {
+    id: "standard",
+    boardW: 3,
+    boardH: 5,
+    poolSize: 9,
+    picksPerSide: 3,
+    initialPlaced: 2,
+    reserveCount: 1,
+    killsToWin: 3,
+    maxThreatsInPool: 2,
+    counterBudgetByThreats: [0, 2, 3],
+    countersPerThreat: 2,
+    erosionSchedule: [
+      { startRound: 12, scope: 1, damage: 1 },
+      { startRound: 14, scope: 2, damage: 1 },
+      { startRound: 16, scope: "all", damage: 1 },
+      { startRound: 18, scope: "all", damage: 2 }
+    ],
+    maxTurnCount: 200
+  };
+  function makeBigMatchFormat(erosionStartTurn = 50) {
+    const startRound = Math.max(1, Math.round(erosionStartTurn / 2));
+    return {
+      id: `big_match_${erosionStartTurn}t`,
+      boardW: 7,
+      boardH: 7,
+      poolSize: 15,
+      picksPerSide: 5,
+      initialPlaced: 3,
+      reserveCount: 2,
+      killsToWin: 5,
+      maxThreatsInPool: 3,
+      counterBudgetByThreats: [0, 2, 4, 5],
+      countersPerThreat: 2,
+      erosionSchedule: [
+        { startRound, scope: 1, damage: 1 },
+        { startRound: startRound + 2, scope: 2, damage: 1 },
+        { startRound: startRound + 4, scope: 3, damage: 1 },
+        { startRound: startRound + 6, scope: "all", damage: 1 },
+        { startRound: startRound + 8, scope: "all", damage: 2 }
+      ],
+      maxTurnCount: 300
+    };
+  }
+  var BIG_MATCH_FORMAT = makeBigMatchFormat(50);
+  function getMatchFormat(state) {
+    return state?.format ?? STANDARD_FORMAT;
+  }
+  function getExp02RulesVersion(state) {
+    const v = state?.format?.expansionVersions?.exp02;
+    if (v === "v0.2" || v === "v0.3" || v === "v0.3.1" || v === "v0.3.2") return v;
+    return "v0.3.2";
+  }
+  function getExp03RulesVersion(state) {
+    const v = state?.format?.expansionVersions?.exp03;
+    if (v === "v0.1" || v === "v0.3" || v === "v0.3.1" || v === "v0.3.2") return v;
+    return "v0.3.2";
+  }
+  function getCenterRow(state) {
+    return Math.floor(getMatchFormat(state).boardH / 2);
+  }
+  function getReserveCards(state, side) {
+    const fmt = getMatchFormat(state);
+    if (fmt.reserveCount > 1) {
+      if (state.reserves) return state.reserves[side];
+      return state.reserve[side] ? [state.reserve[side]] : [];
+    }
+    return state.reserve[side] ? [state.reserve[side]] : [];
+  }
+  function inBoard(x, y, format = STANDARD_FORMAT) {
+    return x >= 0 && x < format.boardW && y >= 0 && y < format.boardH;
   }
   function manhattan(a, b) {
     return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -818,8 +892,8 @@
   function frontDir(side) {
     return side === "A" ? -1 : 1;
   }
-  function backRow(side) {
-    return side === "A" ? BOARD_H - 1 : 0;
+  function backRow(side, format = STANDARD_FORMAT) {
+    return side === "A" ? format.boardH - 1 : 0;
   }
   function otherSide(side) {
     return side === "A" ? "B" : "A";
@@ -830,12 +904,34 @@
   function aliveUnits(state, side) {
     return state.units.filter((u) => u.hp > 0 && (!side || u.side === side));
   }
-  function erosionDamageAt(round, _x, y) {
-    if (round >= 18) return 2;
-    if (round >= 16) return 1;
-    if (round >= 14 && (y <= 1 || y >= 3)) return 1;
-    if (round >= 12 && (y === 0 || y === 4)) return 1;
-    return 0;
+  function isErosionMilestoneRound(round, format = STANDARD_FORMAT) {
+    for (let i = 0; i < format.erosionSchedule.length; i++) {
+      if (format.erosionSchedule[i].startRound === round) return true;
+    }
+    return false;
+  }
+  function erosionLevelAt(round, format = STANDARD_FORMAT) {
+    let maxLvl = 0;
+    for (let i = 0; i < format.erosionSchedule.length; i++) {
+      const stg = format.erosionSchedule[i];
+      if (round >= stg.startRound && stg.damage > maxLvl) {
+        maxLvl = stg.damage;
+      }
+    }
+    return maxLvl;
+  }
+  function erosionDamageAt(round, _x, y, format = STANDARD_FORMAT) {
+    let dmg = 0;
+    const h = format.boardH;
+    for (let i = 0; i < format.erosionSchedule.length; i++) {
+      const stg = format.erosionSchedule[i];
+      if (round < stg.startRound) continue;
+      const hit = stg.scope === "all" || y < stg.scope || y >= h - stg.scope;
+      if (hit && stg.damage > dmg) {
+        dmg = stg.damage;
+      }
+    }
+    return dmg;
   }
   function getErosionCountdown(round) {
     if (round < 12) {
@@ -927,6 +1023,7 @@
   }
   function moveDestinations(state, u) {
     if (u.moveLock > 0 || u.hp <= 0) return [];
+    const fmt = getMatchFormat(state);
     const moveType = getCard(u.cardId).move;
     const out = [];
     const dirMap = {
@@ -953,21 +1050,21 @@
       for (const [dx, dy] of dirs) {
         const x = u.x + dx;
         const y = u.y + dy;
-        if (inBoard(x, y) && !unitAt(state, x, y)) {
+        if (inBoard(x, y, fmt) && !unitAt(state, x, y)) {
           out.push({ x, y });
         }
       }
     } else if (moveType === "warp") {
-      for (let y = 0; y < BOARD_H; y++) {
-        for (let x = 0; x < BOARD_W; x++) {
+      for (let y = 0; y < fmt.boardH; y++) {
+        for (let x = 0; x < fmt.boardW; x++) {
           if (!unitAt(state, x, y) && !(x === u.x && y === u.y)) {
             out.push({ x, y });
           }
         }
       }
     } else if (moveType === "jump") {
-      for (let y = 0; y < BOARD_H; y++) {
-        for (let x = 0; x < BOARD_W; x++) {
+      for (let y = 0; y < fmt.boardH; y++) {
+        for (let x = 0; x < fmt.boardW; x++) {
           if (manhattan(u, { x, y }) === 2 && !unitAt(state, x, y)) {
             out.push({ x, y });
           }
@@ -1082,6 +1179,40 @@
     if (attacker.hp <= 0 || target.hp <= 0 || attacker.side === target.side || attacker.sealed > 0) {
       return false;
     }
+    const exp03Ver = getExp03RulesVersion(state);
+    if (exp03Ver === "v0.1") {
+      const fc = frontCell(attacker);
+      const isFront = target.x === fc.x && target.y === fc.y;
+      switch (attacker.cardId) {
+        case "onomatopoeia_gamer":
+        case "crow_pigeon_turf":
+        case "dead_button_stick":
+        case "one_frame_chance":
+        case "unblockable_claim":
+        case "failed_throw_tech":
+          return isFront;
+        case "forgotten_combo_finger":
+        case "crouching_mp":
+        case "jab_spam_man":
+          return manhattan(attacker, target) === 1;
+        case "yukkuri_fast":
+        case "bgm_only_listener":
+        case "chair_scrape_sound":
+          return manhattan(attacker, target) <= 2;
+        case "corner_freeze":
+          return target.x === attacker.x && Math.abs(target.y - attacker.y) >= 1 && Math.abs(target.y - attacker.y) <= 2;
+        case "bad_footsies":
+          return Math.abs(target.x - attacker.x) === 2 && target.y === attacker.y + 2 * frontDir(attacker.side);
+        case "cabinet_ashtray": {
+          const dy = (target.y - attacker.y) * frontDir(attacker.side);
+          return target.x === attacker.x && dy >= 1 && dy <= 2;
+        }
+        default:
+          return getUnitActions(state, attacker).some(
+            (a) => a.type === "ACTIVE" && (a.targetUid === target.uid || a.secondaryTargetUid === target.uid)
+          );
+      }
+    }
     switch (attacker.cardId) {
       case "onomatopoeia_gamer":
       case "forgotten_combo_finger":
@@ -1127,8 +1258,9 @@
       });
     }
     if (u.sealed > 0) return acts;
+    const fmt = getMatchFormat(state);
     const fc = frontCell(u);
-    const frontEnemy = inBoard(fc.x, fc.y) ? unitAt(state, fc.x, fc.y) : void 0;
+    const frontEnemy = inBoard(fc.x, fc.y, fmt) ? unitAt(state, fc.x, fc.y) : void 0;
     const isFrontFoe = frontEnemy && frontEnemy.side !== u.side ? frontEnemy : void 0;
     const adjFoes = foes.filter((f) => manhattan(u, f) === 1);
     switch (u.cardId) {
@@ -1275,7 +1407,7 @@
         for (const dx of [-2, 2]) {
           const x = u.x + dx;
           const y = u.y + 2 * frontDir(u.side);
-          if (inBoard(x, y)) {
+          if (inBoard(x, y, fmt)) {
             const f = unitAt(state, x, y);
             if (f && f.side !== u.side) {
               acts.push({
@@ -1316,8 +1448,8 @@
         }
         break;
       case "ori":
-        for (let y = 0; y < BOARD_H; y++) {
-          for (let x = 0; x < BOARD_W; x++) {
+        for (let y = 0; y < fmt.boardH; y++) {
+          for (let x = 0; x < fmt.boardW; x++) {
             if (!unitAt(state, x, y) && !state.traps.some((t) => t.x === x && t.y === y)) {
               acts.push({
                 type: "ACTIVE",
@@ -1381,10 +1513,12 @@
           });
         }
         break;
-      // ===== EXP02 カレー編（18枚・v0.3） =====
+      // ===== EXP02 カレー編（18枚・v0.2 / v0.3 / v0.3.1 / v0.3.2） =====
       case "turmeric_rice": {
+        const exp02Ver = getExp02RulesVersion(state);
         if (u.isCurry) {
-          for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const curryTargets = exp02Ver === "v0.2" ? adjFoes : foes.filter((foe) => manhattan(u, foe) <= 2);
+          for (const f of curryTargets) {
             const dmg = manhattan(u, f) === 1 ? 3 : 2;
             acts.push({
               type: "ACTIVE",
@@ -1422,28 +1556,59 @@
         break;
       }
       case "spicy_thali": {
+        const exp02Ver = getExp02RulesVersion(state);
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        if (exp02Ver === "v0.2") {
           if (chougou) {
-            const rowCount = foes.filter((other) => other.y === f.y).length;
+            const frontRowHits = foes.filter(
+              (foe) => foe.y === fc.y && Math.abs(foe.x - fc.x) <= 1
+            );
+            if (frontRowHits.length > 0) {
+              const primary = isFrontFoe ?? frontRowHits[0];
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: primary.uid,
+                x: fc.x,
+                y: fc.y,
+                label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u524D\u6A2A3\u30DE\u30B9\u306B${3 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF08${frontRowHits.length}\u4F53\uFF09`
+              });
+            }
+          } else if (isFrontFoe) {
             acts.push({
               type: "ACTIVE",
               uid: u.uid,
-              targetUid: f.uid,
-              x: f.x,
-              y: f.y,
-              label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306E\u6A2A\u5217\u5168\u54E1\u306B\u4E00\u5F8B${2 + bonus}\u30C0\u30E1\uFF08${rowCount}\u4F53\uFF09`
+              targetUid: isFrontFoe.uid,
+              x: isFrontFoe.x,
+              y: isFrontFoe.y,
+              label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC: \u300C${getCard(isFrontFoe.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
             });
-          } else {
-            acts.push({
-              type: "ACTIVE",
-              uid: u.uid,
-              targetUid: f.uid,
-              x: f.x,
-              y: f.y,
-              label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
-            });
+          }
+        } else {
+          for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+            if (chougou) {
+              const rowCount = foes.filter((other) => other.y === f.y).length;
+              const mainDmg = (exp02Ver === "v0.3" ? 3 : 2) + bonus;
+              const subDmg = 2 + bonus;
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: f.uid,
+                x: f.x,
+                y: f.y,
+                label: exp02Ver === "v0.3" ? `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${mainDmg}\u30C0\u30E1\uFF0B\u540C\u5217\u4ED6${subDmg}\u30C0\u30E1\uFF08${rowCount}\u4F53\uFF09` : `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306E\u6A2A\u5217\u5168\u54E1\u306B\u4E00\u5F8B${subDmg}\u30C0\u30E1\uFF08${rowCount}\u4F53\uFF09`
+              });
+            } else {
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: f.uid,
+                x: f.x,
+                y: f.y,
+                label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+              });
+            }
           }
         }
         break;
@@ -1467,12 +1632,11 @@
         }
         break;
       }
-      case "fukujinzuke":
+      case "fukujinzuke": {
+        const exp02Ver = getExp02RulesVersion(state);
         for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          const hasAdjAlly = aliveUnits(state, f.side).some(
-            (a) => a.uid !== f.uid && manhattan(f, a) === 1
-          );
-          const dmg = hasAdjAlly || isChougouCard(f.cardId) ? 2 : 1;
+          const bonusCond = exp02Ver === "v0.2" ? manhattan(u, f) === 1 || isChougouCard(f.cardId) : aliveUnits(state, f.side).some((a) => a.uid !== f.uid && manhattan(f, a) === 1) || isChougouCard(f.cardId);
+          const dmg = bonusCond ? 2 : 1;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1483,8 +1647,11 @@
           });
         }
         break;
-      case "rakkyo":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      }
+      case "rakkyo": {
+        const exp02Ver = getExp02RulesVersion(state);
+        const targets = exp02Ver === "v0.2" ? adjFoes : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
           const dmg = f.isCurry || f.hp >= 6 ? 4 : 2;
           acts.push({
             type: "ACTIVE",
@@ -1496,6 +1663,7 @@
           });
         }
         break;
+      }
       case "hard_rice":
         for (const f of adjFoes) {
           acts.push({
@@ -1546,10 +1714,13 @@
         }
         break;
       case "empty_retort": {
-        const chougou = isChougouActive(state, u);
-        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 1) + bonus;
+        const exp02Ver = getExp02RulesVersion(state);
+        const startChougou = isChougouActive(state, u);
+        const startBonus = startChougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
         for (const d of moveDestinations(state, u)) {
+          const chougou = exp02Ver === "v0.2" ? isChougouActiveAt(state, u, d.x, d.y) : startChougou;
+          const bonus = chougou ? exp02Ver === "v0.2" ? getChougouDamageBonusAt(state, u, d.x, d.y) : startBonus : 0;
+          const dmg = (chougou ? 3 : 1) + bonus;
           for (const f of foes) {
             if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
               acts.push({
@@ -1582,13 +1753,15 @@
         break;
       }
       case "wrong_ratio": {
+        const exp02Ver = getExp02RulesVersion(state);
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
         const dmg = 2 + bonus;
-        for (const f of foes.filter((foe) => {
+        const targets = exp02Ver === "v0.2" ? adjFoes : foes.filter((foe) => {
           const dy = (foe.y - u.y) * frontDir(u.side);
           return foe.x === u.x && dy >= 1 && dy <= 2;
-        })) {
+        });
+        for (const f of targets) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1601,40 +1774,70 @@
         break;
       }
       case "big_naan": {
+        const exp02Ver = getExp02RulesVersion(state);
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 2 : 1) + bonus;
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: f.uid,
-            x: f.x,
-            y: f.y,
-            label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
-          });
+        if (exp02Ver === "v0.2") {
+          if (isFrontFoe) {
+            const dmg = 2 + bonus;
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: isFrontFoe.uid,
+              x: isFrontFoe.x,
+              y: isFrontFoe.y,
+              label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u300C${getCard(isFrontFoe.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u300C${getCard(isFrontFoe.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            });
+          }
+        } else {
+          const dmg = (chougou ? 2 : 1) + bonus;
+          for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+            });
+          }
         }
         break;
       }
       case "garam_masala": {
+        const exp02Ver = getExp02RulesVersion(state);
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: f.uid,
-            x: f.x,
-            y: f.y,
-            label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
-          });
+        if (exp02Ver === "v0.2") {
+          if (isFrontFoe) {
+            const dmg = (chougou ? 4 : 3) + bonus;
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: isFrontFoe.uid,
+              x: isFrontFoe.x,
+              y: isFrontFoe.y,
+              label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u300C${getCard(isFrontFoe.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u300C${getCard(isFrontFoe.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8`
+            });
+          }
+        } else {
+          const dmg = (chougou ? 3 : 2) + bonus;
+          for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            });
+          }
         }
         break;
       }
       case "school_corridor":
-        for (let y = 0; y < BOARD_H; y++) {
-          for (let x = 0; x < BOARD_W; x++) {
+        for (let y = 0; y < fmt.boardH; y++) {
+          for (let x = 0; x < fmt.boardW; x++) {
             if (!unitAt(state, x, y) && !state.traps.some((t) => t.x === x && t.y === y)) {
               acts.push({
                 type: "ACTIVE",
@@ -1648,19 +1851,34 @@
         }
         break;
       case "sweet_lassi": {
+        const exp02Ver = getExp02RulesVersion(state);
         const chougou = isChougouActive(state, u);
-        const atkBuff = chougou ? 2 : 1;
-        for (const a of allies.filter(
-          (ally) => ally.uid !== u.uid && (ally.hp < ally.maxhp || (ally.nextAtkBonus ?? 0) < atkBuff)
-        )) {
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: a.uid,
-            x: a.x,
-            y: a.y,
-            label: chougou ? `\u30E9\u30C3\u30B7\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2` : `\u30E9\u30C3\u30B7\u30FC: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1`
-          });
+        if (exp02Ver === "v0.2") {
+          const healAmt = chougou ? 3 : 2;
+          for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: a.uid,
+              x: a.x,
+              y: a.y,
+              label: chougou ? `\u30E9\u30C3\u30B7\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(a.cardId).name}\u300D\u3092${healAmt}\u56DE\u5FA9` : `\u30E9\u30C3\u30B7\u30FC: \u300C${getCard(a.cardId).name}\u300D\u3092${healAmt}\u56DE\u5FA9`
+            });
+          }
+        } else {
+          const atkBuff = chougou ? 2 : 1;
+          for (const a of allies.filter(
+            (ally) => ally.uid !== u.uid && (ally.hp < ally.maxhp || (ally.nextAtkBonus ?? 0) < atkBuff)
+          )) {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: a.uid,
+              x: a.x,
+              y: a.y,
+              label: chougou ? `\u30E9\u30C3\u30B7\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2` : `\u30E9\u30C3\u30B7\u30FC: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1`
+            });
+          }
         }
         break;
       }
@@ -1680,8 +1898,10 @@
         }
         break;
       case "spice_100": {
+        const exp02Ver = getExp02RulesVersion(state);
         const dmg = u.hp <= 2 ? 3 : 2;
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const targets = exp02Ver === "v0.2" ? adjFoes : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1693,9 +1913,11 @@
         }
         break;
       }
-      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3（18枚） =====
-      case "onomatopoeia_gamer":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』（18枚・v0.1 / v0.3 / v0.3.1 / v0.3.2） =====
+      case "onomatopoeia_gamer": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
           const combo = isComboTriggered(state, u, f);
           const dmg = combo ? 4 : 2;
           acts.push({
@@ -1708,7 +1930,26 @@
           });
         }
         break;
-      case "forgotten_combo_finger":
+      }
+      case "forgotten_combo_finger": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? adjFoes : foes.filter((foe) => manhattan(u, foe) <= 2);
+        const comboDmg = exp03Ver === "v0.1" ? 2 : 3;
+        for (const f of targets) {
+          const combo = isComboTriggered(state, u, f);
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `\u6614\u306E\u30B3\u30F3\u30DC\u6307\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${comboDmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF` : `\u6614\u306E\u30B3\u30F3\u30DC\u6307: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+          });
+        }
+        break;
+      }
+      case "yukkuri_fast": {
+        const exp03Ver = getExp03RulesVersion(state);
         for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           const combo = isComboTriggered(state, u, f);
           acts.push({
@@ -1717,25 +1958,15 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: combo ? `\u6614\u306E\u30B3\u30F3\u30DC\u6307\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF` : `\u6614\u306E\u30B3\u30F3\u30DC\u6307: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+            label: combo ? exp03Ver === "v0.1" ? `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA1\u56DE\u5FA9` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
-      case "yukkuri_fast":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          const combo = isComboTriggered(state, u, f);
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: f.uid,
-            x: f.x,
-            y: f.y,
-            label: combo ? `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
-          });
-        }
-        break;
-      case "crow_pigeon_turf":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      }
+      case "crow_pigeon_turf": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1746,12 +1977,14 @@
           });
         }
         break;
+      }
       case "bgm_only_listener": {
+        const exp03Ver = getExp03RulesVersion(state);
         const oppLink = state.comboState?.[otherSide(u.side)];
         const hasOwnMark = Boolean(
           oppLink && oppLink.targetUids.some((uid) => allies.some((a) => a.uid === uid))
         );
-        const dmg = hasOwnMark ? 2 : 1;
+        const dmg = exp03Ver === "v0.1" ? 1 : hasOwnMark ? 2 : 1;
         for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
@@ -1759,14 +1992,17 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: hasOwnMark ? `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664` : `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+            label: exp03Ver === "v0.1" ? `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8` : hasOwnMark ? `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664` : `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
       }
-      case "dead_button_stick":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          const dmg = isComboCard(f.cardId) ? 3 : 2;
+      case "dead_button_stick": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        const specialDmg = exp03Ver === "v0.1" || exp03Ver === "v0.3" ? 4 : 3;
+        for (const f of targets) {
+          const dmg = isComboCard(f.cardId) ? specialDmg : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1777,8 +2013,11 @@
           });
         }
         break;
-      case "crouching_mp":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      }
+      case "crouching_mp": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? adjFoes : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1789,6 +2028,7 @@
           });
         }
         break;
+      }
       case "corner_freeze":
         for (const f of foes.filter(
           (foe) => foe.x === u.x && Math.abs(foe.y - u.y) >= 1 && Math.abs(foe.y - u.y) <= 2
@@ -1820,10 +2060,13 @@
           }
         }
         break;
-      case "one_frame_chance":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      case "one_frame_chance": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        const comboDmg = exp03Ver === "v0.1" ? 3 : 4;
+        for (const f of targets) {
           const combo = isComboTriggered(state, u, f);
-          const dmg = combo ? 4 : 2;
+          const dmg = combo ? comboDmg : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1834,6 +2077,7 @@
           });
         }
         break;
+      }
       case "jab_spam_man":
         for (const f of adjFoes) {
           acts.push({
@@ -1846,8 +2090,11 @@
           });
         }
         break;
-      case "unblockable_claim":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+      case "unblockable_claim": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        const baseDmg = exp03Ver === "v0.1" ? 1 : 2;
+        for (const f of targets) {
           const combo = isComboTriggered(state, u, f);
           acts.push({
             type: "ACTIVE",
@@ -1855,15 +2102,16 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: combo ? `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+            label: combo ? `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${baseDmg}\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A: \u300C${getCard(f.cardId).name}\u300D\u306B${baseDmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
           });
         }
         break;
+      }
       case "bad_footsies":
         for (const dx of [-2, 2]) {
           const x = u.x + dx;
           const y = u.y + 2 * frontDir(u.side);
-          if (inBoard(x, y)) {
+          if (inBoard(x, y, fmt)) {
             const f = unitAt(state, x, y);
             if (f && f.side !== u.side) {
               acts.push({
@@ -1878,9 +2126,12 @@
           }
         }
         break;
-      case "failed_throw_tech":
-        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
-          const dmg = f.moveLock > 0 ? 3 : 2;
+      case "failed_throw_tech": {
+        const exp03Ver = getExp03RulesVersion(state);
+        const targets = exp03Ver === "v0.1" ? isFrontFoe ? [isFrontFoe] : [] : foes.filter((foe) => manhattan(u, foe) <= 2);
+        for (const f of targets) {
+          const isSpec = f.moveLock > 0 || exp03Ver === "v0.3" && isComboMarkedTarget(state, u.side, f.uid);
+          const dmg = isSpec ? 3 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1891,6 +2142,7 @@
           });
         }
         break;
+      }
       case "cabinet_ashtray":
         for (const f of foes.filter((foe) => {
           const dy = (foe.y - u.y) * frontDir(u.side);
@@ -1961,10 +2213,11 @@
     return acts;
   }
   function getDeployDestinations(state, side) {
-    if (state.phase !== "battle" || !state.reserve[side]) return [];
-    const y = backRow(side);
+    if (state.phase !== "battle" || getReserveCards(state, side).length === 0) return [];
+    const fmt = getMatchFormat(state);
+    const y = backRow(side, fmt);
     const out = [];
-    for (let x = 0; x < BOARD_W; x++) {
+    for (let x = 0; x < fmt.boardW; x++) {
       if (!unitAt(state, x, y)) {
         out.push({ x, y });
       }
@@ -1972,16 +2225,24 @@
     return out;
   }
   function getDeployActions(state, side) {
-    const cardId = state.reserve[side];
-    if (!cardId) return [];
-    const card = getCard(cardId);
-    return getDeployDestinations(state, side).map((d) => ({
-      type: "DEPLOY",
-      cardId,
-      x: d.x,
-      y: d.y,
-      label: `\u63A7\u3048\u51FA\u6483: \u300C${card.name}\u300D\u2192 (${d.x + 1},${d.y + 1})`
-    }));
+    const reserves = getReserveCards(state, side);
+    if (reserves.length === 0) return [];
+    const dests = getDeployDestinations(state, side);
+    if (dests.length === 0) return [];
+    const acts = [];
+    for (const cardId of reserves) {
+      const card = getCard(cardId);
+      for (const d of dests) {
+        acts.push({
+          type: "DEPLOY",
+          cardId,
+          x: d.x,
+          y: d.y,
+          label: `\u63A7\u3048\u51FA\u6483: \u300C${card.name}\u300D\u2192 (${d.x + 1},${d.y + 1})`
+        });
+      }
+    }
+    return acts;
   }
   function getAllActions(state, side) {
     const acts = [];
@@ -2007,6 +2268,7 @@
       pool: [...state.pool],
       picks: { A: [...state.picks.A], B: [...state.picks.B] },
       reserve: { ...state.reserve },
+      reserves: state.reserves ? { A: [...state.reserves.A], B: [...state.reserves.B] } : void 0,
       units: state.units.map((u) => ({ ...u })),
       traps: state.traps.map((t) => ({ ...t })),
       passes: { ...state.passes },
@@ -2041,7 +2303,7 @@
       }
     };
   }
-  function makePool(expansionIds, lottery, seed) {
+  function makePool(expansionIds, lottery, seed, format = STANDARD_FORMAT) {
     const cards = getCardsForExpansions(expansionIds);
     let rngState = seed;
     const rand = () => {
@@ -2050,6 +2312,7 @@
       return val;
     };
     let pool = [];
+    let attempts = 0;
     do {
       const copy = cards.map((c) => c.id);
       for (let i = copy.length - 1; i > 0; i--) {
@@ -2058,11 +2321,13 @@
         copy[i] = copy[j];
         copy[j] = tmp;
       }
-      pool = copy.slice(0, 9);
-    } while (lottery === "competitive" && pool.filter((id) => getCard(id).threat).length > 2);
+      pool = copy.slice(0, Math.min(format.poolSize, copy.length));
+      attempts++;
+    } while (attempts < 200 && lottery === "competitive" && pool.filter((id) => getCard(id).threat).length > format.maxThreatsInPool);
     if (lottery === "competitive") {
       const threats = cards.filter((c) => c.threat && pool.includes(c.id));
-      let budget = threats.length === 0 ? 0 : threats.length === 1 ? 2 : 3;
+      const budgets = format.counterBudgetByThreats;
+      let budget = budgets[threats.length] ?? budgets[budgets.length - 1] ?? 0;
       const isExp01Only = expansionIds.length === 1 && expansionIds[0] === "exp01";
       for (const t of threats) {
         if (budget <= 0) break;
@@ -2077,7 +2342,7 @@
         }
         let have = counters.filter((id) => pool.includes(id)).length;
         for (const cid of counters) {
-          if (have >= 2 || budget <= 0) break;
+          if (have >= format.countersPerThreat || budget <= 0) break;
           if (pool.includes(cid)) continue;
           const removable = pool.filter(
             (id) => !getCard(id).threat && !(getCard(id).counters || []).length
@@ -2095,7 +2360,8 @@
   function createInitialState(opts = {}) {
     const mode = opts.mode ?? "cpu";
     const lottery = opts.lottery ?? "competitive";
-    const killsToWin = opts.killsToWin ?? 3;
+    const format = opts.format ?? STANDARD_FORMAT;
+    const killsToWin = opts.killsToWin ?? format.killsToWin;
     const expansionIds = normalizeExpansionIds(opts.expansionIds);
     let rngState = opts.seed ?? makeSeed();
     const [coin, nextSeed] = nextRandom(rngState);
@@ -2103,14 +2369,16 @@
     const battleFirst = opts.battleFirst ?? otherSide(coin < 0.5 ? "A" : "B");
     const draftFirst = otherSide(battleFirst);
     let pool;
-    if (opts.fixedPool && opts.fixedPool.length === 9) {
+    if (opts.fixedPool && opts.fixedPool.length === format.poolSize) {
       pool = [...opts.fixedPool];
     } else {
-      const poolRes = makePool(expansionIds, lottery, rngState);
+      const poolRes = makePool(expansionIds, lottery, rngState, format);
       pool = poolRes.pool;
       rngState = poolRes.rngState;
     }
-    const hasFixedCpu = Boolean(opts.fixedCpuPicks && opts.fixedCpuPicks.length === 3);
+    const hasFixedCpu = Boolean(
+      opts.fixedCpuPicks && opts.fixedCpuPicks.length === format.picksPerSide
+    );
     const picksB = hasFixedCpu ? [...opts.fixedCpuPicks] : [];
     const pickTurn = hasFixedCpu ? "A" : draftFirst;
     const labelOf = (s) => {
@@ -2125,6 +2393,7 @@
       mode,
       lottery,
       killsToWin,
+      format,
       expansionIds,
       initialPool: [...pool],
       pool: [...pool],
@@ -2134,6 +2403,7 @@
       battleFirst,
       placeTurn: null,
       reserve: { A: null, B: null },
+      reserves: { A: [], B: [] },
       units: [],
       traps: [],
       turnSide: null,
@@ -2190,8 +2460,17 @@
         return 0;
       }
     }
-    const finalAmount = amount;
-    const reflectOnion = !opts.isErosion && !opts.isReflect && opts.attackerUid ? aliveUnits(st, u.side).find(
+    const exp02Ver = getExp02RulesVersion(st);
+    const exp03Ver = getExp03RulesVersion(st);
+    let finalAmount = amount;
+    if (exp02Ver === "v0.2" && !opts.isErosion && hasAdjacentBurntOnion(st, u)) {
+      finalAmount = Math.max(0, finalAmount - 1);
+      if (finalAmount === 0) {
+        st.log.push(`\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u304C\u300C${unitDisplayName(u)}\u300D\u306E\u30C0\u30E1\u30FC\u30B8\u3092\u8EFD\u6E1B\u3057\u305F`);
+        return 0;
+      }
+    }
+    const reflectOnion = exp02Ver !== "v0.2" && !opts.isErosion && !opts.isReflect && opts.attackerUid ? aliveUnits(st, u.side).find(
       (a) => a.uid !== u.uid && a.cardId === "burnt_onion" && !isPassiveDisabled(a) && manhattan(u, a) === 1
     ) : void 0;
     u.hp -= finalAmount;
@@ -2209,6 +2488,10 @@
       x: u.x,
       y: u.y
     });
+    if (exp03Ver === "v0.1" && u.cardId === "crow_pigeon_turf" && !isPassiveDisabled(u) && !opts.isErosion && opts.bySide && opts.bySide !== u.side) {
+      st.comboBlockedNext[opts.bySide] = true;
+      st.stats.comboCrowBlocks++;
+    }
     if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
       opts.comboTracker.targetUids.add(u.uid);
     }
@@ -2298,7 +2581,7 @@
   function pushUnit(st, u, dx, dy, kind = "push", comboTracker, bySide) {
     const nx = u.x + dx;
     const ny = u.y + dy;
-    if (inBoard(nx, ny) && !unitAt(st, nx, ny)) {
+    if (inBoard(nx, ny, getMatchFormat(st)) && !unitAt(st, nx, ny)) {
       const fromX = u.x;
       const fromY = u.y;
       moveUnitTo(st, u, nx, ny, false);
@@ -2363,11 +2646,13 @@
     return false;
   }
   function executeEndRound(st) {
+    const fmt = getMatchFormat(st);
+    const centerRow = getCenterRow(st);
     for (const u of aliveUnits(st).filter(
       (a) => a.cardId === "taakaku" && !isPassiveDisabled(a)
     )) {
       const centerFoes = aliveUnits(st, otherSide(u.side)).filter(
-        (foe) => foe.y === CENTER_ROW
+        (foe) => foe.y === centerRow
       );
       if (centerFoes.length > 0) {
         st.lastEvents.push({
@@ -2383,7 +2668,7 @@
         applyDamage(st, f, 1, "\u30BF\u30FC\u89D2\uFF08\u4E2D\u592E\u5217\uFF09", { passive: true, bySide: u.side, attackerUid: u.uid });
       }
     }
-    const targets = aliveUnits(st).map((u) => ({ u, d: erosionDamageAt(st.round, u.x, u.y) })).filter((t) => t.d > 0);
+    const targets = aliveUnits(st).map((u) => ({ u, d: erosionDamageAt(st.round, u.x, u.y, fmt) })).filter((t) => t.d > 0);
     if (targets.length > 0) {
       st.log.push(`\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\uFF08R${st.round}\u7D42\u4E86\u6642\uFF09`);
       const damagedUids = [];
@@ -2394,7 +2679,7 @@
       st.lastEvents.push({
         type: "erosion_tick",
         round: st.round,
-        level: st.round >= 18 ? 2 : 1,
+        level: erosionLevelAt(st.round, fmt) === 2 ? 2 : 1,
         damagedUids
       });
     }
@@ -2717,7 +3002,7 @@
         break;
       case "ori":
         if (action.x !== void 0 && action.y !== void 0) {
-          if (inBoard(action.x, action.y) && !unitAt(st, action.x, action.y) && !st.traps.some((t) => t.x === action.x && t.y === action.y)) {
+          if (inBoard(action.x, action.y, getMatchFormat(st)) && !unitAt(st, action.x, action.y) && !st.traps.some((t) => t.x === action.x && t.y === action.y)) {
             emitActiveUse(st, u, "\u7F60\u8A2D\u7F6E\uFF08\u3086\u8650\u306E\u6ABB\uFF09", "trap", {
               toX: action.x,
               toY: action.y
@@ -2880,18 +3165,47 @@
         }
         break;
       case "spicy_thali": {
-        if (target && target.side !== u.side) {
-          const chougou = isChougouActive(st, u);
-          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const exp02Ver = getExp02RulesVersion(st);
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        if (exp02Ver === "v0.2") {
+          if (chougou) {
+            const fcY = u.y + frontDir(u.side);
+            const hits = aliveUnits(st, otherSide(u.side)).filter(
+              (f) => f.y === fcY && Math.abs(f.x - u.x) <= 1
+            );
+            if (hits.length > 0) {
+              st.stats.chougouCount++;
+              const dmg = 3 + bonus;
+              emitActiveUse(st, u, `\u8ABF\u5408\u30FB\u524D\u6A2A3\u30DE\u30B9\u713C\u304D\uFF08${dmg}\u30C0\u30E1\uFF09`, "aoe", {
+                targetUid: target?.uid ?? hits[0].uid,
+                toX: u.x,
+                toY: fcY,
+                chougou: true
+              });
+              for (const f of hits) {
+                dealActiveDamage(f, dmg, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\uFF08\u8ABF\u5408\u524D\u6A2A3\u30DE\u30B9\uFF09", { aoe: true });
+              }
+            }
+          } else if (target && target.side !== u.side) {
+            emitActiveUse(st, u, "\u6FC0\u8F9B\u30B9\u30D1\u30A4\u30B9\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            });
+            dealActiveDamage(target, 2, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC");
+          }
+        } else if (target && target.side !== u.side) {
           if (chougou) {
             const targetRow = target.y;
             const hits = aliveUnits(st, otherSide(u.side)).filter((f) => f.y === targetRow);
             st.stats.chougouCount++;
-            const dmg = 2 + bonus;
+            const mainDmg = (exp02Ver === "v0.3" ? 3 : 2) + bonus;
+            const subDmg = 2 + bonus;
             emitActiveUse(
               st,
               u,
-              `\u8ABF\u5408\u30FB\u6A2A\u5217\u713C\u304D\uFF08\u4E00\u5F8B${dmg}\u30C0\u30E1\uFF09`,
+              exp02Ver === "v0.3" ? `\u8ABF\u5408\u30FB\u6A2A\u5217\u713C\u304D\uFF08\u4E3B${mainDmg}/\u4ED6${subDmg}\u30C0\u30E1\uFF09` : `\u8ABF\u5408\u30FB\u6A2A\u5217\u713C\u304D\uFF08\u4E00\u5F8B${subDmg}\u30C0\u30E1\uFF09`,
               "aoe",
               {
                 targetUid: target.uid,
@@ -2901,7 +3215,8 @@
               }
             );
             for (const f of hits) {
-              dealActiveDamage(f, dmg, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\uFF08\u8ABF\u5408\u6A2A\u5217\u713C\u304D\uFF09", { aoe: true });
+              const d = f.uid === target.uid ? mainDmg : subDmg;
+              dealActiveDamage(f, d, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\uFF08\u8ABF\u5408\u6A2A\u5217\u713C\u304D\uFF09", { aoe: true });
             }
           } else {
             emitActiveUse(st, u, "\u6FC0\u8F9B\u30B9\u30D1\u30A4\u30B9\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
@@ -2940,10 +3255,11 @@
         break;
       case "fukujinzuke":
         if (target && target.side !== u.side) {
-          const hasAdjAlly = aliveUnits(st, target.side).some(
+          const exp02Ver = getExp02RulesVersion(st);
+          const bonusCond = exp02Ver === "v0.2" ? manhattan(u, target) === 1 || isChougouCard(target.cardId) : aliveUnits(st, target.side).some(
             (a) => a.uid !== target.uid && manhattan(target, a) === 1
-          );
-          const dmg = hasAdjAlly || isChougouCard(target.cardId) ? 2 : 1;
+          ) || isChougouCard(target.cardId);
+          const dmg = bonusCond ? 2 : 1;
           emitActiveUse(
             st,
             u,
@@ -3040,10 +3356,13 @@
         break;
       case "empty_retort":
         if (action.x !== void 0 && action.y !== void 0 && target && target.side !== u.side) {
-          const chougou = isChougouActive(st, u);
-          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+          const exp02Ver = getExp02RulesVersion(st);
+          const startChougou = isChougouActive(st, u);
+          const startBonus = startChougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
           moveUnitTo(st, u, action.x, action.y);
           if (u.hp > 0) {
+            const chougou = exp02Ver === "v0.2" ? isChougouActiveAt(st, u, u.x, u.y) : startChougou;
+            const bonus = chougou ? exp02Ver === "v0.2" ? getChougouDamageBonusAt(st, u, u.x, u.y) : startBonus : 0;
             const dmg = (chougou ? 3 : 1) + bonus;
             if (chougou) st.stats.chougouCount++;
             emitActiveUse(
@@ -3107,20 +3426,27 @@
           );
           dealActiveDamage(target, dmg, "\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF");
           if (chougou && target.hp > 0) {
-            pushUnit(st, target, 0, frontDir(u.side), "push");
+            if (getExp02RulesVersion(st) === "v0.2") {
+              const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+              const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+              pushUnit(st, target, dx, dy, "push");
+            } else {
+              pushUnit(st, target, 0, frontDir(u.side), "push");
+            }
           }
         }
         break;
       case "big_naan":
         if (target && target.side !== u.side) {
+          const exp02Ver = getExp02RulesVersion(st);
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 2 : 1) + bonus;
+          const dmg = (exp02Ver === "v0.2" ? 2 : chougou ? 2 : 1) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u713C\u304D\u305F\u3066\u5927\u30CA\u30F3\uFF08${dmg}\u30C0\u30E1\uFF0B\u81EA1\u56DE\u5FA9\uFF09` : "\u30CA\u30F3\u6253\u3061\uFF081\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u713C\u304D\u305F\u3066\u5927\u30CA\u30F3\uFF08${dmg}\u30C0\u30E1\uFF0B\u81EA1\u56DE\u5FA9\uFF09` : `\u30CA\u30F3\u6253\u3061\uFF08${dmg}\u30C0\u30E1\uFF09`,
             "attack",
             {
               targetUid: target.uid,
@@ -3150,14 +3476,16 @@
         break;
       case "garam_masala":
         if (target && target.side !== u.side) {
+          const exp02Ver = getExp02RulesVersion(st);
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 3 : 2) + bonus;
+          const base = exp02Ver === "v0.2" ? chougou ? 4 : 3 : chougou ? 3 : 2;
+          const dmg = base + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : `\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF08${dmg}\u30C0\u30E1\uFF09`,
             "attack",
             {
               targetUid: target.uid,
@@ -3171,7 +3499,7 @@
         break;
       case "school_corridor":
         if (action.x !== void 0 && action.y !== void 0) {
-          if (inBoard(action.x, action.y) && !unitAt(st, action.x, action.y) && !st.traps.some((t) => t.x === action.x && t.y === action.y)) {
+          if (inBoard(action.x, action.y, getMatchFormat(st)) && !unitAt(st, action.x, action.y) && !st.traps.some((t) => t.x === action.x && t.y === action.y)) {
             emitActiveUse(st, u, "\u7F60\u8A2D\u7F6E\uFF08\u7D66\u98DF\u30AB\u30EC\u30FC\u5ECA\u4E0B\uFF09", "trap", {
               toX: action.x,
               toY: action.y
@@ -3196,39 +3524,70 @@
         break;
       case "sweet_lassi":
         if (target && target.side === u.side && target.uid !== u.uid) {
+          const exp02Ver = getExp02RulesVersion(st);
           const chougou = isChougouActive(st, u);
-          const atkBuff = chougou ? 2 : 1;
           if (chougou) st.stats.chougouCount++;
-          emitActiveUse(
-            st,
-            u,
-            chougou ? "\u8ABF\u5408\u30FB\u6975\u7518\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2\uFF09" : "\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1\uFF09",
-            "heal",
-            {
-              targetUid: target.uid,
-              toX: target.x,
-              toY: target.y,
-              chougou
+          if (exp02Ver === "v0.2") {
+            const healAmt = chougou ? 3 : 2;
+            emitActiveUse(
+              st,
+              u,
+              chougou ? `\u8ABF\u5408\u30FB\u6975\u7518\u30E9\u30C3\u30B7\u30FC\uFF08${healAmt}\u56DE\u5FA9\uFF09` : `\u30E9\u30C3\u30B7\u30FC\uFF08${healAmt}\u56DE\u5FA9\uFF09`,
+              "heal",
+              {
+                targetUid: target.uid,
+                toX: target.x,
+                toY: target.y,
+                chougou
+              }
+            );
+            const before = target.hp;
+            target.hp = Math.min(target.maxhp, target.hp + healAmt);
+            const healed = target.hp - before;
+            st.log.push(`\u300C${unitDisplayName(target)}\u300DHP${target.hp}/${target.maxhp}`);
+            if (healed > 0) {
+              st.lastEvents.push({
+                type: "heal",
+                uid: target.uid,
+                cardId: target.cardId,
+                amount: healed,
+                x: target.x,
+                y: target.y
+              });
             }
-          );
-          const before = target.hp;
-          target.hp = Math.min(target.maxhp, target.hp + 1);
-          const healed = target.hp - before;
-          target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
-          st.log.push(
-            `\u300C${unitDisplayName(target)}\u300DHP${target.hp}/${target.maxhp}\u30FB\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+${target.nextAtkBonus}`
-          );
-          if (healed > 0) {
-            st.lastEvents.push({
-              type: "heal",
-              uid: target.uid,
-              cardId: target.cardId,
-              amount: healed,
-              x: target.x,
-              y: target.y
-            });
+          } else {
+            const atkBuff = chougou ? 2 : 1;
+            emitActiveUse(
+              st,
+              u,
+              chougou ? "\u8ABF\u5408\u30FB\u6975\u7518\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2\uFF09" : "\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1\uFF09",
+              "heal",
+              {
+                targetUid: target.uid,
+                toX: target.x,
+                toY: target.y,
+                chougou
+              }
+            );
+            const before = target.hp;
+            target.hp = Math.min(target.maxhp, target.hp + 1);
+            const healed = target.hp - before;
+            target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
+            st.log.push(
+              `\u300C${unitDisplayName(target)}\u300DHP${target.hp}/${target.maxhp}\u30FB\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+${target.nextAtkBonus}`
+            );
+            if (healed > 0) {
+              st.lastEvents.push({
+                type: "heal",
+                uid: target.uid,
+                cardId: target.cardId,
+                amount: healed,
+                x: target.x,
+                y: target.y
+              });
+            }
+            st.lastEvents.push({ type: "status", uid: target.uid, status: "atkBuff" });
           }
-          st.lastEvents.push({ type: "status", uid: target.uid, status: "atkBuff" });
         }
         break;
       case "burnt_onion":
@@ -3282,12 +3641,14 @@
         break;
       case "forgotten_combo_finger":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A083\uFF09\uFF0B\u79FB\u52D5\u4E0D\u53EF", tracker);
-          const dmg = comboRes.triggered ? 3 : 1;
+          const exp03Ver = getExp03RulesVersion(st);
+          const comboBonusText = exp03Ver === "v0.1" ? "+1\u30C0\u30E1\uFF08\u8A082\uFF09\uFF0B\u79FB\u52D5\u4E0D\u53EF" : "+2\u30C0\u30E1\uFF08\u8A083\uFF09\uFF0B\u79FB\u52D5\u4E0D\u53EF";
+          const comboRes = resolveComboActivation(st, u, target, comboBonusText, tracker);
+          const dmg = comboRes.triggered ? exp03Ver === "v0.1" ? 2 : 3 : 1;
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB\u8A18\u61B6\u9055\u3044\u30B3\u30F3\u30DC\uFF083\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF0B\u7E1B\uFF09" : "\u624B\u7656\u7A81\u304D\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            comboRes.triggered ? `\u9023\u7E4B\u30FB\u8A18\u61B6\u9055\u3044\u30B3\u30F3\u30DC\uFF08${dmg}\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF0B\u7E1B\uFF09` : "\u624B\u7656\u7A81\u304D\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
             "push",
             {
               targetUid: target.uid,
@@ -3312,7 +3673,14 @@
         break;
       case "yukkuri_fast":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF08\u8A083\uFF09", tracker);
+          const exp03Ver = getExp03RulesVersion(st);
+          const comboRes = resolveComboActivation(
+            st,
+            u,
+            target,
+            exp03Ver === "v0.1" ? "+1\u30C0\u30E1\uFF08\u8A083\uFF09\uFF0B\u81EA1\u56DE\u5FA9" : "+1\u30C0\u30E1\uFF08\u8A083\uFF09",
+            tracker
+          );
           const dmg = comboRes.triggered ? 3 : 2;
           emitActiveUse(
             st,
@@ -3328,6 +3696,20 @@
             }
           );
           dealActiveDamage(target, dmg, "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09");
+          if (comboRes.triggered && exp03Ver === "v0.1" && u.hp > 0) {
+            const before = u.hp;
+            u.hp = Math.min(u.maxhp, u.hp + 1);
+            if (u.hp > before) {
+              st.lastEvents.push({
+                type: "heal",
+                uid: u.uid,
+                cardId: u.cardId,
+                amount: u.hp - before,
+                x: u.x,
+                y: u.y
+              });
+            }
+          }
           if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
         }
         break;
@@ -3343,16 +3725,17 @@
         break;
       case "bgm_only_listener":
         if (target && target.side !== u.side) {
+          const exp03Ver = getExp03RulesVersion(st);
           const opp = otherSide(u.side);
           const oppLink = st.comboState[opp];
           const hadMark = Boolean(
             oppLink && oppLink.targetUids.some((uid) => aliveUnits(st, u.side).some((a) => a.uid === uid))
           );
-          const dmg = hadMark ? 2 : 1;
+          const dmg = exp03Ver === "v0.1" ? 1 : hadMark ? 2 : 1;
           emitActiveUse(
             st,
             u,
-            hadMark ? "BGM\u30AB\u30C3\u30C8\uFF082\u30C0\u30E1\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664\uFF09" : "BGM\u9451\u8CDE\uFF081\u30C0\u30E1\uFF09",
+            hadMark ? `BGM\u30AB\u30C3\u30C8\uFF08${dmg}\u30C0\u30E1\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664\uFF09` : "BGM\u9451\u8CDE\uFF081\u30C0\u30E1\uFF09",
             "seal",
             {
               targetUid: target.uid,
@@ -3365,7 +3748,7 @@
             st.comboState[opp] = null;
             st.comboChain[opp] = 0;
             st.stats.comboResetCount++;
-            st.log.push(`\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u304C\u81EA\u8ECD\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u89E3\u9664\uFF01\uFF08+1\u30C0\u30E1\u30FB\u8A082\uFF09`);
+            st.log.push(`\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u304C\u81EA\u8ECD\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u89E3\u9664\uFF01`);
           }
           st.lastEvents.push({
             type: "combo_reset",
@@ -3378,12 +3761,14 @@
         break;
       case "dead_button_stick":
         if (target && target.side !== u.side) {
+          const exp03Ver = getExp03RulesVersion(st);
           const isSpecial = isComboCard(target.cardId);
-          const dmg = isSpecial ? 3 : 2;
+          const specialDmg = exp03Ver === "v0.1" || exp03Ver === "v0.3" ? 4 : 3;
+          const dmg = isSpecial ? specialDmg : 2;
           emitActiveUse(
             st,
             u,
-            isSpecial ? "\u9023\u7E4B\u6301\u3061\u7279\u52B9\uFF083\u30C0\u30E1\uFF09" : "\u4E0D\u767A\u30DC\u30BF\u30F3\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            isSpecial ? `\u9023\u7E4B\u6301\u3061\u7279\u52B9\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u4E0D\u767A\u30DC\u30BF\u30F3\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3440,12 +3825,14 @@
         break;
       case "one_frame_chance":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A084\uFF09", tracker);
-          const dmg = comboRes.triggered ? 4 : 2;
+          const exp03Ver = getExp03RulesVersion(st);
+          const comboBonusText = exp03Ver === "v0.1" ? "+1\u30C0\u30E1\uFF08\u8A083\uFF09" : "+2\u30C0\u30E1\uFF08\u8A084\uFF09";
+          const comboRes = resolveComboActivation(st, u, target, comboBonusText, tracker);
+          const dmg = comboRes.triggered ? exp03Ver === "v0.1" ? 3 : 4 : 2;
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB1\u30D5\u30EC\u78BA\u5B9A\u53CD\u6483\uFF084\u30C0\u30E1\uFF09" : "1\u30D5\u30EC\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09",
+            comboRes.triggered ? `\u9023\u7E4B\u30FB1\u30D5\u30EC\u78BA\u5B9A\u53CD\u6483\uFF08${dmg}\u30C0\u30E1\uFF09` : "1\u30D5\u30EC\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3471,11 +3858,13 @@
         break;
       case "unblockable_claim":
         if (target && target.side !== u.side) {
+          const exp03Ver = getExp03RulesVersion(st);
+          const baseDmg = exp03Ver === "v0.1" ? 1 : 2;
           const comboRes = resolveComboActivation(st, u, target, "\u8FFD\u52A01\u30DE\u30B9\u62BC\u51FA\uFF08\u8A082\u30DE\u30B9\uFF09", tracker);
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF082\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u51FA\uFF09" : "\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF082\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            comboRes.triggered ? `\u9023\u7E4B\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF08${baseDmg}\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u51FA\uFF09` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF08${baseDmg}\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09`,
             "push",
             {
               targetUid: target.uid,
@@ -3485,7 +3874,7 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          dealActiveDamage(target, 2, "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09");
+          dealActiveDamage(target, baseDmg, "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09");
           if (target.hp > 0) {
             const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
             const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -3509,7 +3898,8 @@
         break;
       case "failed_throw_tech":
         if (target && target.side !== u.side) {
-          const isSpecial = target.moveLock > 0;
+          const exp03Ver = getExp03RulesVersion(st);
+          const isSpecial = target.moveLock > 0 || exp03Ver === "v0.3" && isComboMarkedTarget(st, u.side, target.uid);
           const dmg = isSpecial ? 3 : 2;
           emitActiveUse(
             st,
@@ -3653,7 +4043,8 @@
         cardId: action.cardId,
         isThreat: !!card.threat
       });
-      if (st2.picks.A.length === 3 && st2.picks.B.length === 3) {
+      const fmt2 = getMatchFormat(st2);
+      if (st2.picks.A.length === fmt2.picksPerSide && st2.picks.B.length === fmt2.picksPerSide) {
         st2.phase = "place";
         st2.placeTurn = otherSide(st2.battleFirst);
         st2.log.push(
@@ -3661,24 +4052,27 @@
         );
       } else {
         const nextSide = otherSide(picker);
-        st2.pickTurn = st2.picks[nextSide].length < 3 ? nextSide : picker;
+        st2.pickTurn = st2.picks[nextSide].length < fmt2.picksPerSide ? nextSide : picker;
       }
       return st2;
     }
     if (action.type === "COMMIT_PLACEMENT") {
       if (state.phase !== "place" || state.placeTurn !== action.side) return state;
+      const fmt2 = getMatchFormat(state);
       const expected = state.picks[action.side];
-      if (expected.length !== 3 || action.slots.length !== 3) return state;
+      if (expected.length !== fmt2.picksPerSide || action.slots.length !== fmt2.boardW) return state;
       const placedEntries = action.slots.map((cardId, x) => ({ cardId, x })).filter((entry) => entry.cardId !== null);
-      if (placedEntries.length !== 2) return state;
-      const placedIds = placedEntries.map((e) => e.cardId);
-      if (placedIds[0] === placedIds[1] || !expected.includes(placedIds[0]) || !expected.includes(placedIds[1])) {
-        return state;
+      if (placedEntries.length !== fmt2.initialPlaced) return state;
+      const placedSet = /* @__PURE__ */ new Set();
+      for (const e of placedEntries) {
+        if (placedSet.has(e.cardId) || !expected.includes(e.cardId)) return state;
+        placedSet.add(e.cardId);
       }
-      const reserveCardId = expected.find((id) => !placedIds.includes(id)) ?? null;
-      if (!reserveCardId) return state;
+      const reserveCardIds = expected.filter((id) => !placedSet.has(id));
+      if (reserveCardIds.length !== fmt2.reserveCount) return state;
+      const reserveCardId = reserveCardIds[0] ?? null;
       const st2 = cloneState(state);
-      const y = backRow(action.side);
+      const y = backRow(action.side, fmt2);
       const placements = [];
       for (const { cardId, x } of placedEntries) {
         const card = getCard(cardId);
@@ -3700,17 +4094,23 @@
         });
         placements.push({ cardId, x, y });
       }
+      if (!st2.reserves) {
+        st2.reserves = { A: [], B: [] };
+      }
+      st2.reserves[action.side] = reserveCardIds;
       st2.reserve[action.side] = reserveCardId;
       st2.lastEvents.push({
         type: "place_commit",
         side: action.side,
         placements,
-        reserveCardId
+        reserveCardId,
+        reserveCardIds
       });
+      const reserveNames = reserveCardIds.map((id) => getCard(id).name).join("\u30FB");
       st2.log.push(
-        `${sideName(st2, action.side)}\u306E\u521D\u671F\u914D\u7F6E\u304C\u5B8C\u4E86\uFF08\u63A7\u3048\uFF1A${getCard(reserveCardId).name}\uFF09`
+        `${sideName(st2, action.side)}\u306E\u521D\u671F\u914D\u7F6E\u304C\u5B8C\u4E86\uFF08\u63A7\u3048\uFF1A${reserveNames || "\u306A\u3057"}\uFF09`
       );
-      if (aliveUnits(st2, "A").length === 2 && aliveUnits(st2, "B").length === 2) {
+      if (aliveUnits(st2, "A").length === fmt2.initialPlaced && aliveUnits(st2, "B").length === fmt2.initialPlaced) {
         st2.phase = "battle";
         st2.placeTurn = null;
         st2.turnSide = st2.battleFirst;
@@ -3777,11 +4177,14 @@
       if (!u || u.side !== currentSide) return state;
       turnComboTracker = executeActive(st, action);
     } else if (action.type === "DEPLOY") {
-      const reserveId = st.reserve[currentSide];
-      const expectedY = backRow(currentSide);
-      if (!reserveId || reserveId !== action.cardId || action.y !== expectedY || !inBoard(action.x, action.y) || unitAt(st, action.x, action.y)) {
+      const fmt2 = getMatchFormat(st);
+      const currentReserves = getReserveCards(st, currentSide);
+      const resIdx = currentReserves.indexOf(action.cardId);
+      const expectedY = backRow(currentSide, fmt2);
+      if (resIdx < 0 || action.y !== expectedY || !inBoard(action.x, action.y, fmt2) || unitAt(st, action.x, action.y)) {
         return state;
       }
+      const reserveId = action.cardId;
       const card = getCard(reserveId);
       const deployedUnit = {
         uid: `u_${st.nextUid++}`,
@@ -3800,7 +4203,15 @@
         nextAtkBonus: 0
       };
       st.units.push(deployedUnit);
-      st.reserve[currentSide] = null;
+      const nextReserves = currentReserves.filter((_, idx) => idx !== resIdx);
+      if (!st.reserves) {
+        st.reserves = {
+          A: getReserveCards(st, "A"),
+          B: getReserveCards(st, "B")
+        };
+      }
+      st.reserves[currentSide] = nextReserves;
+      st.reserve[currentSide] = nextReserves[0] ?? null;
       st.lastEvents.push({
         type: "deploy",
         uid: deployedUnit.uid,
@@ -3824,7 +4235,31 @@
       });
     }
     st.turnCount++;
-    if (turnComboTracker) {
+    const exp03Ver = getExp03RulesVersion(st);
+    if (exp03Ver === "v0.1") {
+      if (turnComboTracker && turnComboTracker.targetUids.size > 0) {
+        const aliveHitUids = [...turnComboTracker.targetUids].filter(
+          (uid) => st.units.some((u) => u.uid === uid && u.hp > 0)
+        );
+        if (aliveHitUids.length > 0) {
+          st.comboState[currentSide] = {
+            initiatorUid: turnComboTracker.initiatorUid,
+            initiatorCardId: turnComboTracker.initiatorCardId,
+            targetUids: aliveHitUids,
+            turnCount: st.turnCount
+          };
+          if (!turnComboTracker.triggeredCombo) {
+            st.comboChain[currentSide] = 1;
+          }
+        } else {
+          st.comboState[currentSide] = null;
+          st.comboChain[currentSide] = 0;
+        }
+      } else {
+        st.comboState[currentSide] = null;
+        st.comboChain[currentSide] = 0;
+      }
+    } else if (turnComboTracker) {
       if (turnComboTracker.triggeredCombo) {
         st.comboState[currentSide] = null;
         st.comboChain[currentSide] = 0;
@@ -3862,8 +4297,10 @@
     pruneDeadComboMarks(st);
     st.comboBlockedActive[currentSide] = false;
     if (checkWin(st)) return st;
+    const fmt = getMatchFormat(st);
+    const centerRow = getCenterRow(st);
     for (const u of aliveUnits(st, currentSide).filter((a) => a.cardId === "sasaki")) {
-      if (u.y === CENTER_ROW) {
+      if (u.y === centerRow) {
         u.centerCount++;
         st.log.push(`\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC \u4E2D\u592E\u5217\u30AB\u30A6\u30F3\u30C8${u.centerCount}/3`);
         st.lastEvents.push({
@@ -3896,12 +4333,12 @@
       const prevRound = st.round;
       st.round++;
       st.lastEvents.push({ type: "round_start", round: st.round });
-      if (st.round === 12 || st.round === 14 || st.round === 16 || st.round === 18) {
+      if (isErosionMilestoneRound(st.round, fmt)) {
         if (prevRound < st.round) {
           st.lastEvents.push({
             type: "erosion_expand",
             round: st.round,
-            level: st.round >= 18 ? 2 : 1
+            level: erosionLevelAt(st.round, fmt) === 2 ? 2 : 1
           });
         }
       }
@@ -3914,7 +4351,7 @@
       if (u.buffSealed && u.buffSealed > 0) u.buffSealed--;
       if (u.moveLock > 0) u.moveLock--;
     }
-    if (st.turnCount >= 200 && !st.winner) {
+    if (st.turnCount >= fmt.maxTurnCount && !st.winner) {
       st.winner = "draw";
       st.winReason = "draw";
       st.winDetail = "turn_limit";
