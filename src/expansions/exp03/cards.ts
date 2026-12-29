@@ -1,8 +1,8 @@
 import type { CardDef } from '../../types.ts';
 
 /**
- * 第3弾 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（全18枚）
- * Source of truth: exp02-03-04-neon-v0.1.md セット1 格ゲー編（数値・効果一切無改変）
+ * 第3弾 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3.2 安全弁反映版（全18枚）
+ * Source of truth: adjacency-rework-v0.3-neon.md + v03-1-final-adjustment-neon.md (安全弁適用)
  */
 export const EXP03_CARDS: CardDef[] = [
   // 要注意カード（3枚）
@@ -14,7 +14,7 @@ export const EXP03_CARDS: CardDef[] = [
     move: 'orth',
     threat: true,
     role: '要注意',
-    text: '前1マスに2ダメージ。連繋：追加で2ダメージ（計4）',
+    text: '2マス以内の敵1体に2ダメージ。連繋：追加で2ダメージ（計4）',
     artPath: 'assets/cards/exp03/onomatopoeia_gamer.jpg',
     keywords: ['連繋'],
   },
@@ -26,7 +26,7 @@ export const EXP03_CARDS: CardDef[] = [
     move: 'orth',
     threat: true,
     role: '要注意',
-    text: '隣接1ダメージ＋1マス押し出し。連繋：追加1ダメージ＋次の手番移動不可',
+    text: '2マス以内の敵1体に1ダメージ＋1マス押し出し。連繋：追加2ダメージ（計3）＋次の手番移動不可',
     artPath: 'assets/cards/exp03/forgotten_combo_finger.jpg',
     keywords: ['連繋', '押し出し', '移動不可'],
   },
@@ -38,9 +38,9 @@ export const EXP03_CARDS: CardDef[] = [
     move: 'side',
     threat: true,
     role: '要注意',
-    text: '2マス以内の敵1体に2ダメージ。連繋：追加1ダメージ＋自分のHP1回復',
+    text: '2マス以内の敵1体に2ダメージ。連繋：追加1ダメージ（計3）',
     artPath: 'assets/cards/exp03/yukkuri_fast.jpg',
-    keywords: ['連繋', '回復'],
+    keywords: ['連繋'],
   },
 
   // 対策カード（5枚）
@@ -48,13 +48,13 @@ export const EXP03_CARDS: CardDef[] = [
     id: 'crow_pigeon_turf',
     expansionId: 'exp03',
     name: 'カラスとハトの縄張り争い',
-    hp: 5,
+    hp: 4,
     move: 'orth',
     counters: ['onomatopoeia_gamer', 'forgotten_combo_finger', 'yukkuri_fast'],
     role: '対策（連繋全般・割り込み）',
-    text: '前1マスに2ダメージ。パッシブ：自分がダメージを受けた直後の相手手番、敵の『連繋』は発動しない',
+    text: '2マス以内の敵1体に2ダメージ。パッシブ：自分が『連繋マーク』を付けられたとき、直ちにマークを消す',
     artPath: 'assets/cards/exp03/crow_pigeon_turf.jpg',
-    keywords: ['連繋封じ'],
+    keywords: ['マーク解除'],
   },
   {
     id: 'bgm_only_listener',
@@ -64,19 +64,19 @@ export const EXP03_CARDS: CardDef[] = [
     move: 'orth',
     counters: ['onomatopoeia_gamer', 'forgotten_combo_finger', 'yukkuri_fast'],
     role: '対策（連繋全般・コンボカット）',
-    text: '2マス以内の敵1体に1ダメージ。直前の相手手番の攻撃履歴をリセットする（連繋不発）',
+    text: '2マス以内の敵1体に1ダメージ＋自軍の『連繋マーク』を解除（解除成功時+1ダメージ・計2）',
     artPath: 'assets/cards/exp03/bgm_only_listener.jpg',
-    keywords: ['連繋カット'],
+    keywords: ['マーク解除'],
   },
   {
     id: 'dead_button_stick',
     expansionId: 'exp03',
     name: 'アケコンのボタンが1個死んでる',
-    hp: 4,
+    hp: 3,
     move: 'diag',
     counters: ['onomatopoeia_gamer', 'forgotten_combo_finger', 'yukkuri_fast'],
     role: '対策（擬音・指・早口）',
-    text: '前1マスに2ダメージ。対象が『連繋』持ちなら4ダメージ',
+    text: '2マス以内の敵1体に2ダメージ。対象が『連繋』持ちなら3ダメージ',
     artPath: 'assets/cards/exp03/dead_button_stick.jpg',
     keywords: ['特効'],
   },
@@ -88,7 +88,7 @@ export const EXP03_CARDS: CardDef[] = [
     move: 'orth',
     counters: ['onomatopoeia_gamer', 'forgotten_combo_finger'],
     role: '対策（擬音・指・暴れ）',
-    text: '隣接2ダメージ。パッシブ：自分が『連繋』の対象になったとき、攻撃者に2ダメージ返す',
+    text: '2マス以内の敵1体に2ダメージ。パッシブ：自分が『連繋』の対象になったとき、攻撃者に2ダメージ返す',
     artPath: 'assets/cards/exp03/crouching_mp.jpg',
     keywords: ['反撃'],
   },
@@ -124,7 +124,7 @@ export const EXP03_CARDS: CardDef[] = [
     hp: 3,
     move: 'jump',
     role: '跳躍連繋',
-    text: '前1マスに2ダメージ。連繋：追加で1ダメージ（計3）',
+    text: '2マス以内の敵1体に2ダメージ。連繋：追加で2ダメージ（計4）',
     artPath: 'assets/cards/exp03/one_frame_chance.jpg',
     keywords: ['2マス跳躍', '連繋'],
   },
@@ -145,7 +145,7 @@ export const EXP03_CARDS: CardDef[] = [
     hp: 4,
     move: 'orth',
     role: '押出連繋',
-    text: '前1マスに1ダメージ＋押し出し。連繋：さらに1マス押し出し（計2マス）',
+    text: '2マス以内の敵1体に2ダメージ＋1マス押し出し。連繋：さらに1マス押し出し（計2マス）',
     artPath: 'assets/cards/exp03/unblockable_claim.jpg',
     keywords: ['連繋', '押し出し'],
   },
@@ -163,10 +163,10 @@ export const EXP03_CARDS: CardDef[] = [
     id: 'failed_throw_tech',
     expansionId: 'exp03',
     name: '投げ抜けに失敗した右手',
-    hp: 5,
+    hp: 4,
     move: 'orth',
     role: '拘束特効',
-    text: '前1マスに2ダメージ。対象が移動不可状態なら3ダメージ',
+    text: '2マス以内の敵1体に2ダメージ。対象が移動不可状態なら3ダメージ',
     artPath: 'assets/cards/exp03/failed_throw_tech.jpg',
     keywords: ['特効'],
   },
