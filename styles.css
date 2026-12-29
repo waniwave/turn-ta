@@ -1279,6 +1279,12 @@ html, body {
   font-weight: 400;
 }
 
+.s-badge.atk-buff {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--accent-amber);
+}
+
 /* Floating combat numbers */
 .float-pop {
   position: absolute;
