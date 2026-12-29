@@ -9925,3 +9925,339 @@ html, body {
     height: clamp(6px, 8cqh, 7.5px);
   }
 }
+
+/* ==========================================================================
+   EXP03 COMBO DOJO (格ゲー編『連繋の稽古場』)
+   - Piece silhouette: Kifuda (道場木札 — chamfered octagonal vertical plaque)
+   - Complete-information 『連繋』 pressure markers, threat overlay & escape cues
+   - Combo Counter stamp + hit-number animation overlay (strict 6-color palette)
+   ========================================================================== */
+
+/* Kifuda (EXP03): crisp chamfered dojo wooden plaque, distinct from Shogi pentagon & Kikko hexagon */
+.piece[data-shape="kifuda"].side-A {
+  clip-path: polygon(18% 2%, 82% 2%, 95% 16%, 95% 98%, 5% 98%, 5% 16%);
+  padding: 11% 7% 9%;
+  box-shadow: inset 0 -6px 0 var(--accent-teal);
+}
+
+.piece[data-shape="kifuda"].side-B {
+  clip-path: polygon(5% 2%, 95% 2%, 95% 84%, 82% 98%, 18% 98%, 5% 84%);
+  padding: 9% 7% 11%;
+  box-shadow: inset 0 6px 0 var(--accent-vermilion);
+}
+
+.piece[data-shape="kifuda"].side-A.is-threat {
+  box-shadow: inset 0 -6px 0 var(--accent-teal);
+}
+
+.piece[data-shape="kifuda"].side-B.is-threat {
+  box-shadow: inset 0 6px 0 var(--accent-amber);
+}
+
+/* Combo target status badges (shown at piece corner alongside status-badges) */
+.s-badge.combo-target-chance {
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  border-color: var(--accent-vermilion);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  box-shadow: 0 0 0 1px var(--bg-night);
+}
+
+.s-badge.combo-target-danger {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--accent-amber);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  box-shadow: 0 0 4px rgba(226, 85, 63, 0.85);
+  animation: comboDangerPulse 1.15s ease-in-out infinite;
+}
+
+.s-badge.combo-target-blocked {
+  background: var(--bg-night);
+  color: var(--accent-teal);
+  border-color: var(--accent-teal);
+}
+
+/* Board cell highlights for 『連繋』 target & threat pressure */
+.cell.is-combo-target-chance {
+  box-shadow:
+    inset 0 0 0 2.5px var(--accent-amber),
+    inset 0 0 10px rgba(242, 182, 72, 0.32);
+}
+
+.cell.is-combo-target-danger {
+  box-shadow:
+    inset 0 0 0 3px var(--accent-vermilion),
+    inset 0 0 12px rgba(226, 85, 63, 0.42);
+}
+
+.cell.is-combo-target-blocked {
+  box-shadow: inset 0 0 0 2px var(--accent-teal);
+}
+
+/* Enemy combo chaser reach overlaid subtly on board when your unit is marked */
+.cell.hl-combo-threat-zone:not(.hl-move):not(.hl-active)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(226, 85, 63, 0.16) 0px,
+      rgba(226, 85, 63, 0.16) 4px,
+      rgba(242, 182, 72, 0.08) 4px,
+      rgba(242, 182, 72, 0.08) 9px
+    );
+  box-shadow: inset 0 0 0 1.5px rgba(226, 85, 63, 0.65);
+  pointer-events: none;
+}
+
+/* Safe escape square cue when moving a combo-marked unit out of chaser's reach */
+.cell.hl-move.hl-combo-escape {
+  box-shadow: inset 0 0 0 2.5px var(--accent-teal);
+}
+
+.cell-escape-tag {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8px;
+  line-height: 1;
+  padding: 1.5px 4px;
+  border-radius: 2px;
+  background: var(--bg-night);
+  color: var(--accent-teal);
+  border: 1px solid var(--accent-teal);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* "What happens if you don't escape" prediction badge on threatened own unit */
+.cell-pred-badge.is-combo-warn {
+  border-color: var(--accent-amber);
+  background: rgba(23, 26, 46, 0.94);
+  box-shadow: 0 0 0 1.5px var(--accent-vermilion), 0 2px 8px rgba(226, 85, 63, 0.65);
+}
+
+.cell-pred-badge.is-combo-hit {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 1.5px var(--accent-amber), 0 2px 8px rgba(242, 182, 72, 0.6);
+}
+
+.pred-combo-pill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.cell-pred-badge.is-combo-warn .pred-combo-pill {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+/* SVG arrows connecting combo follow-up chaser to marked target */
+.board-combo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.combo-pressure-line {
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 10 6;
+  animation: comboLineFlow 0.9s linear infinite;
+}
+
+.combo-pressure-line.is-danger {
+  stroke: var(--accent-vermilion);
+  opacity: 0.92;
+}
+
+.combo-pressure-line.is-chance {
+  stroke: var(--accent-amber);
+  opacity: 0.92;
+}
+
+/* Compact floating Combo Pressure Banner (reuses overlay space, zero layout height) */
+.combo-pressure-banner {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 31;
+  max-width: calc(100% - 10px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(23, 26, 46, 0.95);
+  color: var(--surface-wood);
+  border: 1.5px solid var(--accent-amber);
+  box-shadow: 0 3px 10px rgba(23, 26, 46, 0.65);
+  font-size: 9.5px;
+  font-weight: 700;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.combo-pressure-banner.is-danger {
+  border-color: var(--accent-vermilion);
+}
+
+.combo-pressure-banner.is-blocked {
+  border-color: var(--accent-teal);
+}
+
+.combo-pressure-pill {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 8.5px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--accent-amber);
+  color: var(--bg-night);
+  flex-shrink: 0;
+}
+
+.combo-pressure-banner.is-danger .combo-pressure-pill {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+}
+
+.combo-pressure-banner.is-blocked .combo-pressure-pill {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+.combo-pressure-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Combo Counter woodblock stamp + HIT number overlay on 『連繋』 trigger */
+.combo-counter-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 44;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 10px 8px;
+  overflow: hidden;
+}
+
+.combo-counter-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: rgba(23, 26, 46, 0.94);
+  border: 2.5px solid var(--accent-amber);
+  box-shadow:
+    0 0 0 2px var(--accent-vermilion),
+    0 6px 18px rgba(23, 26, 46, 0.78);
+  transform-origin: top right;
+  animation: comboCounterSlam 0.34s cubic-bezier(0.18, 1.45, 0.32, 1) forwards;
+}
+
+.combo-counter-stamp.is-leaving {
+  animation: comboCounterExit 0.22s ease-in forwards;
+}
+
+.combo-counter-top {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.combo-counter-seal {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border: 1.5px solid var(--surface-wood);
+  transform: rotate(-6deg);
+  letter-spacing: 0.06em;
+}
+
+.combo-counter-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: clamp(26px, 7.2vw, 36px);
+  line-height: 0.95;
+  color: var(--accent-amber);
+  text-shadow:
+    2px 2px 0 var(--accent-vermilion),
+    -1px -1px 0 var(--bg-night);
+}
+
+.combo-counter-hit {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-size: clamp(12px, 3.2vw, 15px);
+  color: var(--surface-wood);
+  letter-spacing: 0.06em;
+}
+
+.combo-counter-bonus {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--surface-wood);
+  background: rgba(226, 85, 63, 0.26);
+  border: 1px solid var(--accent-vermilion);
+  border-radius: 2px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.active-cutin.is-combo {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 2px var(--accent-vermilion), 0 6px 18px rgba(23, 26, 46, 0.72);
+}
+
+.active-cutin.is-combo .cutin-stamp {
+  background: var(--accent-vermilion);
+  color: var(--surface-wood);
+  border-color: var(--accent-amber);
+}
+
+@keyframes comboDangerPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+@keyframes comboLineFlow {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes comboCounterSlam {
+  0% { transform: scale(1.65) translateX(24px) rotate(5deg); opacity: 0; }
+  65% { transform: scale(0.95) translateX(-2px) rotate(-1deg); opacity: 1; }
+  100% { transform: scale(1) translateX(0) rotate(0deg); opacity: 1; }
+}
+
+@keyframes comboCounterExit {
+  0% { transform: scale(1) translateY(0); opacity: 1; }
+  100% { transform: scale(0.88) translateY(-10px); opacity: 0; }
+}
