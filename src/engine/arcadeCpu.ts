@@ -13,15 +13,21 @@ import { nextRandom } from './rng.ts';
 import { reduceGame } from './reducer.ts';
 import {
   aliveUnits,
+  canUnitActiveHitTarget,
   CENTER_ROW,
   erosionDamageAt,
   frontDir,
   getAllActions,
+  getComboFollowUpUnits,
   hasAdjacentTurmericAt,
   isChougouActive,
   isChougouActiveAt,
   isChougouBlockedAt,
   isChougouCard,
+  isComboBlockedForSide,
+  isComboCard,
+  isComboTriggered,
+  isPassiveDisabled,
   manhattan,
   otherSide,
 } from './rules.ts';
@@ -172,7 +178,13 @@ function isMeleeCard(c: CardDef): boolean {
     c.id === 'garam_masala' ||
     c.id === 'wrong_ratio' ||
     c.id === 'hard_rice' ||
-    c.id === 'spicy_thali'
+    c.id === 'spicy_thali' ||
+    c.id === 'onomatopoeia_gamer' ||
+    c.id === 'forgotten_combo_finger' ||
+    c.id === 'misunderstood_okizeme' ||
+    c.id === 'jab_spam_man' ||
+    c.id === 'one_frame_chance' ||
+    c.id === 'crouching_mp'
   ) {
     return true;
   }
@@ -187,9 +199,11 @@ function isSpecialCard(c: CardDef): boolean {
     c.id === 'ham' ||
     c.id === 'taakaku' ||
     c.id === 'nafuda' ||
+    isComboCard(c.id) ||
     hasKeyword(c, '特殊勝利') ||
     hasKeyword(c, '変身') ||
-    hasKeyword(c, 'チャージ')
+    hasKeyword(c, 'チャージ') ||
+    hasKeyword(c, '連繋')
   );
 }
 
@@ -224,6 +238,11 @@ function isControlCard(c: CardDef): boolean {
     c.id === 'instant_coffee' ||
     c.id === 'fukujinzuke' ||
     c.id === 'kisei' ||
+    c.id === 'crow_pigeon_turf' ||
+    c.id === 'bgm_only_listener' ||
+    c.id === 'cabinet_ashtray' ||
+    c.id === 'chair_scrape_sound' ||
+    c.id === 'coin_stack_spectator' ||
     c.move === 'none' ||
     hasKeyword(c, '罠') ||
     hasKeyword(c, '押し出し') ||
@@ -515,7 +534,7 @@ function scoreArcadeDeploy(
       s += persona === 'counter' ? 11 : 5;
     }
     if (sasakiCenterThreat) s += 18;
-    if ((act.cardId === 'doctor' || act.cardId === 'sweet_lassi') && myAlive.some((u) => u.maxhp - u.hp >= 2)) {
+    if ((act.cardId === 'doctor' || act.cardId === 'sweet_lassi' || act.cardId === 'coin_stack_spectator') && myAlive.some((u) => u.maxhp - u.hp >= 2)) {
       s += persona === 'control' || persona === 'formation' ? 13 : 9;
     }
     if (act.cardId === 'sasaki' && state.round >= 2) {
@@ -739,9 +758,52 @@ function scoreHeuristicAction(
         if (persona === 'counter') pMod += 9;
       }
     } else if ((u.cardId === 'water_drinker' || u.cardId === 'kisei') && t) {
-      if (isFormationPartner(t.cardId) || t.cardId === 'hard_rice' || t.charged || t.cardId === 'sasaki') {
+      if (isFormationPartner(t.cardId) || t.cardId === 'hard_rice' || t.charged || t.cardId === 'sasaki' || isComboCard(t.cardId)) {
         tactical += 9;
         if (persona === 'counter' || persona === 'control') pMod += 9;
+      }
+    }
+
+    // EXP03 Combo awareness for Arcade CPU
+    const opp = otherSide(side);
+    const oppComboLink = state.comboState?.[opp] ?? null;
+    const oppFollowUps = getComboFollowUpUnits(state, opp);
+    if (t && t.side !== side && isComboTriggered(state, u, t)) {
+      tactical += 24;
+      if (persona === 'melee' || persona === 'special' || persona === 'threat') pMod += 10;
+      if (t.cardId === 'crouching_mp' && !isPassiveDisabled(t)) {
+        tactical -= u.hp <= 2 ? 22 : 10;
+      }
+    }
+    if (u.cardId === 'bgm_only_listener' && oppComboLink && oppFollowUps.length > 0) {
+      tactical += 32;
+      if (persona === 'counter' || persona === 'control') pMod += 12;
+    }
+    if (u.cardId === 'dead_button_stick' && t && isComboCard(t.cardId)) {
+      tactical += 16;
+      if (persona === 'counter') pMod += 10;
+    }
+    if (u.cardId === 'failed_throw_tech' && t && t.moveLock > 0) {
+      tactical += 10;
+    }
+    if (u.cardId === 'coin_stack_spectator') {
+      tactical += 6;
+      if (persona === 'control' || persona === 'formation') pMod += 7;
+    }
+    if (u.cardId === 'lever_mash_time') {
+      if (act.secondaryTargetUid) tactical += 11;
+      else tactical -= 5;
+    }
+    if (t && t.side !== side && !isComboTriggered(state, u, t) && !isComboBlockedForSide(state, side)) {
+      const otherComboAllies = myAlive.filter(
+        (a) => a.uid !== u.uid && isComboCard(a.cardId) && a.sealed === 0 && (a.buffSealed ?? 0) === 0,
+      );
+      if (
+        otherComboAllies.length > 0 &&
+        !(t.cardId === 'crow_pigeon_turf' && !isPassiveDisabled(t)) &&
+        otherComboAllies.some((a) => canUnitActiveHitTarget(state, a, t))
+      ) {
+        tactical += 11;
       }
     }
   } else if (act.type === 'DEPLOY') {
