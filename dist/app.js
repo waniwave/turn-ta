@@ -454,6 +454,224 @@
     cards: EXP02_CARDS
   };
 
+  // src/expansions/exp03/cards.ts
+  var EXP03_CARDS = [
+    // 要注意カード（3枚）
+    {
+      id: "onomatopoeia_gamer",
+      expansionId: "exp03",
+      name: "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC",
+      hp: 5,
+      move: "orth",
+      threat: true,
+      role: "\u8981\u6CE8\u610F",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30672\u30C0\u30E1\u30FC\u30B8\uFF08\u8A084\uFF09",
+      artPath: "assets/cards/exp03/onomatopoeia_gamer.jpg",
+      keywords: ["\u9023\u7E4B"]
+    },
+    {
+      id: "forgotten_combo_finger",
+      expansionId: "exp03",
+      name: "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307",
+      hp: 5,
+      move: "orth",
+      threat: true,
+      role: "\u8981\u6CE8\u610F",
+      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF0B\u6B21\u306E\u624B\u756A\u79FB\u52D5\u4E0D\u53EF",
+      artPath: "assets/cards/exp03/forgotten_combo_finger.jpg",
+      keywords: ["\u9023\u7E4B", "\u62BC\u3057\u51FA\u3057", "\u79FB\u52D5\u4E0D\u53EF"]
+    },
+    {
+      id: "yukkuri_fast",
+      expansionId: "exp03",
+      name: "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09",
+      hp: 4,
+      move: "side",
+      threat: true,
+      role: "\u8981\u6CE8\u610F",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u5206\u306EHP1\u56DE\u5FA9",
+      artPath: "assets/cards/exp03/yukkuri_fast.jpg",
+      keywords: ["\u9023\u7E4B", "\u56DE\u5FA9"]
+    },
+    // 対策カード（5枚）
+    {
+      id: "crow_pigeon_turf",
+      expansionId: "exp03",
+      name: "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044",
+      hp: 5,
+      move: "orth",
+      counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
+      role: "\u5BFE\u7B56\uFF08\u9023\u7E4B\u5168\u822C\u30FB\u5272\u308A\u8FBC\u307F\uFF09",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u30C0\u30E1\u30FC\u30B8\u3092\u53D7\u3051\u305F\u76F4\u5F8C\u306E\u76F8\u624B\u624B\u756A\u3001\u6575\u306E\u300E\u9023\u7E4B\u300F\u306F\u767A\u52D5\u3057\u306A\u3044",
+      artPath: "assets/cards/exp03/crow_pigeon_turf.jpg",
+      keywords: ["\u9023\u7E4B\u5C01\u3058"]
+    },
+    {
+      id: "bgm_only_listener",
+      expansionId: "exp03",
+      name: "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA",
+      hp: 4,
+      move: "orth",
+      counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
+      role: "\u5BFE\u7B56\uFF08\u9023\u7E4B\u5168\u822C\u30FB\u30B3\u30F3\u30DC\u30AB\u30C3\u30C8\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u76F4\u524D\u306E\u76F8\u624B\u624B\u756A\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\u3059\u308B\uFF08\u9023\u7E4B\u4E0D\u767A\uFF09",
+      artPath: "assets/cards/exp03/bgm_only_listener.jpg",
+      keywords: ["\u9023\u7E4B\u30AB\u30C3\u30C8"]
+    },
+    {
+      id: "dead_button_stick",
+      expansionId: "exp03",
+      name: "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B",
+      hp: 4,
+      move: "diag",
+      counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
+      role: "\u5BFE\u7B56\uFF08\u64EC\u97F3\u30FB\u6307\u30FB\u65E9\u53E3\uFF09",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/dead_button_stick.jpg",
+      keywords: ["\u7279\u52B9"]
+    },
+    {
+      id: "crouching_mp",
+      expansionId: "exp03",
+      name: "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP",
+      hp: 5,
+      move: "orth",
+      counters: ["onomatopoeia_gamer", "forgotten_combo_finger"],
+      role: "\u5BFE\u7B56\uFF08\u64EC\u97F3\u30FB\u6307\u30FB\u66B4\u308C\uFF09",
+      text: "\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u3001\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059",
+      artPath: "assets/cards/exp03/crouching_mp.jpg",
+      keywords: ["\u53CD\u6483"]
+    },
+    {
+      id: "corner_freeze",
+      expansionId: "exp03",
+      name: "\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u3060\u3051\u306E\u6642\u9593",
+      hp: 4,
+      move: "side",
+      counters: ["yukkuri_fast"],
+      role: "\u5BFE\u7B56\uFF08\u65E9\u53E3\u30FB\u9060\u8DDD\u96E2\u59CB\u52D5\uFF09",
+      text: "\u540C\u52172\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u3092\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1\u30FC\u30B8\uFF08\u96A3\u63A5\u306A\u30892\u30C0\u30E1\u30FC\u30B8\uFF09",
+      artPath: "assets/cards/exp03/corner_freeze.jpg",
+      keywords: ["\u5F15\u304D\u5BC4\u305B"]
+    },
+    // 標準カード（10枚）
+    {
+      id: "misunderstood_okizeme",
+      expansionId: "exp03",
+      name: "\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2",
+      hp: 5,
+      move: "orth",
+      role: "\u7A81\u9032\u59CB\u52D5",
+      text: "\u7A81\u9032\uFF081\u30DE\u30B9\u79FB\u52D5\uFF0B\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\uFF09",
+      artPath: "assets/cards/exp03/misunderstood_okizeme.jpg",
+      keywords: ["\u7A81\u9032"]
+    },
+    {
+      id: "one_frame_chance",
+      expansionId: "exp03",
+      name: "1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F",
+      hp: 3,
+      move: "jump",
+      role: "\u8DF3\u8E8D\u9023\u7E4B",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30671\u30C0\u30E1\u30FC\u30B8\uFF08\u8A083\uFF09",
+      artPath: "assets/cards/exp03/one_frame_chance.jpg",
+      keywords: ["2\u30DE\u30B9\u8DF3\u8E8D", "\u9023\u7E4B"]
+    },
+    {
+      id: "jab_spam_man",
+      expansionId: "exp03",
+      name: "\u5F31\u30D1\u30F3\u30C1\u9023\u6253\u3067\u52DD\u3064\u7537",
+      hp: 5,
+      move: "orth",
+      role: "\u8FD1\u63A5\u6A19\u6E96",
+      text: "\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/jab_spam_man.jpg"
+    },
+    {
+      id: "unblockable_claim",
+      expansionId: "exp03",
+      name: "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09",
+      hp: 4,
+      move: "orth",
+      role: "\u62BC\u51FA\u9023\u7E4B",
+      text: "\u524D1\u30DE\u30B9\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u3055\u3089\u306B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF08\u8A082\u30DE\u30B9\uFF09",
+      artPath: "assets/cards/exp03/unblockable_claim.jpg",
+      keywords: ["\u9023\u7E4B", "\u62BC\u3057\u51FA\u3057"]
+    },
+    {
+      id: "bad_footsies",
+      expansionId: "exp03",
+      name: "\u5DEE\u3057\u5408\u3044\u306E\u8DDD\u96E2\u611F\u304C\u30D0\u30B0\u3063\u3066\u308B\u4EBA",
+      hp: 4,
+      move: "side",
+      role: "\u659C\u3081\u9060\u8DDD\u96E2",
+      text: "\u659C\u3081\u524D2\u30DE\u30B9\u5148\u306B2\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/bad_footsies.jpg"
+    },
+    {
+      id: "failed_throw_tech",
+      expansionId: "exp03",
+      name: "\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B",
+      hp: 5,
+      move: "orth",
+      role: "\u62D8\u675F\u7279\u52B9",
+      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/failed_throw_tech.jpg",
+      keywords: ["\u7279\u52B9"]
+    },
+    {
+      id: "cabinet_ashtray",
+      expansionId: "exp03",
+      name: "\u5BFE\u6226\u53F0\u306E\u7070\u76BF",
+      hp: 6,
+      move: "none",
+      role: "\u9AD8\u8010\u4E45\u56FA\u5B9A\u7832\u53F0",
+      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B1\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/cabinet_ashtray.jpg"
+    },
+    {
+      id: "lever_mash_time",
+      expansionId: "exp03",
+      name: "\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593",
+      hp: 4,
+      move: "orth",
+      role: "\u4F4D\u7F6E\u5165\u66FF\u59CB\u52D5",
+      text: "\u5473\u65B91\u4F53\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u3001\u79FB\u52D5\u5148\u3067\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8",
+      artPath: "assets/cards/exp03/lever_mash_time.jpg",
+      keywords: ["\u4F4D\u7F6E\u5165\u308C\u66FF\u3048"]
+    },
+    {
+      id: "chair_scrape_sound",
+      expansionId: "exp03",
+      name: "\u8CA0\u3051\u305F\u3042\u3068\u306B\u6905\u5B50\u3092\u5F15\u304F\u97F3",
+      hp: 4,
+      move: "orth",
+      role: "\u9060\u8DDD\u96E2\u62BC\u51FA",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057",
+      artPath: "assets/cards/exp03/chair_scrape_sound.jpg",
+      keywords: ["\u62BC\u3057\u51FA\u3057"]
+    },
+    {
+      id: "coin_stack_spectator",
+      expansionId: "exp03",
+      name: "100\u5186\u7389\u3092\u7A4D\u3080\u3060\u3051\u306E\u898B\u5B66\u52E2",
+      hp: 3,
+      move: "orth",
+      role: "\u56DE\u5FA9\u652F\u63F4",
+      text: "\u5473\u65B91\u4F53\u306EHP\u30922\u56DE\u5FA9",
+      artPath: "assets/cards/exp03/coin_stack_spectator.jpg",
+      keywords: ["\u56DE\u5FA9"]
+    }
+  ];
+
+  // src/expansions/exp03/index.ts
+  var EXP03 = {
+    id: "exp03",
+    name: "\u7B2C3\u5F3E \u683C\u30B2\u30FC\u7DE8",
+    pieceShape: "kifuda",
+    cards: EXP03_CARDS
+  };
+
   // src/expansions/registry.ts
   var expansions = /* @__PURE__ */ new Map();
   var cardIndex = /* @__PURE__ */ new Map();
@@ -465,6 +683,7 @@
   }
   registerExpansion(EXP01);
   registerExpansion(EXP02);
+  registerExpansion(EXP03);
   var EXPANSION_SLOTS = [
     {
       id: "exp01",
@@ -488,7 +707,18 @@
       cardCount: EXP02.cards.length,
       pieceShape: EXP02.pieceShape
     },
-    ...[3, 4, 5, 6, 7, 8, 9].map((n) => ({
+    {
+      id: "exp03",
+      order: 3,
+      badge: "\u7B2C3\u5F3E",
+      shortName: "\u683C\u30B2\u30FC\u7DE8",
+      title: "\u683C\u30B2\u30FC\u7DE8\u300E\u9023\u7E4B\u306E\u7A3D\u53E4\u5834 \u2014 COMBO DOJO\u300F",
+      subtitle: "\u9023\u7E4B\u306E\u7A3D\u53E4\u5834",
+      implemented: true,
+      cardCount: EXP03.cards.length,
+      pieceShape: EXP03.pieceShape
+    },
+    ...[4, 5, 6, 7, 8, 9].map((n) => ({
       id: `exp0${n}`,
       order: n,
       badge: `\u7B2C${n}\u5F3E`,
@@ -796,6 +1026,92 @@
     return aliveUnits(state, u.side).some(
       (a) => a.uid !== u.uid && a.cardId === "burnt_onion" && !isPassiveDisabled(a) && manhattan(u, a) === 1
     );
+  }
+  var COMBO_CARD_IDS = /* @__PURE__ */ new Set([
+    "onomatopoeia_gamer",
+    "forgotten_combo_finger",
+    "yukkuri_fast",
+    "one_frame_chance",
+    "unblockable_claim"
+  ]);
+  function isComboCard(cardId) {
+    return COMBO_CARD_IDS.has(cardId);
+  }
+  function isComboBlockedForSide(state, side) {
+    if (state.turnSide === side) {
+      return Boolean(state.comboBlockedActive?.[side]);
+    }
+    return Boolean(state.comboBlockedNext?.[side]);
+  }
+  function isComboTriggered(state, attacker, target) {
+    if (attacker.hp <= 0 || target.hp <= 0) return false;
+    if (attacker.side === target.side) return false;
+    if (!isComboCard(attacker.cardId)) return false;
+    if (attacker.sealed > 0 || (attacker.buffSealed ?? 0) > 0) return false;
+    if (isComboBlockedForSide(state, attacker.side)) return false;
+    const link = state.comboState?.[attacker.side];
+    if (!link) return false;
+    if (link.initiatorUid === attacker.uid) return false;
+    return link.targetUids.includes(target.uid);
+  }
+  function isComboBlockedByCrow(state, attacker, target) {
+    if (attacker.hp <= 0 || target.hp <= 0) return false;
+    if (attacker.side === target.side) return false;
+    if (!isComboCard(attacker.cardId)) return false;
+    if (attacker.sealed > 0 || (attacker.buffSealed ?? 0) > 0) return false;
+    if (!isComboBlockedForSide(state, attacker.side)) return false;
+    const link = state.comboState?.[attacker.side];
+    if (!link) return false;
+    if (link.initiatorUid === attacker.uid) return false;
+    return link.targetUids.includes(target.uid);
+  }
+  function isComboMarkedTarget(state, bySide, targetUid) {
+    const link = state.comboState?.[bySide];
+    if (!link) return false;
+    if (!link.targetUids.includes(targetUid)) return false;
+    return aliveUnits(state, otherSide(bySide)).some((u) => u.uid === targetUid);
+  }
+  function getComboFollowUpUnits(state, side) {
+    const link = state.comboState?.[side];
+    if (!link || isComboBlockedForSide(state, side)) return [];
+    return aliveUnits(state, side).filter(
+      (u) => u.uid !== link.initiatorUid && isComboCard(u.cardId) && u.sealed === 0 && (u.buffSealed ?? 0) === 0
+    );
+  }
+  function canUnitActiveHitTarget(state, attacker, target) {
+    if (attacker.hp <= 0 || target.hp <= 0 || attacker.side === target.side || attacker.sealed > 0) {
+      return false;
+    }
+    const fc = frontCell(attacker);
+    switch (attacker.cardId) {
+      case "onomatopoeia_gamer":
+      case "crow_pigeon_turf":
+      case "dead_button_stick":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech":
+        return target.x === fc.x && target.y === fc.y;
+      case "forgotten_combo_finger":
+      case "crouching_mp":
+      case "jab_spam_man":
+        return manhattan(attacker, target) === 1;
+      case "yukkuri_fast":
+      case "bgm_only_listener":
+      case "chair_scrape_sound":
+        return manhattan(attacker, target) <= 2;
+      case "corner_freeze":
+        return target.x === attacker.x && Math.abs(target.y - attacker.y) >= 1 && Math.abs(target.y - attacker.y) <= 2;
+      case "bad_footsies":
+        return Math.abs(target.x - attacker.x) === 2 && target.y === attacker.y + 2 * frontDir(attacker.side);
+      case "cabinet_ashtray": {
+        const dy = (target.y - attacker.y) * frontDir(attacker.side);
+        return target.x === attacker.x && dy >= 1 && dy <= 2;
+      }
+      default:
+        return getUnitActions(state, attacker).some(
+          (a) => a.type === "ACTIVE" && (a.targetUid === target.uid || a.secondaryTargetUid === target.uid)
+        );
+    }
   }
   function getUnitActions(state, u) {
     if (u.hp <= 0) return [];
@@ -1369,6 +1685,264 @@
         }
         break;
       }
+      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+      case "onomatopoeia_gamer":
+        if (isFrontFoe) {
+          const combo = isComboTriggered(state, u, isFrontFoe);
+          const dmg = combo ? 4 : 2;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: combo ? `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u3010\u9023\u7E4B\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "forgotten_combo_finger":
+        for (const f of adjFoes) {
+          const combo = isComboTriggered(state, u, f);
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `\u6614\u306E\u30B3\u30F3\u30DC\u6307\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF` : `\u6614\u306E\u30B3\u30F3\u30DC\u6307: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+          });
+        }
+        break;
+      case "yukkuri_fast":
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const combo = isComboTriggered(state, u, f);
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "crow_pigeon_turf":
+        if (isFrontFoe) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: `\u30AB\u30E9\u30B9\u3068\u30CF\u30C8: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "bgm_only_listener":
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u653B\u6483\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8`
+          });
+        }
+        break;
+      case "dead_button_stick":
+        if (isFrontFoe) {
+          const dmg = isComboCard(isFrontFoe.cardId) ? 4 : 2;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: `\u30DC\u30BF\u30F3\u6B7B\u30A2\u30B1\u30B3\u30F3: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "crouching_mp":
+        for (const f of adjFoes) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u3057\u3083\u304C\u307F\u4E2DP: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "corner_freeze":
+        for (const f of foes.filter(
+          (foe) => foe.x === u.x && Math.abs(foe.y - u.y) >= 1 && Math.abs(foe.y - u.y) <= 2
+        )) {
+          const isAdj = manhattan(u, f) === 1;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: isAdj ? `\u753B\u9762\u7AEF\u56FA\u307E\u308A: \u96A3\u63A5\u3059\u308B\u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8` : `\u753B\u9762\u7AEF\u56FA\u307E\u308A: \u300C${getCard(f.cardId).name}\u300D\u3092\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "misunderstood_okizeme":
+        for (const d of moveDestinations(state, u)) {
+          for (const f of foes) {
+            if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: f.uid,
+                x: d.x,
+                y: d.y,
+                label: `\u8D77\u304D\u653B\u3081\u8AA4\u89E3\u5BA2\u7A81\u9032: (${d.x + 1},${d.y + 1})\u304B\u3089\u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+              });
+            }
+          }
+        }
+        break;
+      case "one_frame_chance":
+        if (isFrontFoe) {
+          const combo = isComboTriggered(state, u, isFrontFoe);
+          const dmg = combo ? 3 : 2;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: combo ? `1\u30D5\u30EC\u306E\u52DD\u6A5F\u3010\u9023\u7E4B\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `1\u30D5\u30EC\u306E\u52DD\u6A5F: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "jab_spam_man":
+        for (const f of adjFoes) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u5F31\u30D1\u30F3\u30C1\u9023\u6253: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "unblockable_claim":
+        if (isFrontFoe) {
+          const combo = isComboTriggered(state, u, isFrontFoe);
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: combo ? `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3010\u9023\u7E4B\u3011: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+          });
+        }
+        break;
+      case "bad_footsies":
+        for (const dx of [-2, 2]) {
+          const x = u.x + dx;
+          const y = u.y + 2 * frontDir(u.side);
+          if (inBoard(x, y)) {
+            const f = unitAt(state, x, y);
+            if (f && f.side !== u.side) {
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: f.uid,
+                x: f.x,
+                y: f.y,
+                label: `\u8DDD\u96E2\u611F\u30D0\u30B0: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+              });
+            }
+          }
+        }
+        break;
+      case "failed_throw_tech":
+        if (isFrontFoe) {
+          const dmg = isFrontFoe.moveLock > 0 ? 3 : 2;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: isFrontFoe.uid,
+            x: isFrontFoe.x,
+            y: isFrontFoe.y,
+            label: `\u6295\u3052\u629C\u3051\u5931\u6557\u53F3\u624B: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "cabinet_ashtray":
+        for (const f of foes.filter((foe) => {
+          const dy = (foe.y - u.y) * frontDir(u.side);
+          return foe.x === u.x && dy >= 1 && dy <= 2;
+        })) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u5BFE\u6226\u53F0\u306E\u7070\u76BF: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      case "lever_mash_time":
+        for (const ally of allies.filter((a) => a.uid !== u.uid)) {
+          const adjAfterSwap = foes.filter((f) => manhattan(ally, f) === 1);
+          if (adjAfterSwap.length === 0) {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: ally.uid,
+              x: ally.x,
+              y: ally.y,
+              label: `\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3: \u300C${getCard(ally.cardId).name}\u300D\u3068\u4F4D\u7F6E\u5165\u66FF`
+            });
+          } else {
+            for (const foe of adjAfterSwap) {
+              acts.push({
+                type: "ACTIVE",
+                uid: u.uid,
+                targetUid: ally.uid,
+                secondaryTargetUid: foe.uid,
+                x: ally.x,
+                y: ally.y,
+                label: `\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3: \u300C${getCard(ally.cardId).name}\u300D\u3068\u5165\u66FF\u2192\u300C${getCard(foe.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+              });
+            }
+          }
+        }
+        break;
+      case "chair_scrape_sound":
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u6905\u5B50\u3092\u5F15\u304F\u97F3: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+          });
+        }
+        break;
+      case "coin_stack_spectator":
+        for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: a.uid,
+            x: a.x,
+            y: a.y,
+            label: `100\u5186\u7389\u898B\u5B66\u52E2: \u300C${getCard(a.cardId).name}\u300D\u30922\u56DE\u5FA9`
+          });
+        }
+        break;
     }
     return acts;
   }
@@ -1425,7 +1999,32 @@
       kills: { ...state.kills },
       log: [...state.log],
       lastEvents: [],
-      stats: { ...state.stats }
+      comboState: {
+        A: state.comboState?.A ? { ...state.comboState.A, targetUids: [...state.comboState.A.targetUids] } : null,
+        B: state.comboState?.B ? { ...state.comboState.B, targetUids: [...state.comboState.B.targetUids] } : null
+      },
+      comboBlockedActive: {
+        A: Boolean(state.comboBlockedActive?.A),
+        B: Boolean(state.comboBlockedActive?.B)
+      },
+      comboBlockedNext: {
+        A: Boolean(state.comboBlockedNext?.A),
+        B: Boolean(state.comboBlockedNext?.B)
+      },
+      comboChain: {
+        A: state.comboChain?.A ?? 0,
+        B: state.comboChain?.B ?? 0
+      },
+      stats: {
+        karaageHits: state.stats?.karaageHits ?? 0,
+        nekoHits: state.stats?.nekoHits ?? 0,
+        chougouCount: state.stats?.chougouCount ?? 0,
+        curryTransformCount: state.stats?.curryTransformCount ?? 0,
+        comboCount: state.stats?.comboCount ?? 0,
+        comboResetCount: state.stats?.comboResetCount ?? 0,
+        comboCrowBlocks: state.stats?.comboCrowBlocks ?? 0,
+        comboCounterHits: state.stats?.comboCounterHits ?? 0
+      }
     };
   }
   function makePool(expansionIds, lottery, seed) {
@@ -1537,7 +2136,20 @@
       lastEvents: [],
       rngState,
       nextUid: 1,
-      stats: { karaageHits: 0, nekoHits: 0, chougouCount: 0, curryTransformCount: 0 }
+      comboState: { A: null, B: null },
+      comboBlockedActive: { A: false, B: false },
+      comboBlockedNext: { A: false, B: false },
+      comboChain: { A: 0, B: 0 },
+      stats: {
+        karaageHits: 0,
+        nekoHits: 0,
+        chougouCount: 0,
+        curryTransformCount: 0,
+        comboCount: 0,
+        comboResetCount: 0,
+        comboCrowBlocks: 0,
+        comboCounterHits: 0
+      }
     };
   }
   function sideName(state, side) {
@@ -1585,6 +2197,7 @@
         return 0;
       }
     }
+    const crowPassiveReady = u.cardId === "crow_pigeon_turf" && !isPassiveDisabled(u);
     u.hp -= finalAmount;
     const destroyed = u.hp <= 0;
     st.log.push(
@@ -1600,6 +2213,22 @@
       x: u.x,
       y: u.y
     });
+    if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
+      opts.comboTracker.targetUids.add(u.uid);
+    }
+    if (crowPassiveReady) {
+      const enemySide = otherSide(u.side);
+      st.comboBlockedNext[enemySide] = true;
+      st.log.push(`\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u5272\u308A\u8FBC\u307F\uFF01\u6B21\u306E\u76F8\u624B\u624B\u756A\u3001\u6575\u306E\u300E\u9023\u7E4B\u300F\u306F\u767A\u52D5\u3057\u306A\u3044`);
+      st.lastEvents.push({
+        type: "passive_trigger",
+        uid: u.uid,
+        side: u.side,
+        cardId: u.cardId,
+        cardName: getCard(u.cardId).name,
+        effectName: "\u9023\u7E4B\u5272\u308A\u8FBC\u307F\uFF08\u6B21\u624B\u756A\u5C01\u3058\uFF09"
+      });
+    }
     if (destroyed) {
       st.log.push(`\u300C${unitDisplayName(u)}\u300D\u7834\u58CA`);
       if (opts.bySide) {
@@ -1660,7 +2289,7 @@
     }
     checkTrap(st, u);
   }
-  function pushUnit(st, u, dx, dy, kind = "push") {
+  function pushUnit(st, u, dx, dy, kind = "push", comboTracker, bySide) {
     const nx = u.x + dx;
     const ny = u.y + dy;
     if (inBoard(nx, ny) && !unitAt(st, nx, ny)) {
@@ -1680,6 +2309,9 @@
         toY: ny,
         kind
       });
+      if (kind === "push" && comboTracker && bySide && u.side !== bySide) {
+        comboTracker.targetUids.add(u.uid);
+      }
       return true;
     }
     return false;
@@ -1777,13 +2409,71 @@
       toY: opts.toY,
       isThreat: !!card.threat,
       kind,
-      chougou: opts.chougou
+      chougou: opts.chougou,
+      combo: opts.combo,
+      comboCount: opts.comboCount
+    });
+  }
+  function resolveComboActivation(st, u, target, bonusText, tracker) {
+    if (isComboBlockedByCrow(st, u, target)) {
+      st.stats.comboCrowBlocks++;
+      st.log.push(`\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u5272\u308A\u8FBC\u307F\u306B\u3088\u308A\u300C${unitDisplayName(u)}\u300D\u306E\u300E\u9023\u7E4B\u300F\u304C\u4E0D\u767A\uFF01`);
+      return { triggered: false, comboCount: 0, counterUnit: null };
+    }
+    if (!isComboTriggered(st, u, target)) {
+      return { triggered: false, comboCount: 0, counterUnit: null };
+    }
+    st.stats.comboCount++;
+    const nextCount = Math.max(2, (st.comboChain[u.side] || 1) + 1);
+    st.comboChain[u.side] = nextCount;
+    tracker.triggeredCombo = true;
+    st.log.push(`\u3010\u9023\u7E4B ${nextCount}HIT!\u3011\u300C${unitDisplayName(u)}\u300D\u306E\u8FFD\u6483\uFF08${bonusText}\uFF09`);
+    st.lastEvents.push({
+      type: "combo_trigger",
+      uid: u.uid,
+      side: u.side,
+      cardId: u.cardId,
+      cardName: unitDisplayName(u),
+      targetUid: target.uid,
+      targetX: target.x,
+      targetY: target.y,
+      comboCount: nextCount,
+      bonusText
+    });
+    const counterUnit = target.cardId === "crouching_mp" && !isPassiveDisabled(target) ? target : null;
+    return { triggered: true, comboCount: nextCount, counterUnit };
+  }
+  function applyCrouchingMpCounter(st, attacker, counterUnit) {
+    if (!counterUnit || attacker.hp <= 0) return;
+    st.stats.comboCounterHits++;
+    st.log.push(
+      `\u300C\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\u300D\u304C\u300E\u9023\u7E4B\u300F\u306B\u66B4\u308C\u53CD\u6483\uFF01\u300C${unitDisplayName(attacker)}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3057`
+    );
+    st.lastEvents.push({
+      type: "passive_trigger",
+      uid: counterUnit.uid,
+      side: counterUnit.side,
+      cardId: counterUnit.cardId,
+      cardName: getCard(counterUnit.cardId).name,
+      effectName: "\u9023\u7E4B\u53CD\u6483\uFF082\u30C0\u30E1\u8FD4\u3057\uFF09"
+    });
+    applyDamage(st, attacker, 2, "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\uFF08\u53CD\u6483\uFF09", {
+      passive: true,
+      bySide: counterUnit.side
     });
   }
   function executeActive(st, action) {
     const u = findUnit(st, action.uid);
-    if (!u || u.sealed > 0) return;
+    if (!u || u.sealed > 0) return null;
     const target = findUnit(st, action.targetUid);
+    const secondaryTarget = findUnit(st, action.secondaryTargetUid);
+    const eventStartIdx = st.lastEvents.length;
+    const tracker = {
+      initiatorUid: u.uid,
+      initiatorCardId: u.cardId,
+      targetUids: /* @__PURE__ */ new Set(),
+      triggeredCombo: false
+    };
     switch (u.cardId) {
       case "maap":
         if (target && target.side !== u.side) {
@@ -2508,7 +3198,392 @@
           applyDamage(st, target, dmg, "\u8F9B\u3055\u30EC\u30D9\u30EB100\u3092\u983C\u3093\u3067\u7121\u8A00\u306B\u306A\u308B\u7537", { bySide: u.side });
         }
         break;
+      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+      case "onomatopoeia_gamer":
+        if (target && target.side !== u.side) {
+          const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A084\uFF09", tracker);
+          const dmg = comboRes.triggered ? 4 : 2;
+          emitActiveUse(
+            st,
+            u,
+            comboRes.triggered ? `\u9023\u7E4B\u30FB\u64EC\u97F3\u30D5\u30A3\u30CB\u30C3\u30B7\u30E5\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u64EC\u97F3\u5F37\u6253\uFF082\u30C0\u30E1\uFF09",
+            "attack",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              combo: comboRes.triggered,
+              comboCount: comboRes.comboCount || void 0
+            }
+          );
+          applyDamage(st, target, dmg, "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC", { bySide: u.side });
+          if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+        }
+        break;
+      case "forgotten_combo_finger":
+        if (target && target.side !== u.side) {
+          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF", tracker);
+          const dmg = comboRes.triggered ? 2 : 1;
+          emitActiveUse(
+            st,
+            u,
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u8A18\u61B6\u9055\u3044\u30B3\u30F3\u30DC\uFF082\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF0B\u7E1B\uFF09" : "\u624B\u7656\u7A81\u304D\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            "push",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              combo: comboRes.triggered,
+              comboCount: comboRes.comboCount || void 0
+            }
+          );
+          applyDamage(st, target, dmg, "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307", { bySide: u.side });
+          if (target.hp > 0) {
+            const dx = Math.sign(target.x - u.x);
+            const dy = Math.sign(target.y - u.y);
+            pushUnit(st, target, dx, dy, "push");
+            if (comboRes.triggered && target.hp > 0) {
+              target.moveLock = 2;
+              st.lastEvents.push({ type: "status", uid: target.uid, status: "moveLock" });
+            }
+          }
+          if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+        }
+        break;
+      case "yukkuri_fast":
+        if (target && target.side !== u.side) {
+          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF0B\u81EAHP1\u56DE\u5FA9", tracker);
+          const dmg = comboRes.triggered ? 3 : 2;
+          emitActiveUse(
+            st,
+            u,
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u65E9\u53E3\u89E3\u8AAC\uFF083\u30C0\u30E1\uFF0B\u81EA1\u56DE\u5FA9\uFF09" : "\u65E9\u53E3\u5F3E\u5E55\uFF082\u30C0\u30E1\uFF09",
+            "attack",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              combo: comboRes.triggered,
+              comboCount: comboRes.comboCount || void 0
+            }
+          );
+          applyDamage(st, target, dmg, "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09", { bySide: u.side });
+          if (comboRes.triggered) {
+            applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+            if (u.hp > 0) {
+              const before = u.hp;
+              u.hp = Math.min(u.maxhp, u.hp + 1);
+              const healed = u.hp - before;
+              if (healed > 0) {
+                st.log.push(`\u300C${unitDisplayName(u)}\u300D\u56DE\u5FA9 \u6B8BHP${u.hp}`);
+                st.lastEvents.push({
+                  type: "heal",
+                  uid: u.uid,
+                  cardId: u.cardId,
+                  amount: healed,
+                  x: u.x,
+                  y: u.y
+                });
+              }
+            }
+          }
+        }
+        break;
+      case "crow_pigeon_turf":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u7E04\u5F35\u308A\u4E00\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 2, "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044", { bySide: u.side });
+        }
+        break;
+      case "bgm_only_listener":
+        if (target && target.side !== u.side) {
+          const opp = otherSide(u.side);
+          const hadHistory = st.comboState[opp] !== null;
+          emitActiveUse(
+            st,
+            u,
+            hadHistory ? "BGM\u30AB\u30C3\u30C8\uFF081\u30C0\u30E1\uFF0B\u9023\u7E4B\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8\uFF09" : "BGM\u9451\u8CDE\uFF081\u30C0\u30E1\uFF0B\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8\uFF09",
+            "seal",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          applyDamage(st, target, 1, "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA", { bySide: u.side });
+          st.comboState[opp] = null;
+          st.comboChain[opp] = 0;
+          if (hadHistory) {
+            st.stats.comboResetCount++;
+            st.log.push(`\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u304C\u76F8\u624B\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\uFF01\uFF08\u9023\u7E4B\u4E0D\u767A\uFF09`);
+          }
+          st.lastEvents.push({
+            type: "combo_reset",
+            uid: u.uid,
+            side: u.side,
+            clearedSide: opp,
+            hadHistory
+          });
+        }
+        break;
+      case "dead_button_stick":
+        if (target && target.side !== u.side) {
+          const isSpecial = isComboCard(target.cardId);
+          const dmg = isSpecial ? 4 : 2;
+          emitActiveUse(
+            st,
+            u,
+            isSpecial ? "\u9023\u7E4B\u6301\u3061\u7279\u52B9\uFF084\u30C0\u30E1\uFF09" : "\u4E0D\u767A\u30DC\u30BF\u30F3\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            "attack",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          applyDamage(st, target, dmg, "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B", { bySide: u.side });
+        }
+        break;
+      case "crouching_mp":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u3057\u3083\u304C\u307F\u4E2DP\uFF082\u30C0\u30E1\uFF09", "attack", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 2, "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP", { bySide: u.side });
+        }
+        break;
+      case "corner_freeze":
+        if (target && target.side !== u.side) {
+          const isAdj = manhattan(u, target) === 1;
+          const dmg = isAdj ? 2 : 1;
+          emitActiveUse(
+            st,
+            u,
+            isAdj ? "\u753B\u9762\u7AEF\u56FA\u3081\uFF08\u96A3\u63A52\u30C0\u30E1\uFF09" : "\u753B\u9762\u7AEF\u5F15\u304D\u5BC4\u305B\uFF08\u5F15\u5BC4\uFF0B1\u30C0\u30E1\uFF09",
+            isAdj ? "attack" : "pull",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          applyDamage(st, target, dmg, "\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u3060\u3051\u306E\u6642\u9593", { bySide: u.side });
+          if (target.hp > 0 && !isAdj) {
+            pushUnit(st, target, 0, target.y < u.y ? 1 : -1, "pull");
+          }
+        }
+        break;
+      case "misunderstood_okizeme":
+        if (action.x !== void 0 && action.y !== void 0 && target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u8AA4\u89E3\u8D77\u304D\u653B\u3081\u7A81\u9032\uFF08\u79FB\u52D5\uFF0B1\u30C0\u30E1\uFF09", "rush", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          moveUnitTo(st, u, action.x, action.y);
+          if (u.hp > 0) {
+            applyDamage(st, target, 1, "\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2", { bySide: u.side });
+          }
+        }
+        break;
+      case "one_frame_chance":
+        if (target && target.side !== u.side) {
+          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF08\u8A083\uFF09", tracker);
+          const dmg = comboRes.triggered ? 3 : 2;
+          emitActiveUse(
+            st,
+            u,
+            comboRes.triggered ? "\u9023\u7E4B\u30FB1\u30D5\u30EC\u78BA\u5B9A\u53CD\u6483\uFF083\u30C0\u30E1\uFF09" : "1\u30D5\u30EC\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09",
+            "attack",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              combo: comboRes.triggered,
+              comboCount: comboRes.comboCount || void 0
+            }
+          );
+          applyDamage(st, target, dmg, "1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F", { bySide: u.side });
+          if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+        }
+        break;
+      case "jab_spam_man":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u5F31\u30D1\u30F3\u30C1\u9023\u6253\uFF082\u30C0\u30E1\uFF09", "attack", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 2, "\u5F31\u30D1\u30F3\u30C1\u9023\u6253\u3067\u52DD\u3064\u7537", { bySide: u.side });
+        }
+        break;
+      case "unblockable_claim":
+        if (target && target.side !== u.side) {
+          const comboRes = resolveComboActivation(st, u, target, "\u8FFD\u52A01\u30DE\u30B9\u62BC\u51FA\uFF08\u8A082\u30DE\u30B9\uFF09", tracker);
+          emitActiveUse(
+            st,
+            u,
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF081\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u51FA\uFF09" : "\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            "push",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              combo: comboRes.triggered,
+              comboCount: comboRes.comboCount || void 0
+            }
+          );
+          applyDamage(st, target, 1, "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09", { bySide: u.side });
+          if (target.hp > 0) {
+            const moved1 = pushUnit(st, target, 0, frontDir(u.side), "push");
+            if (comboRes.triggered && moved1 && target.hp > 0) {
+              pushUnit(st, target, 0, frontDir(u.side), "push");
+            }
+          }
+          if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+        }
+        break;
+      case "bad_footsies":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u30D0\u30B0\u5DEE\u3057\u5408\u3044\uFF08\u659C\u3081\u524D2\u30DE\u30B92\u30C0\u30E1\uFF09", "attack", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 2, "\u5DEE\u3057\u5408\u3044\u306E\u8DDD\u96E2\u611F\u304C\u30D0\u30B0\u3063\u3066\u308B\u4EBA", { bySide: u.side });
+        }
+        break;
+      case "failed_throw_tech":
+        if (target && target.side !== u.side) {
+          const isSpecial = target.moveLock > 0;
+          const dmg = isSpecial ? 3 : 2;
+          emitActiveUse(
+            st,
+            u,
+            isSpecial ? "\u62D8\u675F\u7279\u52B9\uFF083\u30C0\u30E1\uFF09" : "\u6295\u3052\u629C\u3051\u53F3\u624B\uFF082\u30C0\u30E1\uFF09",
+            "attack",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          applyDamage(st, target, dmg, "\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B", { bySide: u.side });
+        }
+        break;
+      case "cabinet_ashtray":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u7070\u76BF\u8D8A\u3057\u727D\u5236\uFF081\u30C0\u30E1\uFF09", "attack", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 1, "\u5BFE\u6226\u53F0\u306E\u7070\u76BF", { bySide: u.side });
+        }
+        break;
+      case "lever_mash_time":
+        if (target && target.side === u.side && target.uid !== u.uid) {
+          emitActiveUse(
+            st,
+            u,
+            secondaryTarget ? "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u5165\u66FF\uFF08\u4F4D\u7F6E\u5165\u66FF\uFF0B\u96A3\u63A51\u30C0\u30E1\uFF09" : "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u5165\u66FF\uFF08\u5473\u65B9\u4F4D\u7F6E\u5165\u66FF\uFF09",
+            "swap",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          const ux = u.x;
+          const uy = u.y;
+          const tx = target.x;
+          const ty = target.y;
+          u.x = tx;
+          u.y = ty;
+          target.x = ux;
+          target.y = uy;
+          st.lastEvents.push({
+            type: "swap",
+            uidA: u.uid,
+            uidB: target.uid,
+            ax: u.x,
+            ay: u.y,
+            bx: target.x,
+            by: target.y
+          });
+          checkTrap(st, u);
+          checkTrap(st, target);
+          if (u.hp > 0 && secondaryTarget && secondaryTarget.hp > 0 && secondaryTarget.side !== u.side) {
+            if (manhattan(u, secondaryTarget) === 1) {
+              applyDamage(st, secondaryTarget, 1, "\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593", {
+                bySide: u.side
+              });
+            }
+          }
+        }
+        break;
+      case "chair_scrape_sound":
+        if (target && target.side !== u.side) {
+          emitActiveUse(st, u, "\u6905\u5B50\u5F15\u304D\u885D\u6483\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09", "push", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          applyDamage(st, target, 1, "\u8CA0\u3051\u305F\u3042\u3068\u306B\u6905\u5B50\u3092\u5F15\u304F\u97F3", { bySide: u.side });
+          if (target.hp > 0) {
+            const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+            const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+            pushUnit(st, target, dx, dy, "push");
+          }
+        }
+        break;
+      case "coin_stack_spectator":
+        if (target && target.side === u.side && target.uid !== u.uid) {
+          emitActiveUse(st, u, "100\u5186\u7389\u5FDC\u63F4\uFF08\u5473\u65B92\u56DE\u5FA9\uFF09", "heal", {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y
+          });
+          const before = target.hp;
+          target.hp = Math.min(target.maxhp, target.hp + 2);
+          const healed = target.hp - before;
+          st.log.push(`\u300C${unitDisplayName(target)}\u300D\u56DE\u5FA9 \u6B8BHP${target.hp}`);
+          if (healed > 0) {
+            st.lastEvents.push({
+              type: "heal",
+              uid: target.uid,
+              cardId: target.cardId,
+              amount: healed,
+              x: target.x,
+              y: target.y
+            });
+          }
+        }
+        break;
     }
+    const enemySide = otherSide(u.side);
+    for (let i = eventStartIdx; i < st.lastEvents.length; i++) {
+      const ev = st.lastEvents[i];
+      if (ev.type === "damage" && ev.amount > 0) {
+        if (ev.source === "\u3086\u8650\u306E\u6ABB" || ev.source === "\u7D66\u98DF\u306E\u30AB\u30EC\u30FC\u306E\u306B\u304A\u3044\u304C\u3059\u308B\u5ECA\u4E0B") continue;
+        const victim = st.units.find((x) => x.uid === ev.uid);
+        if (victim && victim.side === enemySide) {
+          tracker.targetUids.add(victim.uid);
+        }
+      } else if (ev.type === "push" && ev.kind === "push") {
+        const victim = st.units.find((x) => x.uid === ev.uid);
+        if (victim && victim.side === enemySide) {
+          tracker.targetUids.add(victim.uid);
+        }
+      }
+    }
+    return tracker;
   }
   function reduceGame(state, action) {
     if (action.type === "DRAFT_PICK") {
@@ -2611,6 +3686,7 @@
       const matchesLegal = legalActives.some((a) => {
         if (a.uid !== action.uid) return false;
         if ((a.targetUid ?? void 0) !== (action.targetUid ?? void 0)) return false;
+        if ((a.secondaryTargetUid ?? void 0) !== (action.secondaryTargetUid ?? void 0)) return false;
         if (a.targetUid === void 0) {
           if (action.x !== void 0 && a.x !== action.x) return false;
           if (action.y !== void 0 && a.y !== action.y) return false;
@@ -2618,7 +3694,7 @@
             return false;
           }
         } else {
-          if (origUnit.cardId === "neko" || origUnit.cardId === "empty_retort") {
+          if (origUnit.cardId === "neko" || origUnit.cardId === "empty_retort" || origUnit.cardId === "misunderstood_okizeme") {
             if (a.x !== action.x || a.y !== action.y) return false;
           } else {
             if (action.x !== void 0 && a.x !== void 0 && a.x !== action.x) return false;
@@ -2639,6 +3715,7 @@
     }
     const st = cloneState(state);
     st.log.push(`[R${st.round} ${sideName(st, currentSide)}] ${action.label}`);
+    let turnComboTracker = null;
     if (action.type === "MOVE") {
       const u = findUnit(st, action.uid);
       if (!u || u.side !== currentSide) return state;
@@ -2646,7 +3723,7 @@
     } else if (action.type === "ACTIVE") {
       const u = findUnit(st, action.uid);
       if (!u || u.side !== currentSide) return state;
-      executeActive(st, action);
+      turnComboTracker = executeActive(st, action);
     } else if (action.type === "DEPLOY") {
       const reserveId = st.reserve[currentSide];
       const expectedY = backRow(currentSide);
@@ -2694,6 +3771,24 @@
       });
     }
     st.turnCount++;
+    const survivingTargets = turnComboTracker ? [...turnComboTracker.targetUids].filter(
+      (uid) => st.units.some((u) => u.uid === uid && u.hp > 0)
+    ) : [];
+    if (turnComboTracker && survivingTargets.length > 0) {
+      st.comboState[currentSide] = {
+        initiatorUid: turnComboTracker.initiatorUid,
+        initiatorCardId: turnComboTracker.initiatorCardId,
+        targetUids: survivingTargets,
+        turnCount: st.turnCount
+      };
+      if (!turnComboTracker.triggeredCombo) {
+        st.comboChain[currentSide] = 1;
+      }
+    } else {
+      st.comboState[currentSide] = null;
+      st.comboChain[currentSide] = 0;
+    }
+    st.comboBlockedActive[currentSide] = false;
     if (checkWin(st)) return st;
     for (const u of aliveUnits(st, currentSide).filter((a) => a.cardId === "sasaki")) {
       if (u.y === CENTER_ROW) {
@@ -2739,6 +3834,8 @@
       }
     }
     st.turnSide = otherSide(currentSide);
+    st.comboBlockedActive[st.turnSide] = st.comboBlockedNext[st.turnSide];
+    st.comboBlockedNext[st.turnSide] = false;
     for (const u of aliveUnits(st, st.turnSide)) {
       if (u.sealed > 0) u.sealed--;
       if (u.buffSealed && u.buffSealed > 0) u.buffSealed--;
@@ -2824,12 +3921,55 @@
   function isFormationPartner(cardId) {
     return isChougouCard(cardId) || cardId === "turmeric" || cardId === "burnt_onion";
   }
+  var COMBO_INITIATOR_IDS = /* @__PURE__ */ new Set([
+    "misunderstood_okizeme",
+    "chair_scrape_sound",
+    "corner_freeze",
+    "lever_mash_time",
+    "bgm_only_listener",
+    "bad_footsies",
+    "cabinet_ashtray",
+    "yukkuri_fast",
+    "forgotten_combo_finger",
+    "unblockable_claim",
+    "neko",
+    "wani",
+    "celebu",
+    "kisei",
+    "uyu",
+    "fukujinzuke",
+    "free_naan",
+    "empty_retort",
+    "water_drinker",
+    "instant_coffee"
+  ]);
+  function isComboInitiatorCard(cardId) {
+    return COMBO_INITIATOR_IDS.has(cardId);
+  }
+  function canActiveHitPos(state, attacker, destX, destY) {
+    if (attacker.hp <= 0 || attacker.sealed > 0) return false;
+    const fakeTarget = {
+      uid: "__probe__",
+      cardId: "jab_spam_man",
+      side: otherSide(attacker.side),
+      x: destX,
+      y: destY,
+      hp: 4,
+      maxhp: 4,
+      charged: false,
+      sealed: 0,
+      moveLock: 0,
+      centerCount: 0
+    };
+    return canUnitActiveHitTarget(state, attacker, fakeTarget);
+  }
   function chooseCpuDraftPick(state) {
     const rand = makeCpuRng(state, 4369 + state.pool.length * 37);
     const myPicks = state.picks[state.pickTurn];
-    const enemyThreats = state.picks[otherSide(state.pickTurn)].filter(
-      (p) => getCard(p).threat
-    );
+    const oppPicks = state.picks[otherSide(state.pickTurn)];
+    const enemyThreats = oppPicks.filter((p) => getCard(p).threat);
+    const enemyHasCombo = oppPicks.some((p) => isComboCard(p));
+    const myHasCombo = myPicks.some((p) => isComboCard(p));
     const hasChougouPick = myPicks.some((p) => isChougouCard(p));
     const hasTurmericRice = myPicks.includes("turmeric_rice");
     const hasTurmeric = myPicks.includes("turmeric");
@@ -2841,6 +3981,12 @@
       if (id === "turmeric" && hasChougouPick) s += 4;
       if (id === "turmeric" && hasTurmericRice) s += 4;
       if (id === "turmeric_rice" && hasTurmeric) s += 4;
+      if (myHasCombo && isComboInitiatorCard(id)) s += 3.5;
+      if (myHasCombo && isComboCard(id)) s += 2.5;
+      if (enemyHasCombo && (id === "bgm_only_listener" || id === "crow_pigeon_turf" || id === "dead_button_stick" || id === "crouching_mp")) {
+        s += 4.5;
+      }
+      if (id === "failed_throw_tech" && myPicks.includes("forgotten_combo_finger")) s += 3;
       s += rand() * 4;
       return { id, s };
     });
@@ -2871,11 +4017,14 @@
       const c = getCard(cid);
       let sc = c.hp * 1.1 + rand() * 3.5;
       if (c.threat) sc += 3.5;
-      if (cid === "doctor" || cid === "sweet_lassi") sc -= 5;
+      if (cid === "doctor" || cid === "sweet_lassi" || cid === "coin_stack_spectator") sc -= 5;
       if (cid === "turmeric" && picks.some((p) => p !== cid && isChougouCard(p))) sc += 3;
+      if (isComboCard(cid) && picks.some((p) => p !== cid && isComboInitiatorCard(p))) sc += 2.5;
+      if (isComboInitiatorCard(cid) && picks.some((p) => p !== cid && isComboCard(p))) sc += 2.5;
       if (enemy.length > 0) {
         if ((c.counters || []).some((t) => enemy.some((u) => u.cardId === t))) sc += 7;
         if ((cid === "soutou" || cid === "rakkyo") && !enemy.some((u) => u.hp >= 6 || u.cardId === "turmeric_rice")) sc -= 3;
+        if (cid === "dead_button_stick" && !enemy.some((u) => isComboCard(u.cardId))) sc -= 2.5;
         if (c.threat && enemy.some((u) => (getCard(u.cardId).counters || []).includes(cid))) {
           sc -= 2.5;
         }
@@ -2886,7 +4035,7 @@
     });
     starterScored.sort((a, b) => b.sc - a.sc);
     const starters = [starterScored[0].cid, starterScored[1].cid];
-    const wantsAdjacentStart = starters.some((cid) => isFormationPartner(cid));
+    const wantsAdjacentStart = starters.some((cid) => isFormationPartner(cid)) || starters.some((cid) => isComboCard(cid)) && starters.some((cid) => isComboInitiatorCard(cid));
     if (enemy.length > 0) {
       const cols2 = [0, 1, 2];
       const used = /* @__PURE__ */ new Set();
@@ -2966,8 +4115,15 @@
       else if (anyDamaged) s += 6;
       if ((c.counters || []).some((t) => foes.some((f) => f.cardId === t))) s += 5;
       if (sasakiCenterThreat) s += 16;
-      if ((act.cardId === "doctor" || act.cardId === "sweet_lassi") && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
+      if ((act.cardId === "doctor" || act.cardId === "sweet_lassi" || act.cardId === "coin_stack_spectator") && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
       if (act.cardId === "sasaki" && state.round >= 2) s += 8;
+      const opp = otherSide(side);
+      if (state.comboState?.[opp] && (act.cardId === "bgm_only_listener" || act.cardId === "crow_pigeon_turf")) {
+        s += 7;
+      }
+      if (isComboCard(act.cardId) && myAlive.some((u) => isComboInitiatorCard(u.cardId))) {
+        s += 4;
+      }
     }
     if (erosionDamageAt(state.round, act.x, act.y) > 0) {
       s -= myAlive.length <= 1 ? 6 : 14;
@@ -3002,6 +4158,13 @@
     const foes = aliveUnits(state, otherSide(side));
     if (difficulty === "normal") {
       const myAlive2 = aliveUnits(state, side);
+      const opp = otherSide(side);
+      const oppComboLink = state.comboState?.[opp] ?? null;
+      const oppFollowUps = getComboFollowUpUnits(state, opp);
+      const myComboUnits = myAlive2.filter((a) => isComboCard(a.cardId) && a.sealed === 0 && (a.buffSealed ?? 0) === 0);
+      const enemyCrowBlocksNext = foes.some(
+        (f) => f.cardId === "crow_pigeon_turf" && !isPassiveDisabled(f)
+      );
       let best = acts[0];
       let bestScore = -1e9;
       for (const act of acts) {
@@ -3014,6 +4177,23 @@
           if (u.cardId === "sasaki" && act.y === CENTER_ROW) s += 25;
           if (u.cardId === "ham" && foes.some((f) => Math.abs(f.x - act.x) + Math.abs(f.y - act.y) >= 3)) {
             s += 6;
+          }
+          if (oppComboLink && oppComboLink.targetUids.includes(u.uid) && oppFollowUps.length > 0) {
+            const currentlyInDanger = oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, u));
+            const destInDanger = oppFollowUps.some((f) => canActiveHitPos(state, f, act.x, act.y));
+            if (currentlyInDanger && !destInDanger) {
+              s += 28;
+              if (u.hp <= 4 || getCard(u.cardId).threat) s += 10;
+              if (u.cardId === "crouching_mp" && !isPassiveDisabled(u)) s -= 12;
+            } else if (!currentlyInDanger && destInDanger) {
+              s -= 18;
+            }
+          }
+          if (isComboCard(u.cardId) && state.comboState?.[side] && state.comboState[side].initiatorUid !== u.uid && !isComboBlockedForSide(state, side)) {
+            const markedFoes = foes.filter((f) => state.comboState[side].targetUids.includes(f.uid));
+            for (const mf of markedFoes) {
+              if (manhattan({ x: act.x, y: act.y }, mf) < manhattan(u, mf)) s += 5;
+            }
           }
           const destAdjAllies = myAlive2.filter(
             (a) => a.uid !== u.uid && manhattan({ x: act.x, y: act.y }, a) === 1
@@ -3080,6 +4260,73 @@
             if (isFormationPartner(t.cardId) || t.cardId === "hard_rice" || t.charged) {
               s += 8;
             }
+          }
+          const effectiveTarget = u.cardId === "lever_mash_time" && act.secondaryTargetUid ? state.units.find((unit) => unit.uid === act.secondaryTargetUid) : t;
+          if (u.cardId === "coin_stack_spectator") {
+            s += 6;
+          }
+          if (u.cardId === "lever_mash_time") {
+            if (effectiveTarget && effectiveTarget.side !== side) {
+              s += 10;
+              if (effectiveTarget.hp <= 1) s += 24;
+            } else {
+              if (t && oppComboLink && oppComboLink.targetUids.includes(t.uid) && oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, t))) {
+                s += 18;
+              } else {
+                s -= 6;
+              }
+            }
+          }
+          if (t && t.side !== side && isComboTriggered(state, u, t)) {
+            s += 24;
+            if (u.cardId === "onomatopoeia_gamer") s += 10;
+            else if (u.cardId === "forgotten_combo_finger" || u.cardId === "yukkuri_fast") s += 8;
+            else if (u.cardId === "one_frame_chance") s += 6;
+            if (t.cardId === "crouching_mp" && !isPassiveDisabled(t)) {
+              if (u.hp <= 2 && t.hp > 4) s -= 24;
+              else s -= 11;
+            }
+          }
+          if (effectiveTarget && effectiveTarget.side !== side && !isComboTriggered(state, u, effectiveTarget) && !isComboBlockedForSide(state, side)) {
+            const otherComboAllies = myComboUnits.filter((a) => a.uid !== u.uid);
+            if (otherComboAllies.length > 0) {
+              const isTargetCrow = effectiveTarget.cardId === "crow_pigeon_turf" && !isPassiveDisabled(effectiveTarget);
+              const inAllyFollowUpRange = otherComboAllies.some((a) => canUnitActiveHitTarget(state, a, effectiveTarget));
+              if (inAllyFollowUpRange && !isTargetCrow && effectiveTarget.hp > 1) {
+                s += 12;
+              } else if (!isTargetCrow && effectiveTarget.hp > 1 && otherComboAllies.some((a) => manhattan(a, effectiveTarget) <= 2)) {
+                s += 5;
+              } else if (isTargetCrow && enemyCrowBlocksNext && effectiveTarget.hp > 2) {
+                s -= 4;
+              }
+            }
+          }
+          if (u.cardId === "bgm_only_listener" && oppComboLink && oppFollowUps.length > 0) {
+            const anyAllyInDanger = oppComboLink.targetUids.some((uid) => {
+              const ally = myAlive2.find((a) => a.uid === uid);
+              return ally ? oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, ally)) : false;
+            });
+            s += anyAllyInDanger ? 40 : 22;
+          }
+          if (t && t.side !== side && oppComboLink && oppFollowUps.some((f) => f.uid === t.uid)) {
+            const threatensMarked = oppComboLink.targetUids.some((uid) => {
+              const ally = myAlive2.find((a) => a.uid === uid);
+              return ally ? canUnitActiveHitTarget(state, t, ally) : false;
+            });
+            if (threatensMarked) {
+              s += 14;
+              if (u.cardId === "kisei" || u.cardId === "water_drinker") s += 14;
+              if (u.cardId === "maap" || u.cardId === "celebu" || u.cardId === "fukujinzuke" || u.cardId === "chair_scrape_sound" || u.cardId === "forgotten_combo_finger" || u.cardId === "unblockable_claim" || u.cardId === "wani" || u.cardId === "free_naan" || u.cardId === "corner_freeze") {
+                s += 10;
+              }
+            }
+          }
+          if (u.cardId === "dead_button_stick" && t && isComboCard(t.cardId)) {
+            s += 16;
+          } else if (u.cardId === "failed_throw_tech" && t && t.moveLock > 0) {
+            s += 10;
+          } else if (u.cardId === "misunderstood_okizeme" && act.x !== void 0 && act.y !== void 0) {
+            if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
           }
         } else if (act.type === "DEPLOY") {
           s += scoreDeployAction(state, side, act);
@@ -3585,16 +4832,16 @@
     return (c.keywords ?? []).includes(kw);
   }
   function isMeleeCard(c) {
-    if (c.id === "karaage" || c.id === "neko" || c.id === "dangan" || c.id === "maap" || c.id === "spice_100" || c.id === "empty_retort" || c.id === "garam_masala" || c.id === "wrong_ratio" || c.id === "hard_rice" || c.id === "spicy_thali") {
+    if (c.id === "karaage" || c.id === "neko" || c.id === "dangan" || c.id === "maap" || c.id === "spice_100" || c.id === "empty_retort" || c.id === "garam_masala" || c.id === "wrong_ratio" || c.id === "hard_rice" || c.id === "spicy_thali" || c.id === "onomatopoeia_gamer" || c.id === "forgotten_combo_finger" || c.id === "misunderstood_okizeme" || c.id === "jab_spam_man" || c.id === "one_frame_chance" || c.id === "crouching_mp") {
       return true;
     }
     return (c.move === "orth" || c.move === "jump") && (c.hp >= 5 || hasKeyword(c, "\u7A81\u9032"));
   }
   function isSpecialCard(c) {
-    return c.id === "sasaki" || c.id === "turmeric_rice" || c.id === "turmeric" || c.id === "ham" || c.id === "taakaku" || c.id === "nafuda" || hasKeyword(c, "\u7279\u6B8A\u52DD\u5229") || hasKeyword(c, "\u5909\u8EAB") || hasKeyword(c, "\u30C1\u30E3\u30FC\u30B8");
+    return c.id === "sasaki" || c.id === "turmeric_rice" || c.id === "turmeric" || c.id === "ham" || c.id === "taakaku" || c.id === "nafuda" || isComboCard(c.id) || hasKeyword(c, "\u7279\u6B8A\u52DD\u5229") || hasKeyword(c, "\u5909\u8EAB") || hasKeyword(c, "\u30C1\u30E3\u30FC\u30B8") || hasKeyword(c, "\u9023\u7E4B");
   }
   function isControlCard(c) {
-    return c.id === "ori" || c.id === "school_corridor" || c.id === "celebu" || c.id === "kekkai" || c.id === "ishi" || c.id === "doctor" || c.id === "sweet_lassi" || c.id === "burnt_onion" || c.id === "taakaku" || c.id === "big_naan" || c.id === "second_day_pot" || c.id === "instant_coffee" || c.id === "fukujinzuke" || c.id === "kisei" || c.move === "none" || hasKeyword(c, "\u7F60") || hasKeyword(c, "\u62BC\u3057\u51FA\u3057") || hasKeyword(c, "\u56DE\u5FA9") || hasKeyword(c, "\u5C01\u3058") || hasKeyword(c, "\u79FB\u52D5\u4E0D\u53EF");
+    return c.id === "ori" || c.id === "school_corridor" || c.id === "celebu" || c.id === "kekkai" || c.id === "ishi" || c.id === "doctor" || c.id === "sweet_lassi" || c.id === "burnt_onion" || c.id === "taakaku" || c.id === "big_naan" || c.id === "second_day_pot" || c.id === "instant_coffee" || c.id === "fukujinzuke" || c.id === "kisei" || c.id === "crow_pigeon_turf" || c.id === "bgm_only_listener" || c.id === "cabinet_ashtray" || c.id === "chair_scrape_sound" || c.id === "coin_stack_spectator" || c.move === "none" || hasKeyword(c, "\u7F60") || hasKeyword(c, "\u62BC\u3057\u51FA\u3057") || hasKeyword(c, "\u56DE\u5FA9") || hasKeyword(c, "\u5C01\u3058") || hasKeyword(c, "\u79FB\u52D5\u4E0D\u53EF");
   }
   function isCounterCard(c) {
     return c.counters && c.counters.length > 0 || hasKeyword(c, "\u5C01\u3058") || hasKeyword(c, "\u7279\u52B9");
@@ -3808,7 +5055,7 @@
         s += persona === "counter" ? 11 : 5;
       }
       if (sasakiCenterThreat) s += 18;
-      if ((act.cardId === "doctor" || act.cardId === "sweet_lassi") && myAlive.some((u) => u.maxhp - u.hp >= 2)) {
+      if ((act.cardId === "doctor" || act.cardId === "sweet_lassi" || act.cardId === "coin_stack_spectator") && myAlive.some((u) => u.maxhp - u.hp >= 2)) {
         s += persona === "control" || persona === "formation" ? 13 : 9;
       }
       if (act.cardId === "sasaki" && state.round >= 2) {
@@ -3992,9 +5239,46 @@
           if (persona === "counter") pMod += 9;
         }
       } else if ((u.cardId === "water_drinker" || u.cardId === "kisei") && t) {
-        if (isFormationPartner2(t.cardId) || t.cardId === "hard_rice" || t.charged || t.cardId === "sasaki") {
+        if (isFormationPartner2(t.cardId) || t.cardId === "hard_rice" || t.charged || t.cardId === "sasaki" || isComboCard(t.cardId)) {
           tactical += 9;
           if (persona === "counter" || persona === "control") pMod += 9;
+        }
+      }
+      const opp = otherSide(side);
+      const oppComboLink = state.comboState?.[opp] ?? null;
+      const oppFollowUps = getComboFollowUpUnits(state, opp);
+      if (t && t.side !== side && isComboTriggered(state, u, t)) {
+        tactical += 24;
+        if (persona === "melee" || persona === "special" || persona === "threat") pMod += 10;
+        if (t.cardId === "crouching_mp" && !isPassiveDisabled(t)) {
+          tactical -= u.hp <= 2 ? 22 : 10;
+        }
+      }
+      if (u.cardId === "bgm_only_listener" && oppComboLink && oppFollowUps.length > 0) {
+        tactical += 32;
+        if (persona === "counter" || persona === "control") pMod += 12;
+      }
+      if (u.cardId === "dead_button_stick" && t && isComboCard(t.cardId)) {
+        tactical += 16;
+        if (persona === "counter") pMod += 10;
+      }
+      if (u.cardId === "failed_throw_tech" && t && t.moveLock > 0) {
+        tactical += 10;
+      }
+      if (u.cardId === "coin_stack_spectator") {
+        tactical += 6;
+        if (persona === "control" || persona === "formation") pMod += 7;
+      }
+      if (u.cardId === "lever_mash_time") {
+        if (act.secondaryTargetUid) tactical += 11;
+        else tactical -= 5;
+      }
+      if (t && t.side !== side && !isComboTriggered(state, u, t) && !isComboBlockedForSide(state, side)) {
+        const otherComboAllies = myAlive.filter(
+          (a) => a.uid !== u.uid && isComboCard(a.cardId) && a.sealed === 0 && (a.buffSealed ?? 0) === 0
+        );
+        if (otherComboAllies.length > 0 && !(t.cardId === "crow_pigeon_turf" && !isPassiveDisabled(t)) && otherComboAllies.some((a) => canUnitActiveHitTarget(state, a, t))) {
+          tactical += 11;
         }
       }
     } else if (act.type === "DEPLOY") {
@@ -4616,8 +5900,21 @@
       }
       case "koban":
         return `<ellipse cx="${cx}" cy="${cy}" rx="${(r * 0.86).toFixed(1)}" ry="${r.toFixed(1)}" class="md-large-silhouette"/>`;
-      case "kifuda":
-        return `<rect x="${(cx - r * 0.78).toFixed(1)}" y="${(cy - r).toFixed(1)}" width="${(r * 1.56).toFixed(1)}" height="${(r * 2).toFixed(1)}" rx="2" class="md-large-silhouette"/>`;
+      case "kifuda": {
+        const w = r * 0.84;
+        const ch = r * 0.34;
+        const pts = [
+          [cx - w + ch, cy - r],
+          [cx + w - ch, cy - r],
+          [cx + w, cy - r + ch],
+          [cx + w, cy + r - ch * 0.5],
+          [cx + w - ch * 0.5, cy + r],
+          [cx - w + ch * 0.5, cy + r],
+          [cx - w, cy + r - ch * 0.5],
+          [cx - w, cy - r + ch]
+        ].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+        return `<polygon points="${pts}" class="md-large-silhouette"/>`;
+      }
       case "fan": {
         const d = `M ${cx} ${cy + r * 0.9} L ${cx - r * 0.95} ${cy - r * 0.35} A ${r * 1.25} ${r * 1.25} 0 0 1 ${cx + r * 0.95} ${cy - r * 0.35} Z`;
         return `<path d="${d}" class="md-large-silhouette"/>`;
@@ -4781,7 +6078,13 @@
       case "dangan":
       case "wrong_ratio":
       case "big_naan":
-      case "garam_masala": {
+      case "garam_masala":
+      case "onomatopoeia_gamer":
+      case "crow_pigeon_turf":
+      case "dead_button_stick":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech": {
         addCell(rangeCells, fc.x, fc.y);
         return {
           rangeCells,
@@ -4827,7 +6130,10 @@
       case "rakkyo":
       case "hard_rice":
       case "turmeric":
-      case "spice_100": {
+      case "spice_100":
+      case "forgotten_combo_finger":
+      case "crouching_mp":
+      case "jab_spam_man": {
         for (const [dx, dy] of [
           [1, 0],
           [-1, 0],
@@ -4882,10 +6188,27 @@
           isAoe: false
         };
       }
+      case "corner_freeze": {
+        for (const dy of [-2, -1, 1, 2]) {
+          addCell(rangeCells, u.x, u.y + dy);
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "col_and_adj",
+          shapeLabel: "\u540C\u52172\u30DE\u30B9\u4EE5\u5185",
+          isAoe: false
+        };
+      }
       case "kisei":
       case "fukujinzuke":
       case "water_drinker":
-      case "instant_coffee": {
+      case "instant_coffee":
+      case "yukkuri_fast":
+      case "bgm_only_listener":
+      case "chair_scrape_sound": {
         for (let y = 0; y < BOARD_H; y++) {
           for (let x = 0; x < BOARD_W; x++) {
             const d = manhattan(u, { x, y });
@@ -4903,7 +6226,8 @@
         };
       }
       case "neko":
-      case "empty_retort": {
+      case "empty_retort":
+      case "misunderstood_okizeme": {
         const dests = moveDestinations(st, u);
         for (const d of dests) {
           addCell(rangeCells, d.x, d.y);
@@ -4930,7 +6254,8 @@
           isAoe: false
         };
       }
-      case "uyu": {
+      case "uyu":
+      case "bad_footsies": {
         for (const dx of [-2, 2]) {
           addCell(rangeCells, u.x + dx, u.y + 2 * dir);
         }
@@ -4963,6 +6288,32 @@
           isAoe: false
         };
       }
+      case "lever_mash_time": {
+        for (const ally of allies.filter((a) => a.uid !== u.uid)) {
+          addCell(rangeCells, ally.x, ally.y);
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1]
+          ]) {
+            const sx = ally.x + dx;
+            const sy = ally.y + dy;
+            if (inBoard(sx, sy) && !(sx === u.x && sy === u.y)) {
+              addCell(rushStrikeCells, sx, sy);
+            }
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "swap",
+          shapeLabel: "\u5473\u65B9\u3068\u5165\u66FF\uFF0B\u96A3\u63A51\u30C0\u30E1",
+          isAoe: false
+        };
+      }
       case "ori":
       case "school_corridor": {
         for (let y = 0; y < BOARD_H; y++) {
@@ -4983,7 +6334,8 @@
         };
       }
       case "doctor":
-      case "sweet_lassi": {
+      case "sweet_lassi":
+      case "coin_stack_spectator": {
         for (const a of allies.filter((ally) => ally.uid !== u.uid)) {
           addCell(rangeCells, a.x, a.y);
         }
@@ -4999,7 +6351,8 @@
       }
       case "ishi":
       case "second_day_pot":
-      case "burnt_onion": {
+      case "burnt_onion":
+      case "cabinet_ashtray": {
         for (const dist of [1, 2]) {
           addCell(rangeCells, u.x, u.y + dist * dir);
         }
@@ -5038,10 +6391,12 @@
     } else if (enemy.cardId === "ham" && !enemy.charged) {
       statusNote = "\u672A\u30C1\u30E3\u30FC\u30B8\uFF08\u6B21\u624B\u756A\u306F\u6E9C\u3081\u306E\u307F\u30FB\u6E9C\u3081\u5F8C\u5C04\u7A0B\u3092\u8868\u793A\uFF09";
       for (const k of geom.rangeCells) attackCells.add(k);
-    } else if (enemy.cardId === "neko" || enemy.cardId === "empty_retort") {
+    } else if (enemy.cardId === "neko" || enemy.cardId === "empty_retort" || enemy.cardId === "misunderstood_okizeme") {
       for (const k of geom.rushStrikeCells) attackCells.add(k);
-    } else if (enemy.cardId === "doctor" || enemy.cardId === "sweet_lassi") {
+    } else if (enemy.cardId === "doctor" || enemy.cardId === "sweet_lassi" || enemy.cardId === "coin_stack_spectator") {
       statusNote = "\u56DE\u5FA9\u5F79\uFF08\u653B\u6483\u30A2\u30AF\u30C6\u30A3\u30D6\u306A\u3057\uFF09";
+    } else if (enemy.cardId === "lever_mash_time") {
+      for (const k of geom.rushStrikeCells) attackCells.add(k);
     } else if (enemy.cardId === "ori" || enemy.cardId === "school_corridor") {
       statusNote = "\u7A7A\u304D\u30DE\u30B9\u5168\u4F53\u3078\u7F60\u8A2D\u7F6E\u53EF\u80FD";
       for (const k of geom.rangeCells) attackCells.add(k);
@@ -5061,8 +6416,11 @@
   function predictUnitTargetOutcome(st, actor, target, opts) {
     const reasons = [];
     let extraTag;
+    let isCombo = false;
+    let comboBonusLabel;
+    let counterDamage;
     if (target.side === actor.side) {
-      if (actor.cardId === "doctor") {
+      if (actor.cardId === "doctor" || actor.cardId === "coin_stack_spectator") {
         const heal = Math.min(2, target.maxhp - target.hp);
         return {
           kind: "heal",
@@ -5281,8 +6639,130 @@
         }
         break;
       }
+      // ===== EXP03 格ゲー編（18枚） =====
+      case "onomatopoeia_gamer": {
+        if (isComboTriggered(st, actor, target)) {
+          rawDmg = 4;
+          isCombo = true;
+          comboBonusLabel = "\u9023\u7E4B+2";
+          reasons.push("\u9023\u7E4B+2");
+        } else {
+          rawDmg = 2;
+          if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
+        }
+        break;
+      }
+      case "forgotten_combo_finger": {
+        if (isComboTriggered(st, actor, target)) {
+          rawDmg = 2;
+          isCombo = true;
+          comboBonusLabel = "\u9023\u7E4B+1\u30FB\u7E1B";
+          reasons.push("\u9023\u7E4B+1\u30FB\u7E1B");
+          extraTag = "\u62BC\u51FA+\u7E1B";
+        } else {
+          rawDmg = 1;
+          extraTag = "\u62BC\u51FA";
+          if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
+        }
+        break;
+      }
+      case "yukkuri_fast": {
+        if (isComboTriggered(st, actor, target)) {
+          rawDmg = 3;
+          isCombo = true;
+          comboBonusLabel = "\u9023\u7E4B+1\u30FB\u81EA\u56DE\u5FA9";
+          reasons.push("\u9023\u7E4B+1\u30FB\u81EA\u56DE\u5FA9");
+          extraTag = "\u81EA\u56DE\u5FA9";
+        } else {
+          rawDmg = 2;
+          if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
+        }
+        break;
+      }
+      case "crow_pigeon_turf":
+      case "crouching_mp":
+      case "jab_spam_man":
+      case "bad_footsies":
+        rawDmg = 2;
+        break;
+      case "bgm_only_listener":
+        rawDmg = 1;
+        extraTag = st.comboState?.[otherSide(actor.side)] ? "\u9023\u7E4B\u30AB\u30C3\u30C8" : "\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8";
+        if (st.comboState?.[otherSide(actor.side)]) reasons.push("\u9023\u7E4B\u30AB\u30C3\u30C8");
+        break;
+      case "dead_button_stick":
+        if (isComboCard(target.cardId)) {
+          rawDmg = 4;
+          reasons.push("\u9023\u7E4B\u7279\u52B9");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      case "corner_freeze": {
+        const isAdj = manhattan(actor, target) === 1;
+        if (isAdj) {
+          rawDmg = 2;
+          reasons.push("\u96A3\u63A5\u5F37\u5316");
+        } else {
+          rawDmg = 1;
+          extraTag = "\u5F15\u5BC4";
+        }
+        break;
+      }
+      case "misunderstood_okizeme":
+        rawDmg = 1;
+        extraTag = "\u7A81\u9032";
+        break;
+      case "one_frame_chance": {
+        if (isComboTriggered(st, actor, target)) {
+          rawDmg = 3;
+          isCombo = true;
+          comboBonusLabel = "\u9023\u7E4B+1";
+          reasons.push("\u9023\u7E4B+1");
+        } else {
+          rawDmg = 2;
+          if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
+        }
+        break;
+      }
+      case "unblockable_claim": {
+        rawDmg = 1;
+        if (isComboTriggered(st, actor, target)) {
+          isCombo = true;
+          comboBonusLabel = "\u9023\u7E4B\u30FB2\u30DE\u30B9\u62BC\u51FA";
+          reasons.push("\u9023\u7E4B2\u62BC\u51FA");
+          extraTag = "2\u30DE\u30B9\u62BC\u51FA";
+        } else {
+          extraTag = "\u62BC\u51FA";
+          if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
+        }
+        break;
+      }
+      case "failed_throw_tech":
+        if (target.moveLock > 0) {
+          rawDmg = 3;
+          reasons.push("\u79FB\u52D5\u4E0D\u53EF\u7279\u52B9");
+        } else {
+          rawDmg = 2;
+        }
+        break;
+      case "cabinet_ashtray":
+        rawDmg = 1;
+        break;
+      case "lever_mash_time":
+        rawDmg = 1;
+        extraTag = "\u5165\u66FF\u6253\u6483";
+        break;
+      case "chair_scrape_sound":
+        rawDmg = 1;
+        extraTag = "\u62BC\u51FA";
+        break;
       default:
         rawDmg = 1;
+    }
+    if (isCombo && target.cardId === "crouching_mp" && !isPassiveDisabled(target)) {
+      counterDamage = 2;
+      reasons.push("\u53CD\u6483-2");
     }
     let finalDmg = rawDmg;
     if (isAoe && finalDmg > 0) {
@@ -5309,14 +6789,23 @@
       targetMaxHp: target.maxhp,
       isLethal: finalDmg > 0 && hpAfter <= 0,
       reasons,
-      extraTag
+      extraTag,
+      isCombo,
+      comboBonusLabel,
+      counterDamage
     };
   }
   function predictActionOnCell(st, actor, action, cellX, cellY) {
     if (action.type !== "ACTIVE") return null;
+    if (actor.cardId === "lever_mash_time" && action.secondaryTargetUid) {
+      const secTarget = st.units.find((u) => u.uid === action.secondaryTargetUid && u.hp > 0);
+      if (secTarget && (secTarget.x === cellX && secTarget.y === cellY || action.x === cellX && action.y === cellY)) {
+        return predictUnitTargetOutcome(st, actor, secTarget);
+      }
+    }
     const targetAtCell = unitAt(st, cellX, cellY);
     if (!targetAtCell || targetAtCell.uid === actor.uid) {
-      if ((actor.cardId === "neko" || actor.cardId === "empty_retort") && action.targetUid) {
+      if ((actor.cardId === "neko" || actor.cardId === "empty_retort" || actor.cardId === "misunderstood_okizeme") && action.targetUid) {
         const rushTarget = st.units.find((u) => u.uid === action.targetUid && u.hp > 0);
         if (rushTarget && action.x !== void 0 && action.y !== void 0) {
           return predictUnitTargetOutcome(st, actor, rushTarget, {
@@ -5326,8 +6815,94 @@
       }
       return null;
     }
-    const rushDest = (actor.cardId === "neko" || actor.cardId === "empty_retort") && action.x !== void 0 && action.y !== void 0 ? { x: action.x, y: action.y } : void 0;
+    const rushDest = (actor.cardId === "neko" || actor.cardId === "empty_retort" || actor.cardId === "misunderstood_okizeme") && action.x !== void 0 && action.y !== void 0 ? { x: action.x, y: action.y } : void 0;
     return predictUnitTargetOutcome(st, actor, targetAtCell, { rushDest });
+  }
+  function getBoardComboPressures(st) {
+    if (st.phase !== "battle") return [];
+    const results = [];
+    for (const attackerSide of ["A", "B"]) {
+      const link = st.comboState?.[attackerSide];
+      if (!link) continue;
+      const blockedByCrow = isComboBlockedForSide(st, attackerSide);
+      const allFollowUps = getComboFollowUpUnits(st, attackerSide);
+      const oppSide = otherSide(attackerSide);
+      const initiatorName = getCard(link.initiatorCardId).name;
+      for (const targetUid of link.targetUids) {
+        const target = aliveUnits(st, oppSide).find((u) => u.uid === targetUid);
+        if (!target) continue;
+        const immediateChasers = [];
+        if (!blockedByCrow) {
+          for (const chaser of allFollowUps) {
+            if (canUnitActiveHitTarget(st, chaser, target)) {
+              const pred = predictUnitTargetOutcome(st, chaser, target);
+              immediateChasers.push({ unit: chaser, prediction: pred });
+            }
+          }
+        }
+        immediateChasers.sort((a, b) => {
+          const lethalDiff = Number(b.prediction.isLethal) - Number(a.prediction.isLethal);
+          if (lethalDiff !== 0) return lethalDiff;
+          return b.prediction.amount - a.prediction.amount;
+        });
+        results.push({
+          target,
+          attackerSide,
+          initiatorCardId: link.initiatorCardId,
+          initiatorName,
+          blockedByCrow,
+          immediateChasers,
+          allFollowUps,
+          primaryChaser: immediateChasers[0] ?? null
+        });
+      }
+    }
+    return results;
+  }
+  function renderComboPressureOverlaySVG(opts) {
+    const { pressures, viewerSide, flipped } = opts;
+    const activeLines = [];
+    const toVis = (x, y) => ({
+      vx: flipped ? BOARD_W - 1 - x : x,
+      vy: flipped ? BOARD_H - 1 - y : y
+    });
+    const cellW = 100;
+    const cellH = 100;
+    for (const p of pressures) {
+      if (p.blockedByCrow || p.immediateChasers.length === 0) continue;
+      const tVis = toVis(p.target.x, p.target.y);
+      const tx = tVis.vx * cellW + cellW / 2;
+      const ty = tVis.vy * cellH + cellH / 2;
+      const isDangerToViewer = p.target.side === viewerSide;
+      const cls = isDangerToViewer ? "combo-pressure-line is-danger" : "combo-pressure-line is-chance";
+      for (const ch of p.immediateChasers) {
+        const cVis = toVis(ch.unit.x, ch.unit.y);
+        const cx = cVis.vx * cellW + cellW / 2;
+        const cy = cVis.vy * cellH + cellH / 2;
+        const dx = tx - cx;
+        const dy = ty - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const sx = cx + dx / len * 26;
+        const sy = cy + dy / len * 26;
+        const ex = tx - dx / len * 28;
+        const ey = ty - dy / len * 28;
+        activeLines.push(
+          `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" class="${cls}" marker-end="url(#${isDangerToViewer ? "comboArrowDanger" : "comboArrowChance"})"/>`
+        );
+      }
+    }
+    if (activeLines.length === 0) return "";
+    return `<svg class="board-combo-svg" viewBox="0 0 ${BOARD_W * cellW} ${BOARD_H * cellH}" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <marker id="comboArrowDanger" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e2553f"/>
+      </marker>
+      <marker id="comboArrowChance" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#f2b648"/>
+      </marker>
+    </defs>
+    ${activeLines.join("")}
+  </svg>`;
   }
   function classifyActiveVfx(cardId, kind, fromX, fromY, toX, toY) {
     if (kind === "transform") return "transform";
@@ -5340,10 +6915,10 @@
     if (kind === "push") return "push";
     if (kind === "pull") return "pull";
     if (kind === "passive") return "passive";
-    if (cardId === "ham" || cardId === "uyu" || cardId === "ishi" || cardId === "burnt_onion" || cardId === "second_day_pot") {
+    if (cardId === "ham" || cardId === "uyu" || cardId === "ishi" || cardId === "burnt_onion" || cardId === "second_day_pot" || cardId === "bad_footsies" || cardId === "cabinet_ashtray" || cardId === "yukkuri_fast") {
       return "shot";
     }
-    if (cardId === "instant_coffee" || cardId === "water_drinker" || cardId === "fukujinzuke" || cardId === "kisei") {
+    if (cardId === "instant_coffee" || cardId === "water_drinker" || cardId === "fukujinzuke" || cardId === "kisei" || cardId === "bgm_only_listener" || cardId === "chair_scrape_sound") {
       if (toX !== void 0 && toY !== void 0 && Math.abs(toX - fromX) + Math.abs(toY - fromY) >= 2) {
         return kind === "seal" ? "seal" : "shot";
       }
@@ -5469,6 +7044,12 @@
       case "wrong_ratio":
       case "big_naan":
       case "garam_masala":
+      case "onomatopoeia_gamer":
+      case "crow_pigeon_turf":
+      case "dead_button_stick":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech":
         add(rangeSet, ux, uy - 1);
         break;
       case "spicy_thali":
@@ -5484,6 +7065,9 @@
       case "hard_rice":
       case "turmeric":
       case "spice_100":
+      case "forgotten_combo_finger":
+      case "crouching_mp":
+      case "jab_spam_man":
         add(rangeSet, ux, uy - 1);
         add(rangeSet, ux, uy + 1);
         add(rangeSet, ux - 1, uy);
@@ -5504,10 +7088,18 @@
         add(rangeSet, ux - 1, uy);
         add(rangeSet, ux + 1, uy);
         break;
+      case "corner_freeze":
+        add(rangeSet, ux, uy - 2);
+        add(rangeSet, ux, uy - 1);
+        add(rangeSet, ux, uy + 1);
+        break;
       case "kisei":
       case "fukujinzuke":
       case "water_drinker":
       case "instant_coffee":
+      case "yukkuri_fast":
+      case "bgm_only_listener":
+      case "chair_scrape_sound":
         for (let y = 0; y < 5; y++) {
           for (let x = 0; x < 3; x++) {
             const d = Math.abs(x - ux) + Math.abs(y - uy);
@@ -5516,6 +7108,7 @@
         }
         break;
       case "uyu":
+      case "bad_footsies":
         add(rangeSet, 2, 1);
         add(blindSet, 0, 2);
         add(blindSet, 1, 2);
@@ -5523,11 +7116,13 @@
       case "ishi":
       case "second_day_pot":
       case "burnt_onion":
+      case "cabinet_ashtray":
         add(rangeSet, ux, uy - 1);
         add(rangeSet, ux, uy - 2);
         break;
       case "neko":
       case "empty_retort":
+      case "misunderstood_okizeme":
         add(rangeSet, ux, uy - 1);
         add(rangeSet, ux - 1, uy);
         add(rangeSet, ux + 1, uy);
@@ -5544,7 +7139,7 @@
         }
         break;
     }
-    const originX = cardId === "uyu" ? 0 : ux;
+    const originX = cardId === "uyu" || cardId === "bad_footsies" ? 0 : ux;
     const originY = uy;
     const cw = 15;
     const ch = 13;
@@ -5558,7 +7153,7 @@
         const ry = pad + y * ch;
         const k = `${x},${y}`;
         const isOrigin = x === originX && y === originY;
-        const cls = isOrigin ? "rp-cell is-origin" : rangeSet.has(k) ? cardId === "doctor" || cardId === "sweet_lassi" ? "rp-cell is-heal" : "rp-cell is-range" : blindSet.has(k) ? "rp-cell is-blind" : "rp-cell";
+        const cls = isOrigin ? "rp-cell is-origin" : rangeSet.has(k) ? cardId === "doctor" || cardId === "sweet_lassi" || cardId === "coin_stack_spectator" ? "rp-cell is-heal" : "rp-cell is-range" : blindSet.has(k) ? "rp-cell is-blind" : "rp-cell";
         cells += `<rect x="${rx + 0.8}" y="${ry + 0.8}" width="${cw - 1.6}" height="${ch - 1.6}" rx="1.5" class="${cls}"/>`;
         if (isOrigin) {
           const cx = rx + cw / 2;
@@ -5705,6 +7300,29 @@
       cards: ["\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E"]
     },
     {
+      term: "\u9023\u7E4B\uFF08\u683C\u30B2\u30FC\u7DE8\u30AD\u30FC\u30EF\u30FC\u30C9\uFF09",
+      tag: "2\u624B\u756A\u9023\u643A",
+      desc: "\u76F4\u524D\u306E\u81EA\u5206\u306E\u624B\u756A\u306B\u30C0\u30E1\u30FC\u30B8\uFF08\u307E\u305F\u306F\u62BC\u3057\u51FA\u3057\uFF09\u3092\u4E0E\u3048\u305F\u6575\u306B\u5BFE\u3057\u3001\u5225\u306E\u5473\u65B9\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u7528\u3059\u308B\u3068\u8FFD\u52A0\u52B9\u679C\uFF08\u5927\u30C0\u30E1\u30FC\u30B8\u30FB\u79FB\u52D5\u4E0D\u53EF\u30FB\u81EA\u5DF1\u56DE\u5FA9\u30FB2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u7B49\uFF09\u304C\u767A\u52D5\u3059\u308B\u3002\u9023\u7E4B\u5BFE\u8C61\u3068\u306A\u3063\u305F\u6575\u306F\u76E4\u9762\u4E0A\u306B\u5B8C\u5168\u60C5\u5831\u3068\u3057\u3066\u660E\u793A\u3055\u308C\u308B\u305F\u3081\u3001\u9632\u5FA1\u5074\u3082\u5BFE\u8C61\u3092\u9003\u304C\u3059\u30FB\u8FFD\u6483\u5F79\u3092\u59A8\u5BB3\u3059\u308B\u30FB\u5272\u308A\u8FBC\u307F\u672D\u3067\u5207\u308B\u306A\u3069\u306E\u8AAD\u307F\u5408\u3044\u304C\u751F\u307E\u308C\u308B\u3002",
+      cards: [
+        "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC",
+        "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307",
+        "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09",
+        "1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F",
+        "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09"
+      ]
+    },
+    {
+      term: "\u9023\u7E4B\u5272\u308A\u8FBC\u307F\u30FB\u9023\u7E4B\u30AB\u30C3\u30C8\u30FB\u66B4\u308C\u53CD\u6483",
+      tag: "\u683C\u30B2\u30FC\u7DE8\u5BFE\u7B56",
+      desc: "\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u306F\u30C0\u30E1\u30FC\u30B8\u3092\u53D7\u3051\u305F\u76F4\u5F8C\u306E\u76F8\u624B\u624B\u756A\u306B\u6575\u306E\u300E\u9023\u7E4B\u300F\u767A\u52D5\u3092\u5C01\u3058\u308B\u3002\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u306F\u76F8\u624B\u306E\u76F4\u524D\u624B\u756A\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\u3057\u3066\u9023\u7E4B\u3092\u4E0D\u767A\u306B\u3059\u308B\u3002\u300C\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\u300D\u306F\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059\u3002",
+      cards: [
+        "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044",
+        "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA",
+        "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP",
+        "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B"
+      ]
+    },
+    {
       term: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3",
       tag: "\u76E4\u9762\u30EB\u30FC\u30EB",
       desc: "\u9577\u5F15\u304F\u5BFE\u5C40\u3092\u53CE\u675F\u3055\u305B\u308B\u305F\u3081\u3001\u7B2C12\u5DE1\u7D42\u4E86\u6642\u304B\u3089\u76E4\u9762\u304C\u6BB5\u968E\u7684\u306B\u4FB5\u98DF\u3055\u308C\u3001\u5BFE\u8C61\u30DE\u30B9\u4E0A\u306E\u5168\u99D2\u306B\u4E21\u8ECD\u540C\u6642\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF0812R\u6700\u5F8C\u5217 \u4FB5\u98DF-1\u219214R2\u5217\u76EE \u4FB5\u98DF-1\u219216R\u516815\u30DE\u30B9 \u4FB5\u98DF-1\u219218R\u516815\u30DE\u30B9 \u4FB5\u98DF-2\uFF09\u3002"
@@ -5712,7 +7330,7 @@
   ];
   var APP_VERSION = "v1.8";
   var CURRENT_EXPANSION_ID = "exp01";
-  var CURRENT_EXPANSION_BADGE = "\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\uFF08\u516836\u679A\uFF09";
+  var CURRENT_EXPANSION_BADGE = "\u7B2C1\u5F3E\uFF0B\u30AB\u30EC\u30FC\u7DE8\uFF0B\u683C\u30B2\u30FC\u7DE8\uFF08\u516854\u679A\uFF09";
 
   // src/ui/arcadeCardCanvas.ts
   var PALETTE = {
@@ -8584,7 +10202,10 @@
     };
   }
   function isRushCard(cardId) {
-    return cardId === "neko" || cardId === "empty_retort";
+    return cardId === "neko" || cardId === "empty_retort" || cardId === "misunderstood_okizeme";
+  }
+  function isLeverSwapCard(cardId) {
+    return cardId === "lever_mash_time";
   }
   function isTrapCard(cardId) {
     return cardId === "ori" || cardId === "school_corridor";
@@ -9391,6 +11012,8 @@
     activeTimers = [];
     const popLayer = document.getElementById("board-pop-layer");
     if (popLayer) popLayer.innerHTML = "";
+    const comboHost = document.getElementById("combo-counter-host");
+    if (comboHost) comboHost.innerHTML = "";
     const cutinHost = document.getElementById("cutin-host");
     if (cutinHost) cutinHost.classList.remove("cutin-top");
   }
@@ -9919,6 +11542,11 @@
       } else if ((ev.type === "push" || ev.type === "swap") && !playedSlide) {
         playedSlide = true;
         scheduleAnimTimer(() => sfx.playSlide(), ev.type === "push" ? ms(260) : ms(100));
+      } else if (ev.type === "combo_trigger") {
+        scheduleAnimTimer(() => sfx.playThreatStamp(), ms(110));
+        scheduleAnimTimer(() => sfx.playWoodClack(740, 0.22), ms(230));
+      } else if (ev.type === "combo_reset" && ev.hadHistory) {
+        scheduleAnimTimer(() => sfx.playSlide(), ms(140));
       } else if (ev.type === "erosion_expand" || ev.type === "erosion_tick") {
         scheduleAnimTimer(() => sfx.playErosion(), ms(120));
       }
@@ -10090,8 +11718,9 @@
     svg.appendChild(el);
     return el;
   }
-  function stampLabelForActive(kind, isThreat, chougou) {
+  function stampLabelForActive(kind, isThreat, chougou, combo, comboCount) {
     if (kind === "transform") return "\u5909\u8EAB";
+    if (combo) return comboCount && comboCount >= 3 ? `${comboCount}\u9023\u7E4B` : "\u9023\u7E4B";
     if (chougou) return "\u8ABF\u5408";
     switch (kind) {
       case "rush":
@@ -10131,7 +11760,7 @@
       const vfxCls = item.vfxArchetype ? `vfx-${item.vfxArchetype}` : "";
       const artSrc = item.vfxArchetype === "transform" && item.cardId === "turmeric_rice" ? CURRY_TRANSFORMED_ART : card.artPath;
       host.innerHTML = `
-      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? "is-threat" : ""} kind-${item.kind} ${vfxCls}">
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? "is-threat" : ""} ${item.isCombo ? "is-combo" : ""} kind-${item.kind} ${vfxCls}">
         <div class="cutin-motif" aria-hidden="true"></div>
         <div class="cutin-art"><img src="${artSrc}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
@@ -10160,6 +11789,27 @@
       }, stepMs);
     };
     showNext(0);
+  }
+  function showComboCounterStamp(comboCount, bonusText) {
+    const host = document.getElementById("combo-counter-host");
+    if (!host) return;
+    const el = document.createElement("div");
+    el.className = "combo-counter-stamp";
+    el.setAttribute("data-combo-hits", String(comboCount));
+    el.innerHTML = `
+    <div class="combo-counter-top">
+      <span class="combo-counter-seal">\u9023\u7E4B</span>
+      <span class="combo-counter-num">${comboCount}</span>
+      <span class="combo-counter-hit">HIT!</span>
+    </div>
+    <span class="combo-counter-bonus">${escapeHtml(bonusText)}</span>
+  `;
+    host.innerHTML = "";
+    host.appendChild(el);
+    scheduleAnimTimer(() => {
+      el.classList.add("is-leaving");
+      scheduleAnimTimer(() => el.remove(), ms(220));
+    }, ms(1050));
   }
   function showRoundToast(badge, text, isExpand) {
     const host = document.getElementById("round-toast-host");
@@ -10201,10 +11851,21 @@
           cardName: ev.cardName,
           effectName: ev.effectName,
           isThreat: !!ev.isThreat,
-          stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou),
+          isCombo: !!ev.combo,
+          stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou, ev.combo, ev.comboCount),
           kind: ev.kind || "attack",
           vfxArchetype
         });
+      } else if (ev.type === "combo_trigger") {
+        showComboCounterStamp(ev.comboCount, ev.bonusText);
+      } else if (ev.type === "combo_reset" && ev.hadHistory) {
+        if (boardEl && fxLayer) {
+          const actorU = ui.game.units.find((x) => x.uid === ev.uid) ?? prevUnits.find((x) => x.uid === ev.uid);
+          if (actorU) {
+            const c = getCellCenter(boardEl, actorU.x, actorU.y);
+            if (c) spawnFxTag(fxLayer, c.cx, c.cy - c.h * 0.28, "\u9023\u7E4B\u30AB\u30C3\u30C8!", "seal");
+          }
+        }
       } else if (ev.type === "passive_trigger") {
         cutins.push({
           side: ev.side,
@@ -11532,6 +13193,9 @@
     const badges = [];
     if (opts.isCurry) badges.push('<span class="s-badge curry-badge">\u30AB\u30EC\u30FC</span>');
     if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">\u8ABF</span>');
+    if (opts.comboRole === "chance") badges.push('<span class="s-badge combo-target-chance">\u9023\u6A19\u7684</span>');
+    else if (opts.comboRole === "danger") badges.push('<span class="s-badge combo-target-danger">\u9023\u8B66\u6212</span>');
+    else if (opts.comboRole === "blocked") badges.push('<span class="s-badge combo-target-blocked">\u9023\u5C01</span>');
     if (opts.charged) badges.push('<span class="s-badge charged">\u6E9C</span>');
     if (opts.sealed && opts.sealed > 0) badges.push('<span class="s-badge sealed">\u5C01</span>');
     if (opts.buffSealed && opts.buffSealed > 0) badges.push('<span class="s-badge buff-sealed">\u7121</span>');
@@ -11563,6 +13227,7 @@
   }
   function getActiveButtonLabel(u, st) {
     const chougou = st ? isChougouActive(st, u) : false;
+    const comboReady = st && isComboCard(u.cardId) ? aliveUnits(st, otherSide(u.side)).some((f) => isComboTriggered(st, u, f)) : false;
     switch (u.cardId) {
       case "ham":
         return u.charged ? "\u767A\u52D5(3)" : "\u30C1\u30E3\u30FC\u30B8\u767A\u52D5";
@@ -11571,17 +13236,21 @@
         return "\u7F60\u8A2D\u7F6E";
       case "neko":
       case "empty_retort":
+      case "misunderstood_okizeme":
         return "\u7A81\u9032";
       case "doctor":
       case "sweet_lassi":
+      case "coin_stack_spectator":
         return chougou && u.cardId === "sweet_lassi" ? "\u56DE\u5FA9(\u8ABF\u5408)" : "\u56DE\u5FA9";
       case "nafuda":
+      case "lever_mash_time":
         return "\u5165\u66FF";
       case "turmeric_rice":
         return u.isCurry ? "\u767A\u52D5(3)" : chougou ? "\u5909\u8EAB(\u8ABF\u5408)" : "\u767A\u52D5";
       case "spicy_thali":
         return chougou ? "\u7BC4\u56F2(\u8ABF\u5408)" : "\u767A\u52D5";
       default:
+        if (comboReady) return "\u767A\u52D5(\u9023\u7E4B)";
         return isChougouCard(u.cardId) && chougou ? "\u767A\u52D5(\u8ABF\u5408)" : "\u767A\u52D5";
     }
   }
@@ -11605,7 +13274,13 @@
       case "dangan":
       case "wrong_ratio":
       case "big_naan":
-      case "garam_masala": {
+      case "garam_masala":
+      case "onomatopoeia_gamer":
+      case "crow_pigeon_turf":
+      case "dead_button_stick":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech": {
         addCell(fc.x, fc.y);
         if (actives.length === 0) {
           if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: "\u76E4\u7AEF\u306E\u305F\u3081\u524D\u30DE\u30B9\u306A\u3057" };
@@ -11643,7 +13318,10 @@
       case "rakkyo":
       case "hard_rice":
       case "turmeric":
-      case "spice_100": {
+      case "spice_100":
+      case "forgotten_combo_finger":
+      case "crouching_mp":
+      case "jab_spam_man": {
         for (const [dx, dy] of [
           [1, 0],
           [-1, 0],
@@ -11689,10 +13367,22 @@
         }
         return { rangeCells, disabledReason: null };
       }
+      case "corner_freeze": {
+        for (const dy of [-2, -1, 1, 2]) {
+          addCell(u.x, u.y + dy);
+        }
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u540C\u52172\u30DE\u30B9\u4EE5\u5185\u306B\u6575\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
       case "kisei":
       case "fukujinzuke":
       case "water_drinker":
-      case "instant_coffee": {
+      case "instant_coffee":
+      case "yukkuri_fast":
+      case "bgm_only_listener":
+      case "chair_scrape_sound": {
         for (let y = 0; y < BOARD_H; y++) {
           for (let x = 0; x < BOARD_W; x++) {
             const d = manhattan(u, { x, y });
@@ -11705,7 +13395,8 @@
         return { rangeCells, disabledReason: null };
       }
       case "neko":
-      case "empty_retort": {
+      case "empty_retort":
+      case "misunderstood_okizeme": {
         for (const d of moveDestinations(st, u)) {
           addCell(d.x, d.y);
         }
@@ -11718,7 +13409,8 @@
         }
         return { rangeCells, disabledReason: null };
       }
-      case "uyu": {
+      case "uyu":
+      case "bad_footsies": {
         for (const dx of [-2, 2]) {
           addCell(u.x + dx, u.y + 2 * frontDir(u.side));
         }
@@ -11737,6 +13429,14 @@
         }
         return { rangeCells, disabledReason: null };
       }
+      case "lever_mash_time": {
+        const otherAllies = allies.filter((a) => a.uid !== u.uid);
+        for (const a of otherAllies) addCell(a.x, a.y);
+        if (actives.length === 0) {
+          return { rangeCells, disabledReason: "\u5165\u308C\u66FF\u3048\u308B\u5473\u65B9\u306A\u3057" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
       case "ori":
       case "school_corridor": {
         for (let y = 0; y < BOARD_H; y++) {
@@ -11752,7 +13452,8 @@
         return { rangeCells, disabledReason: null };
       }
       case "doctor":
-      case "sweet_lassi": {
+      case "sweet_lassi":
+      case "coin_stack_spectator": {
         const otherAllies = allies.filter((a) => a.uid !== u.uid);
         for (const a of otherAllies) addCell(a.x, a.y);
         if (actives.length === 0) {
@@ -11763,7 +13464,8 @@
       }
       case "ishi":
       case "second_day_pot":
-      case "burnt_onion": {
+      case "burnt_onion":
+      case "cabinet_ashtray": {
         for (const dist of [1, 2]) {
           addCell(u.x, u.y + dist * frontDir(u.side));
         }
@@ -11951,6 +13653,36 @@
           }
         }
       }
+    } else if (isLeverSwapCard(u.cardId)) {
+      if (canActivate) {
+        if (ui.nekoRushDest) {
+          const dest = ui.nekoRushDest;
+          for (const a of actives) {
+            if (a.type !== "ACTIVE" || a.x !== dest.x || a.y !== dest.y || !a.secondaryTargetUid) continue;
+            const foe = st.units.find((t) => t.uid === a.secondaryTargetUid && t.hp > 0);
+            if (foe) {
+              activeCells.set(`${foe.x},${foe.y}`, a);
+              directActives.push(a);
+            }
+          }
+        } else {
+          const byAllyCell = /* @__PURE__ */ new Map();
+          for (const a of actives) {
+            if (a.type !== "ACTIVE" || a.x === void 0 || a.y === void 0) continue;
+            directActives.push(a);
+            const ak = `${a.x},${a.y}`;
+            if (!byAllyCell.has(ak)) byAllyCell.set(ak, []);
+            byAllyCell.get(ak).push(a);
+          }
+          for (const [ak, list] of byAllyCell.entries()) {
+            if (list.length === 1) {
+              healCells.set(ak, list[0]);
+            } else {
+              nekoMultiDestCells.set(ak, list);
+            }
+          }
+        }
+      }
     } else {
       for (const a of actives) {
         if (a.type !== "ACTIVE") continue;
@@ -11998,10 +13730,12 @@
         activeGuideText = ui.nekoRushDest ? "\u653B\u6483\u3059\u308B\u6575\u3092\u30BF\u30C3\u30D7\u3067\u7A81\u9032\u767A\u52D5" : "\u5149\u308B\u7A81\u9032\u5148\uFF08\u307E\u305F\u306F\u6575\uFF09\u3092\u30BF\u30C3\u30D7";
       } else if (isTrapCard(u.cardId)) {
         activeGuideText = "\u7F60\u3092\u7F6E\u304F\u7A7A\u304D\u30DE\u30B9\u3092\u30BF\u30C3\u30D7";
-      } else if (u.cardId === "doctor" || u.cardId === "sweet_lassi") {
+      } else if (u.cardId === "doctor" || u.cardId === "sweet_lassi" || u.cardId === "coin_stack_spectator") {
         activeGuideText = "\u56DE\u5FA9\u3059\u308B\u5473\u65B9\u3092\u30BF\u30C3\u30D7";
       } else if (u.cardId === "nafuda") {
         activeGuideText = "\u5165\u308C\u66FF\u3048\u308B\u99D2\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "lever_mash_time") {
+        activeGuideText = ui.nekoRushDest ? "\u5165\u66FF\u5F8C\u306B1\u30C0\u30E1\u3092\u4E0E\u3048\u308B\u6575\u3092\u30BF\u30C3\u30D7" : "\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u5473\u65B9\u3092\u30BF\u30C3\u30D7";
       } else if (u.cardId === "ham") {
         activeGuideText = "\u8DDD\u96E23\u301C4\u306E\u6575\u3092\u30BF\u30C3\u30D7\u30673\u30C0\u30E1";
       } else if (u.cardId === "spicy_thali" && isChougouActive(st, u)) {
@@ -12239,6 +13973,22 @@
     const tutBattleGuide = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
     const inspectedEnemyUnit = st.phase === "battle" && !hl.unit && !isFixedTut && ui.inspectedUnitUid ? st.units.find((u) => u.uid === ui.inspectedUnitUid && u.hp > 0 && u.side === opp) : void 0;
     const enemyThreat = inspectedEnemyUnit ? getEnemyThreatOverlay(st, inspectedEnemyUnit) : null;
+    const comboPressures = st.phase === "battle" && !isFixedTut ? getBoardComboPressures(st) : [];
+    const comboTargetByUid = /* @__PURE__ */ new Map();
+    const comboThreatZoneCells = /* @__PURE__ */ new Set();
+    for (const p of comboPressures) {
+      comboTargetByUid.set(p.target.uid, p);
+      if (!p.blockedByCrow && p.target.side === me && p.immediateChasers.length > 0) {
+        for (const ch of p.immediateChasers) {
+          const g = getUnitRangeGeometry(st, ch.unit);
+          for (const rk of g.rangeCells) comboThreatZoneCells.add(rk);
+        }
+      }
+    }
+    const selectedUnitComboDanger = hl.unit && comboTargetByUid.has(hl.unit.uid) ? (() => {
+      const p = comboTargetByUid.get(hl.unit.uid);
+      return !p.blockedByCrow && p.target.side === me && p.immediateChasers.length > 0 ? p : null;
+    })() : null;
     const deployCells = /* @__PURE__ */ new Set();
     if (ui.deployMode && st.phase === "battle" && st.turnSide === me && st.reserve[me]) {
       if (isFixedTut) {
@@ -12254,7 +14004,7 @@
     const placedCount = ui.placeSlots.filter((s) => s !== null).length;
     const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
     const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
-    const renderPredBadgeHtml = (pred, fallbackTag) => {
+    const renderPredBadgeHtml = (pred, fallbackTag, mode = "normal") => {
       const reasonText = pred.reasons.length > 0 ? pred.reasons.slice(0, 2).join("\u30FB") : pred.extraTag ?? "";
       if (pred.kind === "heal") {
         return `
@@ -12265,12 +14015,14 @@
       `;
       }
       const lethalHtml = pred.isLethal ? '<span class="pred-kill">\u6483\u7834</span>' : "";
+      const comboPillHtml = mode === "combo-warn" ? '<span class="pred-combo-pill">\u88AB\u9023\u7E4B</span>' : pred.isCombo ? '<span class="pred-combo-pill">\u9023\u7E4B</span>' : "";
       const mainVal = pred.amount === 0 ? "\u7121\u52B9" : `-${pred.amount}`;
       const zeroCls = pred.amount === 0 ? "is-zero" : "";
       const lethalCls = pred.isLethal ? "is-lethal" : "";
+      const comboCls = mode === "combo-warn" ? "is-combo-warn" : pred.isCombo ? "is-combo-hit" : "";
       return `
-      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls}" data-pred-kind="damage" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? "1" : "0"}">
-        <span class="pred-top-row"><span class="pred-main">${mainVal}</span>${lethalHtml}</span>
+      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls} ${comboCls}" data-pred-kind="${mode === "combo-warn" ? "combo-warn" : "damage"}" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? "1" : "0"}" data-pred-combo="${pred.isCombo ? "1" : "0"}">
+        <span class="pred-top-row">${comboPillHtml}<span class="pred-main">${mainVal}</span>${lethalHtml}</span>
         ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : fallbackTag && !pred.isLethal ? "" : ""}
       </div>
     `;
@@ -12377,6 +14129,22 @@
             if (enemyThreat.passiveCells.has(key)) {
               classes.push("hl-passive-zone");
             }
+          } else if (comboThreatZoneCells.has(key)) {
+            classes.push("hl-combo-threat-zone");
+          }
+          const unitComboPressure = u ? comboTargetByUid.get(u.uid) : void 0;
+          let comboRoleForPiece;
+          if (unitComboPressure) {
+            if (unitComboPressure.blockedByCrow) {
+              comboRoleForPiece = "blocked";
+              classes.push("is-combo-target-blocked");
+            } else if (unitComboPressure.target.side === me) {
+              comboRoleForPiece = "danger";
+              classes.push("is-combo-target-danger");
+            } else {
+              comboRoleForPiece = "chance";
+              classes.push("is-combo-target-chance");
+            }
           }
           const isTutTargetBattleCell = Boolean(
             isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid) && tutBattleGuide.step.targetX === x && tutBattleGuide.step.targetY === y
@@ -12392,25 +14160,32 @@
             if (isInOwnRange) {
               classes.push("hl-both");
             }
+            const isComboSafeEscape = Boolean(selectedUnitComboDanger) && !comboThreatZoneCells.has(key);
+            if (isComboSafeEscape) {
+              classes.push("hl-combo-escape");
+            }
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-move="${key}"`;
             if (isTutTargetBattleCell) {
               targetTagHtml = `<span class="cell-target-tag is-deploy">\u3053\u3053\u3078\u79FB\u52D5</span>`;
             } else {
               movePipHtml = `<span class="cell-move-pip ${isInOwnRange ? "is-both" : ""}" aria-hidden="true"></span>`;
+              if (isComboSafeEscape) {
+                targetTagHtml = `<span class="cell-escape-tag">\u9023\u7E4B\u56DE\u907F</span>`;
+              }
             }
           } else if (hl.activeCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-active="${key}"`;
-            const tagText = hl.unit && isTrapCard(hl.unit.cardId) ? "\u7F60\u8A2D\u7F6E" : hl.unit && isRushCard(hl.unit.cardId) ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u767A\u52D5";
+            const tagText = hl.unit && isTrapCard(hl.unit.cardId) ? "\u7F60\u8A2D\u7F6E" : hl.unit && isRushCard(hl.unit.cardId) ? ui.nekoRushDest ? "\u7A81\u9032" : "\u7A81\u9032\u5148" : hl.unit?.cardId === "nafuda" || hl.unit?.cardId === "lever_mash_time" ? "\u5165\u66FF" : "\u767A\u52D5";
             targetTagHtml = cellPred && u ? renderPredBadgeHtml(cellPred, tagText) : `<span class="cell-target-tag is-active">${tagText}</span>`;
           } else if (hl.nekoMultiDestCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-neko-dest="${key}"`;
-            targetTagHtml = `<span class="cell-target-tag is-active">\u7A81\u9032\u5148</span>`;
+            targetTagHtml = `<span class="cell-target-tag is-active">${hl.unit && isLeverSwapCard(hl.unit.cardId) ? "\u5165\u66FF\u5148" : "\u7A81\u9032\u5148"}</span>`;
           } else if (hl.nekoDirectEnemyCells.has(key)) {
             classes.push("hl-active");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
@@ -12420,13 +14195,18 @@
             classes.push("hl-heal");
             if (ui.actionSubMode === "active") classes.push("hl-active-focus");
             cellAction = `data-cell-heal="${key}"`;
-            const tagText = hl.unit?.cardId === "nafuda" ? "\u5165\u66FF" : "\u56DE\u5FA9";
-            targetTagHtml = cellPred && u ? renderPredBadgeHtml(cellPred, tagText) : `<span class="cell-target-tag is-heal">${tagText}</span>`;
+            const tagText = hl.unit?.cardId === "nafuda" || hl.unit?.cardId === "lever_mash_time" ? "\u5165\u66FF" : "\u56DE\u5FA9";
+            targetTagHtml = cellPred && u && hl.unit?.cardId !== "lever_mash_time" ? renderPredBadgeHtml(cellPred, tagText) : `<span class="cell-target-tag is-heal">${tagText}</span>`;
           } else if (isFixedTut && tutBattleGuide && (tutBattleGuide.step.kind === "DEPLOY" && ui.deployMode || tutBattleGuide.actorUid !== null && ui.selectedUnitUid === tutBattleGuide.actorUid)) {
             const isActorCell = Boolean(u && u.uid === tutBattleGuide.actorUid);
             if (!isActorCell) {
               classes.push("tut-masked-cell");
             }
+          }
+          let comboWarnPred = null;
+          if (!targetTagHtml && unitComboPressure && !unitComboPressure.blockedByCrow && unitComboPressure.target.side === me && unitComboPressure.primaryChaser) {
+            comboWarnPred = unitComboPressure.primaryChaser.prediction;
+            targetTagHtml = renderPredBadgeHtml(comboWarnPred, "\u88AB\u9023\u7E4B", "combo-warn");
           }
           if (u) {
             let tutPieceCls = "";
@@ -12455,8 +14235,9 @@
               centerCount: u.centerCount,
               isCurry: u.isCurry,
               chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
+              comboRole: comboRoleForPiece,
               animCls: tutPieceCls,
-              predictedDamage: cellPred?.kind === "damage" ? cellPred.amount : void 0,
+              predictedDamage: cellPred?.kind === "damage" ? cellPred.amount : comboWarnPred?.kind === "damage" ? comboWarnPred.amount : void 0,
               predictedHeal: cellPred?.kind === "heal" ? cellPred.amount : void 0,
               isThreatInspected: Boolean(enemyThreat && enemyThreat.unit.uid === u.uid)
             });
@@ -12544,6 +14325,46 @@
          <span class="enemy-threat-pill">\u6575\u8105\u5A01\u7BC4\u56F2</span>
          <span class="enemy-threat-text">${escapeHtml(unitDisplayTitle(enemyThreat.unit.cardId, enemyThreat.unit.isCurry))}\uFF1A${escapeHtml(enemyThreat.statusNote ?? enemyThreat.shapeLabel)}</span>
        </div>` : "";
+    const comboOverlaySvg = comboPressures.length > 0 ? renderComboPressureOverlaySVG({
+      pressures: comboPressures,
+      viewerSide: me,
+      flipped
+    }) : "";
+    let comboPressureBannerHtml = "";
+    if (!enemyThreatBannerHtml && comboPressures.length > 0) {
+      const dangerP = comboPressures.find(
+        (p) => !p.blockedByCrow && p.target.side === me && p.primaryChaser !== null
+      );
+      const chanceP = comboPressures.find(
+        (p) => !p.blockedByCrow && p.attackerSide === me && p.primaryChaser !== null
+      );
+      const blockedP = comboPressures.find((p) => p.blockedByCrow);
+      if (dangerP && dangerP.primaryChaser) {
+        const ch = dangerP.primaryChaser;
+        const chName = unitDisplayTitle(ch.unit.cardId, ch.unit.isCurry);
+        const pred = ch.prediction;
+        const detail = `${pred.amount}\u30C0\u30E1${pred.isLethal ? "\u30FB\u6483\u7834" : ""}${pred.comboBonusLabel ? `\uFF08${pred.comboBonusLabel}\uFF09` : ""}`;
+        comboPressureBannerHtml = `<div class="combo-pressure-banner is-danger" data-combo-banner="danger">
+        <span class="combo-pressure-pill">\u9023\u7E4B\u8B66\u6212</span>
+        <span class="combo-pressure-text">\u9003\u3052\u306A\u3044\u3068\u300C${escapeHtml(chName)}\u300D\u304C${escapeHtml(detail)}</span>
+      </div>`;
+      } else if (chanceP && chanceP.primaryChaser) {
+        const ch = chanceP.primaryChaser;
+        const chName = unitDisplayTitle(ch.unit.cardId, ch.unit.isCurry);
+        const tgName = unitDisplayTitle(chanceP.target.cardId, chanceP.target.isCurry);
+        const pred = ch.prediction;
+        const detail = `${pred.amount}\u30C0\u30E1${pred.isLethal ? "\u30FB\u6483\u7834" : ""}${pred.comboBonusLabel ? `\u30FB${pred.comboBonusLabel}` : ""}`;
+        comboPressureBannerHtml = `<div class="combo-pressure-banner is-chance" data-combo-banner="chance">
+        <span class="combo-pressure-pill">\u9023\u7E4B\u597D\u6A5F</span>
+        <span class="combo-pressure-text">\u300C${escapeHtml(chName)}\u300D\u2192\u300C${escapeHtml(tgName)}\u300D\uFF08${escapeHtml(detail)}\uFF09</span>
+      </div>`;
+      } else if (blockedP) {
+        comboPressureBannerHtml = `<div class="combo-pressure-banner is-blocked" data-combo-banner="blocked">
+        <span class="combo-pressure-pill">\u9023\u7E4B\u5C01\u3058</span>
+        <span class="combo-pressure-text">\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u5272\u308A\u8FBC\u307F\u306B\u3088\u308A\u6B21\u624B\u756A\u306E\u300E\u9023\u7E4B\u300F\u306F\u767A\u52D5\u4E0D\u53EF</span>
+      </div>`;
+      }
+    }
     const showSkipChip = !isOnlineMode() && st.phase === "battle" && st.turnSide === "B" || st.phase === "end" && !ui.resultOverlayReady;
     const pieceDockHtml = renderPieceActionDock(hl);
     const topReserveHtml = renderReserveBar(st, opp);
@@ -12555,12 +14376,14 @@
         <div class="board-frame" id="board-frame">
           ${cellsHtml}
           ${rangeOverlaySvg}
+          ${comboOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
           ${pieceDockHtml}
         </div>
-        ${enemyThreatBannerHtml}
+        ${enemyThreatBannerHtml || comboPressureBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
+        <div class="combo-counter-host" id="combo-counter-host" aria-live="polite"></div>
         <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
         ${showSkipChip ? `<button class="cpu-skip-chip" data-action="skip-anim">\u6F14\u51FA\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>` : ""}
       </div>
@@ -12600,6 +14423,17 @@
     if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
       if (isChougouActive(st, unit)) statusNotes.push("\u8ABF\u5408\u53EF");
       else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push("\u8ABF\u5408\u5C01\u3058\u4E2D");
+    }
+    if (unit && st.phase === "battle") {
+      const oppOfUnit = otherSide(unit.side);
+      if (isComboMarkedTarget(st, oppOfUnit, unit.uid)) {
+        statusNotes.push(
+          isComboBlockedForSide(st, oppOfUnit) ? "\u9023\u7E4B\u5BFE\u8C61\uFF08\u5C01\u3058\u4E2D\uFF09" : "\u9023\u7E4B\u5BFE\u8C61"
+        );
+      }
+      if (isComboCard(unit.cardId) && isComboBlockedForSide(st, unit.side)) {
+        statusNotes.push("\u9023\u7E4B\u5C01\u3058\u4E2D");
+      }
     }
     if (unit?.charged) statusNotes.push("\u30C1\u30E3\u30FC\u30B8\u4E2D");
     if (unit && unit.sealed > 0) statusNotes.push("\u52B9\u679C\u5C01\u3058\u4E2D");
@@ -13988,7 +15822,7 @@
   function renderDexCardItem(c) {
     const cat = getCardCategory(c);
     const catLabel = cat === "threat" ? "\u8981\u6CE8\u610F" : cat === "counter" ? "\u5BFE\u7B56" : "\u6A19\u6E96";
-    const expTag = c.expansionId === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8\u30FB\u516D\u89D2" : "\u7B2C1\u5F3E\u30FB\u5C06\u68CB";
+    const expTag = c.expansionId === "exp03" ? "\u683C\u30B2\u30FC\u7DE8\u30FB\u6728\u672D" : c.expansionId === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8\u30FB\u516D\u89D2" : "\u7B2C1\u5F3E\u30FB\u5C06\u68CB";
     return `
     <button
       type="button"
