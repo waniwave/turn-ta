@@ -11544,18 +11544,16 @@
       opts.uid ? `data-uid="${opts.uid}"` : "",
       opts.draggableSlot !== void 0 ? `data-drag-slot="${opts.draggableSlot}" data-drag-card="${cardId}"` : ""
     ].filter(Boolean).join(" ");
+    const sideCls = visualSideClass(side);
     return `
-    <div class="piece-wrap ${opts.selected ? "selected" : ""} ${opts.isThreatInspected ? "is-enemy-threat-focus" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
-      <div class="piece ${visualSideClass(side)} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""} hp-state-${hpState}" data-shape="${shape}">
-        <div class="piece-top-row">
-          <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
-          <div class="piece-stat-col">
-            <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">\u2665</span>${curHp}</span>
-            ${renderMoveDotsSVG(c.move, "move-dots piece-dots")}
-          </div>
+    <div class="piece-wrap ${sideCls} ${opts.selected ? "selected" : ""} ${opts.isThreatInspected ? "is-enemy-threat-focus" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
+      <div class="piece ${sideCls} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""} hp-state-${hpState}" data-shape="${shape}" data-card-id="${cardId}" aria-label="${escapeHtml(displayName)} HP ${curHp}/${maxHp}">
+        <span class="piece-dir-tip" aria-hidden="true"></span>
+        <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
+        <div class="piece-hp-row">
+          <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">\u2665</span>${curHp}</span>
+          <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? "has-pred-dmg" : ""}" aria-hidden="true">${hpSegmentsHtml}</div>
         </div>
-        <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? "has-pred-dmg" : ""}" aria-hidden="true">${hpSegmentsHtml}</div>
-        <div class="piece-name">${escapeHtml(displayName)}</div>
       </div>
       ${badges.length ? `<div class="status-badges">${badges.join("")}</div>` : ""}
       ${opts.isDefeatedGhost ? '<div class="defeated-stamp"><span class="defeated-stamp-mark">\u7834</span></div>' : ""}
@@ -12622,8 +12620,9 @@
       (_, i) => `<span class="ihp-seg ${i < Math.max(0, unit.hp) ? `is-filled is-${hpState}` : "is-empty"}"></span>`
     ).join("")}</span>` : "";
     const unitRangeBadge = unit && st.phase === "battle" ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>` : "";
+    const headDetailBtn = st.phase !== "draft" ? `<button type="button" class="inspector-detail-btn" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ""}>\u8A73\u7D30</button>` : "";
     return `
-    <div class="banzuke-card ${c.threat ? "is-threat" : ""}">
+    <div class="banzuke-card phase-${st.phase} ${c.threat ? "is-threat" : ""}">
       <div class="inspector-row">
         <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ""} title="\u62E1\u5927\u3057\u3066\u78BA\u8A8D">
           <img src="${displayArt}" alt="${escapeHtml(displayName)}">
@@ -12633,10 +12632,11 @@
             <span class="inspector-name">${escapeHtml(displayName)}</span>
             ${sideTag}
             ${c.threat ? '<span class="inspector-tag tag-threat">\u8981\u6CE8\u610F</span>' : ""}
+            ${headDetailBtn}
           </div>
           <div class="inspector-stats">
             <span class="inspector-hp-wrap is-${hpState}">\u2665 HP ${hpText}${liveHpBarHtml}</span>
-            ${!showLargeMoveBox ? `<span style="display:inline-flex;align-items:center;gap:3px;">
+            ${!showLargeMoveBox ? `<span class="inspector-move-inline">
                      ${renderMoveDotsSVG(c.move, "move-dots")}
                      <span>${MOVE_LABEL[c.move]}</span>
                    </span>` : `<span class="move-tone-pill tone-${moveMeta.tone}">${escapeHtml(moveMeta.tag)}\u30FB${escapeHtml(moveMeta.short)}</span>`}
