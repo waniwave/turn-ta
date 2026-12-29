@@ -24,6 +24,7 @@ import {
   hasAdjacentTurmericAt,
   inBoard,
   isChougouActive,
+  isChougouCard,
   isComboBlockedByCrow,
   isComboCard,
   isComboTriggered,
@@ -37,6 +38,7 @@ import {
 interface TurnComboTracker {
   initiatorUid: string;
   initiatorCardId: string;
+  primaryTargetUid?: string;
   targetUids: Set<string>;
   triggeredCombo: boolean;
 }
@@ -257,6 +259,8 @@ function applyDamage(
     aoe?: boolean;
     bySide?: Side;
     isErosion?: boolean;
+    isReflect?: boolean;
+    attackerUid?: string;
     comboTracker?: TurnComboTracker | null;
   } = {},
 ): number {
@@ -271,32 +275,19 @@ function applyDamage(
       return 0;
     }
   }
-  let finalAmount = amount;
-  if (!opts.isErosion && hasAdjacentBurntOnion(st, u)) {
-    const onion = aliveUnits(st, u.side).find(
-      (a) =>
-        a.uid !== u.uid &&
-        a.cardId === 'burnt_onion' &&
-        !isPassiveDisabled(a) &&
-        manhattan(u, a) === 1,
-    );
-    finalAmount = Math.max(0, finalAmount - 1);
-    st.log.push(`「鍋の底で焦げた玉ねぎ」が「${unitDisplayName(u)}」の被ダメージを1軽減`);
-    if (onion) {
-      st.lastEvents.push({
-        type: 'passive_trigger',
-        uid: onion.uid,
-        side: onion.side,
-        cardId: onion.cardId,
-        cardName: getCard(onion.cardId).name,
-        effectName: '被ダメージ-1',
-      });
-    }
-    if (finalAmount <= 0) {
-      return 0;
-    }
-  }
-  const crowPassiveReady = u.cardId === 'crow_pigeon_turf' && !isPassiveDisabled(u);
+  const finalAmount = amount;
+  // v0.3: 鍋の底で焦げた玉ねぎ reflect passive (adjacent ally hit by non-erosion reflects 1 dmg to attacker)
+  const reflectOnion =
+    !opts.isErosion && !opts.isReflect && opts.attackerUid
+      ? aliveUnits(st, u.side).find(
+          (a) =>
+            a.uid !== u.uid &&
+            a.cardId === 'burnt_onion' &&
+            !isPassiveDisabled(a) &&
+            manhattan(u, a) === 1,
+        )
+      : undefined;
+
   u.hp -= finalAmount;
   const destroyed = u.hp <= 0;
   st.log.push(
@@ -315,23 +306,33 @@ function applyDamage(
   if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
     opts.comboTracker.targetUids.add(u.uid);
   }
-  if (crowPassiveReady) {
-    const enemySide = otherSide(u.side);
-    st.comboBlockedNext[enemySide] = true;
-    st.log.push(`「カラスとハトの縄張り争い」割り込み！次の相手手番、敵の『連繋』は発動しない`);
-    st.lastEvents.push({
-      type: 'passive_trigger',
-      uid: u.uid,
-      side: u.side,
-      cardId: u.cardId,
-      cardName: getCard(u.cardId).name,
-      effectName: '連繋割り込み（次手番封じ）',
-    });
-  }
   if (destroyed) {
     st.log.push(`「${unitDisplayName(u)}」破壊`);
     if (opts.bySide) {
       st.kills[opts.bySide]++;
+    }
+  }
+  if (reflectOnion && opts.attackerUid) {
+    const attacker = st.units.find(
+      (a) => a.uid === opts.attackerUid && a.hp > 0 && a.side !== u.side,
+    );
+    if (attacker) {
+      st.log.push(
+        `「鍋の底で焦げた玉ねぎ」の反射！「${unitDisplayName(attacker)}」に1ダメージ`,
+      );
+      st.lastEvents.push({
+        type: 'passive_trigger',
+        uid: reflectOnion.uid,
+        side: reflectOnion.side,
+        cardId: reflectOnion.cardId,
+        cardName: getCard(reflectOnion.cardId).name,
+        effectName: 'ダメージ反射（1ダメ）',
+      });
+      applyDamage(st, attacker, 1, '鍋の底で焦げた玉ねぎ（反射）', {
+        passive: true,
+        bySide: reflectOnion.side,
+        isReflect: true,
+      });
     }
   }
   return finalAmount;
@@ -497,7 +498,7 @@ function executeEndRound(st: GameState): void {
       });
     }
     for (const f of centerFoes) {
-      applyDamage(st, f, 1, 'ター角（中央列）', { passive: true, bySide: u.side });
+      applyDamage(st, f, 1, 'ター角（中央列）', { passive: true, bySide: u.side, attackerUid: u.uid });
     }
   }
 
@@ -620,7 +621,30 @@ function applyCrouchingMpCounter(
   applyDamage(st, attacker, 2, '昇竜拳を出そうとしてしゃがみ中P（反撃）', {
     passive: true,
     bySide: counterUnit.side,
+    isReflect: true,
   });
+}
+
+function getActiveAtkBonus(u: UnitState): number {
+  if (isPassiveDisabled(u)) return 0;
+  return u.nextAtkBonus && u.nextAtkBonus > 0 ? u.nextAtkBonus : 0;
+}
+
+function pruneDeadComboMarks(st: GameState): void {
+  for (const s of ['A', 'B'] as const) {
+    const link = st.comboState[s];
+    if (!link) continue;
+    const opp = otherSide(s);
+    const aliveTargets = link.targetUids.filter((uid) =>
+      st.units.some((u) => u.uid === uid && u.side === opp && u.hp > 0),
+    );
+    if (aliveTargets.length === 0) {
+      st.comboState[s] = null;
+      st.comboChain[s] = 0;
+    } else if (aliveTargets.length !== link.targetUids.length) {
+      link.targetUids = [aliveTargets[0]];
+    }
+  }
 }
 
 function executeActive(
@@ -632,9 +656,26 @@ function executeActive(
   const target = findUnit(st, action.targetUid);
   const secondaryTarget = findUnit(st, action.secondaryTargetUid);
   const eventStartIdx = st.lastEvents.length;
+  const atkBonus = getActiveAtkBonus(u);
+  let atkBonusConsumed = false;
+  const dealActiveDamage = (
+    victim: UnitState,
+    baseAmount: number,
+    source: string,
+    extra: { aoe?: boolean } = {},
+  ): number => {
+    atkBonusConsumed = true;
+    return applyDamage(st, victim, baseAmount + atkBonus, source, {
+      aoe: extra.aoe,
+      bySide: u.side,
+      attackerUid: u.uid,
+    });
+  };
   const tracker: TurnComboTracker = {
     initiatorUid: u.uid,
     initiatorCardId: u.cardId,
+    primaryTargetUid:
+      u.cardId === 'lever_mash_time' ? secondaryTarget?.uid : target && target.side !== u.side ? target.uid : undefined,
     targetUids: new Set<string>(),
     triggeredCombo: false,
   };
@@ -647,7 +688,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, 'マープ', { bySide: u.side });
+        dealActiveDamage(target, 2, 'マープ');
         if (target.hp > 0) pushUnit(st, target, 0, frontDir(u.side), 'push');
       }
       break;
@@ -659,7 +700,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '佐々木強さ議論スレ', { bySide: u.side });
+        dealActiveDamage(target, 1, '佐々木強さ議論スレ');
       }
       break;
 
@@ -676,7 +717,7 @@ function executeActive(
           toY: target.y,
         });
         u.charged = false;
-        applyDamage(st, target, 3, '宝石をちりばめた生ハーム', { bySide: u.side });
+        dealActiveDamage(target, 3, '宝石をちりばめた生ハーム');
       }
       break;
 
@@ -688,7 +729,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, dmg, '相当老', { bySide: u.side });
+        dealActiveDamage(target, dmg, '相当老');
       }
       break;
 
@@ -707,7 +748,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, 'ワニ（本物）', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'ワニ（本物）');
         if (target.hp > 0 && !isAdj) {
           pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
         }
@@ -721,7 +762,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '宿の結界', { bySide: u.side });
+        dealActiveDamage(target, 1, '宿の結界');
       }
       break;
 
@@ -732,7 +773,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '秒速の何か', { bySide: u.side });
+        dealActiveDamage(target, 1, '秒速の何か');
       }
       break;
 
@@ -743,7 +784,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, '書き込み規制', { bySide: u.side });
+        dealActiveDamage(target, 2, '書き込み規制');
         target.sealed = 2;
         if (target.hp > 0) {
           st.lastEvents.push({ type: 'status', uid: target.uid, status: 'sealed' });
@@ -759,7 +800,7 @@ function executeActive(
           toY: target.y,
         });
         st.stats.karaageHits++;
-        applyDamage(st, target, 2, '唐揚げコンボ', { bySide: u.side });
+        dealActiveDamage(target, 2, '唐揚げコンボ');
       }
       break;
 
@@ -773,7 +814,7 @@ function executeActive(
         moveUnitTo(st, u, action.x, action.y);
         if (u.hp > 0) {
           st.stats.nekoHits++;
-          applyDamage(st, target, 1, '猫パンチ', { bySide: u.side });
+          dealActiveDamage(target, 1, '猫パンチ');
         }
       }
       break;
@@ -785,7 +826,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, 'う゛ゅ゛', { bySide: u.side });
+        dealActiveDamage(target, 2, 'う゛ゅ゛');
       }
       break;
 
@@ -796,7 +837,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, 'セレブ婚ターマー', { bySide: u.side });
+        dealActiveDamage(target, 1, 'セレブ婚ターマー');
         if (target.hp > 0) pushUnit(st, target, 0, frontDir(u.side), 'push');
       }
       break;
@@ -835,7 +876,7 @@ function executeActive(
         checkTrap(st, target);
         if (target.hp > 0) {
           if (target.side !== u.side) {
-            applyDamage(st, target, 1, '佐々木の名札', { bySide: u.side });
+            dealActiveDamage(target, 1, '佐々木の名札');
           } else {
             const before = target.hp;
             target.hp = Math.min(target.maxhp, target.hp + 1);
@@ -914,7 +955,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, 'ター角', { bySide: u.side });
+        dealActiveDamage(target, 1, 'ター角');
       }
       break;
 
@@ -925,7 +966,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '自己紹介を聞かされた石', { bySide: u.side });
+        dealActiveDamage(target, 1, '自己紹介を聞かされた石');
       }
       break;
 
@@ -936,20 +977,28 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 3, 'レオンの弾丸', { bySide: u.side });
+        dealActiveDamage(target, 3, 'レオンの弾丸');
       }
       break;
 
-    // ===== EXP02 カレー編（18枚） =====
+    // ===== EXP02 カレー編（18枚・v0.3） =====
     case 'turmeric_rice':
       if (u.isCurry) {
         if (target && target.side !== u.side) {
-          emitActiveUse(st, u, 'カレー（隣接3ダメ）', 'attack', {
-            targetUid: target.uid,
-            toX: target.x,
-            toY: target.y,
-          });
-          applyDamage(st, target, 3, 'カレー', { bySide: u.side });
+          const isAdj = manhattan(u, target) === 1;
+          const dmg = isAdj ? 3 : 2;
+          emitActiveUse(
+            st,
+            u,
+            isAdj ? 'カレー（隣接3ダメ）' : 'カレー（2マス以内2ダメ）',
+            'attack',
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+            },
+          );
+          dealActiveDamage(target, dmg, 'カレー');
         }
       } else {
         const chougou = isChougouActive(st, u);
@@ -974,7 +1023,7 @@ function executeActive(
                 chougou: true,
               },
             );
-            applyDamage(st, target, dmg, 'ターメリックライス（調合）', { bySide: u.side });
+            dealActiveDamage(target, dmg, 'ターメリックライス（調合）');
           } else {
             emitActiveUse(
               st,
@@ -1022,44 +1071,43 @@ function executeActive(
             toX: target.x,
             toY: target.y,
           });
-          applyDamage(st, target, 1, 'ターメリックライス', { bySide: u.side });
+          dealActiveDamage(target, 1, 'ターメリックライス');
         }
       }
       break;
 
     case 'spicy_thali': {
-      const chougou = isChougouActive(st, u);
-      const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-      const fy = u.y + frontDir(u.side);
-      if (chougou) {
-        if (inBoard(u.x, fy)) {
-          const hits = aliveUnits(st, otherSide(u.side)).filter(
-            (f) => f.y === fy && Math.abs(f.x - u.x) <= 1,
-          );
-          if (hits.length > 0) {
-            st.stats.chougouCount++;
-            const dmg = 3 + bonus;
-            emitActiveUse(st, u, `調合・横3マス激辛（${dmg}ダメ）`, 'aoe', {
-              targetUid: hits[0].uid,
-              toX: u.x,
-              toY: fy,
+      if (target && target.side !== u.side) {
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        if (chougou) {
+          const targetRow = target.y;
+          const hits = aliveUnits(st, otherSide(u.side)).filter((f) => f.y === targetRow);
+          st.stats.chougouCount++;
+          const dmg = 2 + bonus;
+          emitActiveUse(
+            st,
+            u,
+            `調合・横列焼き（一律${dmg}ダメ）`,
+            'aoe',
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: targetRow,
               chougou: true,
-            });
-            for (const f of hits) {
-              applyDamage(st, f, dmg, '激辛ターリー（調合範囲）', {
-                aoe: true,
-                bySide: u.side,
-              });
-            }
+            },
+          );
+          for (const f of hits) {
+            dealActiveDamage(f, dmg, '激辛ターリー（調合横列焼き）', { aoe: true });
           }
+        } else {
+          emitActiveUse(st, u, '激辛スパイス撃（2ダメ）', 'attack', {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          });
+          dealActiveDamage(target, 2, '激辛ターリー');
         }
-      } else if (target && target.side !== u.side) {
-        emitActiveUse(st, u, '激辛前撃（2ダメ）', 'attack', {
-          targetUid: target.uid,
-          toX: target.x,
-          toY: target.y,
-        });
-        applyDamage(st, target, 2, '激辛ターリー', { bySide: u.side });
       }
       break;
     }
@@ -1082,7 +1130,7 @@ function executeActive(
             chougou,
           },
         );
-        applyDamage(st, target, dmg, '二日目の鍋', { bySide: u.side });
+        dealActiveDamage(target, dmg, '二日目の鍋');
         if (chougou && target.hp > 0) {
           pushUnit(st, target, 0, frontDir(u.side), 'push');
         }
@@ -1091,12 +1139,22 @@ function executeActive(
 
     case 'fukujinzuke':
       if (target && target.side !== u.side) {
-        emitActiveUse(st, u, '赤汁押し出し（1ダメ＋押出）', 'push', {
-          targetUid: target.uid,
-          toX: target.x,
-          toY: target.y,
-        });
-        applyDamage(st, target, 1, '福神漬けの赤すぎる汁', { bySide: u.side });
+        const hasAdjAlly = aliveUnits(st, target.side).some(
+          (a) => a.uid !== target.uid && manhattan(target, a) === 1,
+        );
+        const dmg = hasAdjAlly || isChougouCard(target.cardId) ? 2 : 1;
+        emitActiveUse(
+          st,
+          u,
+          dmg === 2 ? '赤汁調合崩し（2ダメ＋押出）' : '赤汁押し出し（1ダメ＋押出）',
+          'push',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        dealActiveDamage(target, dmg, '福神漬けの赤すぎる汁');
         if (target.hp > 0) {
           const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
           const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -1120,7 +1178,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, 'らっきょうを最後まで残す人', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'らっきょうを最後まで残す人');
       }
       break;
 
@@ -1131,7 +1189,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, 'スプーンが曲がるほど硬い米', { bySide: u.side });
+        dealActiveDamage(target, 2, 'スプーンが曲がるほど硬い米');
       }
       break;
 
@@ -1150,7 +1208,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, 'ナンおかわり無料に釣られた客', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'ナンおかわり無料に釣られた客');
         if (target.hp > 0 && !isAdj) {
           pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
         }
@@ -1164,9 +1222,10 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, '水を飲みすぎて味覚が死んだ客', { bySide: u.side });
+        dealActiveDamage(target, 2, '水を飲みすぎて味覚が死んだ客');
         target.buffSealed = 2;
         if (target.charged) target.charged = false;
+        if (target.nextAtkBonus) target.nextAtkBonus = 0;
         if (target.hp > 0) {
           st.lastEvents.push({ type: 'status', uid: target.uid, status: 'buffSealed' });
         }
@@ -1180,17 +1239,18 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, 'ターメリック', { bySide: u.side });
+        dealActiveDamage(target, 2, 'ターメリック');
       }
       break;
 
     case 'empty_retort':
       if (action.x !== undefined && action.y !== undefined && target && target.side !== u.side) {
+        // v0.3: Chougou is evaluated at START position BEFORE moving!
+        const chougou = isChougouActive(st, u);
+        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
         moveUnitTo(st, u, action.x, action.y);
         if (u.hp > 0) {
-          const chougou = isChougouActive(st, u);
-          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 2 : 1) + bonus;
+          const dmg = (chougou ? 3 : 1) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
@@ -1204,7 +1264,7 @@ function executeActive(
               chougou,
             },
           );
-          applyDamage(st, target, dmg, '具のないレトルト', { bySide: u.side });
+          dealActiveDamage(target, dmg, '具のないレトルト');
         }
       }
       break;
@@ -1227,7 +1287,7 @@ function executeActive(
             chougou,
           },
         );
-        applyDamage(st, target, dmg, '隠し味のインスタントコーヒー', { bySide: u.side });
+        dealActiveDamage(target, dmg, '隠し味のインスタントコーヒー');
         if (chougou && target.hp > 0) {
           target.moveLock = 2;
           st.lastEvents.push({ type: 'status', uid: target.uid, status: 'moveLock' });
@@ -1244,7 +1304,7 @@ function executeActive(
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・偏配押し出し（${dmg}ダメ＋押出）` : '偏配打ち（2ダメ）',
+          chougou ? `調合・偏配押し出し（${dmg}ダメ＋押出）` : '偏配射撃（2ダメ）',
           chougou ? 'push' : 'attack',
           {
             targetUid: target.uid,
@@ -1253,7 +1313,7 @@ function executeActive(
             chougou,
           },
         );
-        applyDamage(st, target, dmg, 'ルーとご飯の配分を間違えた皿', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'ルーとご飯の配分を間違えた皿');
         if (chougou && target.hp > 0) {
           pushUnit(st, target, 0, frontDir(u.side), 'push');
         }
@@ -1264,7 +1324,7 @@ function executeActive(
       if (target && target.side !== u.side) {
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = 1 + bonus;
+        const dmg = (chougou ? 2 : 1) + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
@@ -1278,7 +1338,7 @@ function executeActive(
             chougou,
           },
         );
-        applyDamage(st, target, dmg, '焼きたてのナン（でかい）', { bySide: u.side });
+        dealActiveDamage(target, dmg, '焼きたてのナン（でかい）');
         if (chougou && u.hp > 0) {
           const before = u.hp;
           u.hp = Math.min(u.maxhp, u.hp + 1);
@@ -1302,12 +1362,12 @@ function executeActive(
       if (target && target.side !== u.side) {
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 4 : 3) + bonus;
+        const dmg = (chougou ? 3 : 2) + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（3ダメ）',
+          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1316,7 +1376,7 @@ function executeActive(
             chougou,
           },
         );
-        applyDamage(st, target, dmg, 'ガラムマサラの蓋が外れた瞬間', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'ガラムマサラの蓋が外れた瞬間');
       }
       break;
 
@@ -1353,12 +1413,12 @@ function executeActive(
     case 'sweet_lassi':
       if (target && target.side === u.side && target.uid !== u.uid) {
         const chougou = isChougouActive(st, u);
-        const healAmt = chougou ? 3 : 2;
+        const atkBuff = chougou ? 2 : 1;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・極甘ラッシー（味方${healAmt}回復）` : 'ラッシー（味方2回復）',
+          chougou ? '調合・極甘ラッシー（1回復＋次攻撃+2）' : 'ラッシー（1回復＋次攻撃+1）',
           'heal',
           {
             targetUid: target.uid,
@@ -1368,9 +1428,12 @@ function executeActive(
           },
         );
         const before = target.hp;
-        target.hp = Math.min(target.maxhp, target.hp + healAmt);
+        target.hp = Math.min(target.maxhp, target.hp + 1);
         const healed = target.hp - before;
-        st.log.push(`「${unitDisplayName(target)}」回復 残HP${target.hp}`);
+        target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
+        st.log.push(
+          `「${unitDisplayName(target)}」HP${target.hp}/${target.maxhp}・次の攻撃ダメージ+${target.nextAtkBonus}`,
+        );
         if (healed > 0) {
           st.lastEvents.push({
             type: 'heal',
@@ -1381,17 +1444,18 @@ function executeActive(
             y: target.y,
           });
         }
+        st.lastEvents.push({ type: 'status', uid: target.uid, status: 'atkBuff' });
       }
       break;
 
     case 'burnt_onion':
       if (target && target.side !== u.side) {
-        emitActiveUse(st, u, '焦げ玉ねぎ射撃（1ダメ）', 'attack', {
+        emitActiveUse(st, u, '焦げ玉ねぎ射撃（2ダメ）', 'attack', {
           targetUid: target.uid,
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '鍋の底で焦げた玉ねぎ', { bySide: u.side });
+        dealActiveDamage(target, 2, '鍋の底で焦げた玉ねぎ');
       }
       break;
 
@@ -1409,11 +1473,11 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, '辛さレベル100を頼んで無言になる男', { bySide: u.side });
+        dealActiveDamage(target, dmg, '辛さレベル100を頼んで無言になる男');
       }
       break;
 
-    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3（18枚） =====
     case 'onomatopoeia_gamer':
       if (target && target.side !== u.side) {
         const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計4）', tracker);
@@ -1431,20 +1495,20 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        applyDamage(st, target, dmg, '擬音しか言わない格ゲーマー', { bySide: u.side });
+        dealActiveDamage(target, dmg, '擬音しか言わない格ゲーマー');
         if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
       }
       break;
 
     case 'forgotten_combo_finger':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+1ダメ＋移動不可', tracker);
-        const dmg = comboRes.triggered ? 2 : 1;
+        const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計3）＋移動不可', tracker);
+        const dmg = comboRes.triggered ? 3 : 1;
         emitActiveUse(
           st,
           u,
           comboRes.triggered
-            ? '連繋・記憶違いコンボ（2ダメ＋押出＋縛）'
+            ? '連繋・記憶違いコンボ（3ダメ＋押出＋縛）'
             : '手癖突き（1ダメ＋押出）',
           'push',
           {
@@ -1455,10 +1519,10 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        applyDamage(st, target, dmg, '昔のコンボを覚えていない指', { bySide: u.side });
+        dealActiveDamage(target, dmg, '昔のコンボを覚えていない指');
         if (target.hp > 0) {
-          const dx = Math.sign(target.x - u.x);
-          const dy = Math.sign(target.y - u.y);
+          const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+          const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
           pushUnit(st, target, dx, dy, 'push');
           if (comboRes.triggered && target.hp > 0) {
             target.moveLock = 2;
@@ -1471,12 +1535,12 @@ function executeActive(
 
     case 'yukkuri_fast':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+1ダメ＋自HP1回復', tracker);
+        const comboRes = resolveComboActivation(st, u, target, '+1ダメ（計3）', tracker);
         const dmg = comboRes.triggered ? 3 : 2;
         emitActiveUse(
           st,
           u,
-          comboRes.triggered ? '連繋・早口解説（3ダメ＋自1回復）' : '早口弾幕（2ダメ）',
+          comboRes.triggered ? '連繋・早口解説（3ダメ）' : '早口弾幕（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1486,26 +1550,8 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        applyDamage(st, target, dmg, 'ゆっくりしていってね（早口）', { bySide: u.side });
-        if (comboRes.triggered) {
-          applyCrouchingMpCounter(st, u, comboRes.counterUnit);
-          if (u.hp > 0) {
-            const before = u.hp;
-            u.hp = Math.min(u.maxhp, u.hp + 1);
-            const healed = u.hp - before;
-            if (healed > 0) {
-              st.log.push(`「${unitDisplayName(u)}」回復 残HP${u.hp}`);
-              st.lastEvents.push({
-                type: 'heal',
-                uid: u.uid,
-                cardId: u.cardId,
-                amount: healed,
-                x: u.x,
-                y: u.y,
-              });
-            }
-          }
-        }
+        dealActiveDamage(target, dmg, 'ゆっくりしていってね（早口）');
+        if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
       }
       break;
 
@@ -1516,18 +1562,23 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, 'カラスとハトの縄張り争い', { bySide: u.side });
+        dealActiveDamage(target, 2, 'カラスとハトの縄張り争い');
       }
       break;
 
     case 'bgm_only_listener':
       if (target && target.side !== u.side) {
         const opp = otherSide(u.side);
-        const hadHistory = st.comboState[opp] !== null;
+        const oppLink = st.comboState[opp];
+        const hadMark = Boolean(
+          oppLink &&
+            oppLink.targetUids.some((uid) => aliveUnits(st, u.side).some((a) => a.uid === uid)),
+        );
+        const dmg = hadMark ? 2 : 1;
         emitActiveUse(
           st,
           u,
-          hadHistory ? 'BGMカット（1ダメ＋連繋履歴リセット）' : 'BGM鑑賞（1ダメ＋履歴リセット）',
+          hadMark ? 'BGMカット（2ダメ＋自軍マーク解除）' : 'BGM鑑賞（1ダメ）',
           'seal',
           {
             targetUid: target.uid,
@@ -1535,19 +1586,19 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, 1, '格ゲーのBGMだけ聴く人', { bySide: u.side });
-        st.comboState[opp] = null;
-        st.comboChain[opp] = 0;
-        if (hadHistory) {
+        dealActiveDamage(target, dmg, '格ゲーのBGMだけ聴く人');
+        if (hadMark) {
+          st.comboState[opp] = null;
+          st.comboChain[opp] = 0;
           st.stats.comboResetCount++;
-          st.log.push(`「格ゲーのBGMだけ聴く人」が相手の攻撃履歴をリセット！（連繋不発）`);
+          st.log.push(`「格ゲーのBGMだけ聴く人」が自軍の『連繋マーク』を解除！（+1ダメ・計2）`);
         }
         st.lastEvents.push({
           type: 'combo_reset',
           uid: u.uid,
           side: u.side,
           clearedSide: opp,
-          hadHistory,
+          hadHistory: hadMark,
         });
       }
       break;
@@ -1555,11 +1606,11 @@ function executeActive(
     case 'dead_button_stick':
       if (target && target.side !== u.side) {
         const isSpecial = isComboCard(target.cardId);
-        const dmg = isSpecial ? 4 : 2;
+        const dmg = isSpecial ? 3 : 2;
         emitActiveUse(
           st,
           u,
-          isSpecial ? '連繋持ち特効（4ダメ）' : '不発ボタン打ち（2ダメ）',
+          isSpecial ? '連繋持ち特効（3ダメ）' : '不発ボタン打ち（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1567,7 +1618,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, 'アケコンのボタンが1個死んでる', { bySide: u.side });
+        dealActiveDamage(target, dmg, 'アケコンのボタンが1個死んでる');
       }
       break;
 
@@ -1578,7 +1629,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, '昇竜拳を出そうとしてしゃがみ中P', { bySide: u.side });
+        dealActiveDamage(target, 2, '昇竜拳を出そうとしてしゃがみ中P');
       }
       break;
 
@@ -1597,7 +1648,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, '画面端で固まるだけの時間', { bySide: u.side });
+        dealActiveDamage(target, dmg, '画面端で固まるだけの時間');
         if (target.hp > 0 && !isAdj) {
           pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
         }
@@ -1613,19 +1664,19 @@ function executeActive(
         });
         moveUnitTo(st, u, action.x, action.y);
         if (u.hp > 0) {
-          applyDamage(st, target, 1, '起き攻めの概念を誤解している客', { bySide: u.side });
+          dealActiveDamage(target, 1, '起き攻めの概念を誤解している客');
         }
       }
       break;
 
     case 'one_frame_chance':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+1ダメ（計3）', tracker);
-        const dmg = comboRes.triggered ? 3 : 2;
+        const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計4）', tracker);
+        const dmg = comboRes.triggered ? 4 : 2;
         emitActiveUse(
           st,
           u,
-          comboRes.triggered ? '連繋・1フレ確定反撃（3ダメ）' : '1フレの一撃（2ダメ）',
+          comboRes.triggered ? '連繋・1フレ確定反撃（4ダメ）' : '1フレの一撃（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1635,7 +1686,7 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        applyDamage(st, target, dmg, '1フレームだけ見えた勝機', { bySide: u.side });
+        dealActiveDamage(target, dmg, '1フレームだけ見えた勝機');
         if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
       }
       break;
@@ -1647,7 +1698,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, '弱パンチ連打で勝つ男', { bySide: u.side });
+        dealActiveDamage(target, 2, '弱パンチ連打で勝つ男');
       }
       break;
 
@@ -1658,8 +1709,8 @@ function executeActive(
           st,
           u,
           comboRes.triggered
-            ? '連繋・ガード不能（自称）（1ダメ＋2マス押出）'
-            : 'ガード不能（自称）（1ダメ＋押出）',
+            ? '連繋・ガード不能（自称）（2ダメ＋2マス押出）'
+            : 'ガード不能（自称）（2ダメ＋押出）',
           'push',
           {
             targetUid: target.uid,
@@ -1669,11 +1720,13 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        applyDamage(st, target, 1, 'ガード不能連携（自称）', { bySide: u.side });
+        dealActiveDamage(target, 2, 'ガード不能連携（自称）');
         if (target.hp > 0) {
-          const moved1 = pushUnit(st, target, 0, frontDir(u.side), 'push');
+          const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+          const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+          const moved1 = pushUnit(st, target, dx, dy, 'push');
           if (comboRes.triggered && moved1 && target.hp > 0) {
-            pushUnit(st, target, 0, frontDir(u.side), 'push');
+            pushUnit(st, target, dx, dy, 'push');
           }
         }
         if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
@@ -1687,7 +1740,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 2, '差し合いの距離感がバグってる人', { bySide: u.side });
+        dealActiveDamage(target, 2, '差し合いの距離感がバグってる人');
       }
       break;
 
@@ -1706,7 +1759,7 @@ function executeActive(
             toY: target.y,
           },
         );
-        applyDamage(st, target, dmg, '投げ抜けに失敗した右手', { bySide: u.side });
+        dealActiveDamage(target, dmg, '投げ抜けに失敗した右手');
       }
       break;
 
@@ -1717,7 +1770,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '対戦台の灰皿', { bySide: u.side });
+        dealActiveDamage(target, 1, '対戦台の灰皿');
       }
       break;
 
@@ -1755,9 +1808,7 @@ function executeActive(
         checkTrap(st, target);
         if (u.hp > 0 && secondaryTarget && secondaryTarget.hp > 0 && secondaryTarget.side !== u.side) {
           if (manhattan(u, secondaryTarget) === 1) {
-            applyDamage(st, secondaryTarget, 1, 'レバーをガチャガチャするだけの時間', {
-              bySide: u.side,
-            });
+            dealActiveDamage(secondaryTarget, 1, 'レバーをガチャガチャするだけの時間');
           }
         }
       }
@@ -1770,7 +1821,7 @@ function executeActive(
           toX: target.x,
           toY: target.y,
         });
-        applyDamage(st, target, 1, '負けたあとに椅子を引く音', { bySide: u.side });
+        dealActiveDamage(target, 1, '負けたあとに椅子を引く音');
         if (target.hp > 0) {
           const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
           const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -1804,12 +1855,24 @@ function executeActive(
       break;
   }
 
-  // Record every enemy unit damaged or pushed by this unit's active for 『連繋』
+  // Consume Sweet Lassi's next-attack bonus once an active attack has been executed
+  if (atkBonusConsumed && u.nextAtkBonus) {
+    u.nextAtkBonus = 0;
+  }
+
+  // Record every enemy unit damaged or pushed by this unit's active for 『連繋マーク』
   const enemySide = otherSide(u.side);
   for (let i = eventStartIdx; i < st.lastEvents.length; i++) {
     const ev = st.lastEvents[i];
     if (ev.type === 'damage' && ev.amount > 0) {
-      if (ev.source === 'ゆ虐の檻' || ev.source === '給食のカレーのにおいがする廊下') continue;
+      if (
+        ev.source === 'ゆ虐の檻' ||
+        ev.source === '給食のカレーのにおいがする廊下' ||
+        ev.source.includes('反射') ||
+        ev.source.includes('反撃')
+      ) {
+        continue;
+      }
       const victim = st.units.find((x) => x.uid === ev.uid);
       if (victim && victim.side === enemySide) {
         tracker.targetUids.add(victim.uid);
@@ -1902,6 +1965,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
         moveLock: 0,
         centerCount: 0,
         isCurry: false,
+        nextAtkBonus: 0,
       });
       placements.push({ cardId, x, y });
     }
@@ -2023,6 +2087,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       moveLock: 0,
       centerCount: 0,
       isCurry: false,
+      nextAtkBonus: 0,
     };
     st.units.push(deployedUnit);
     st.reserve[currentSide] = null;
@@ -2051,26 +2116,52 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
 
   st.turnCount++;
 
-  // Update complete-information 『連繋』 state for the side that just acted
-  const survivingTargets = turnComboTracker
-    ? [...turnComboTracker.targetUids].filter((uid) =>
-        st.units.some((u) => u.uid === uid && u.hp > 0),
-      )
-    : [];
-  if (turnComboTracker && survivingTargets.length > 0) {
-    st.comboState[currentSide] = {
-      initiatorUid: turnComboTracker.initiatorUid,
-      initiatorCardId: turnComboTracker.initiatorCardId,
-      targetUids: survivingTargets,
-      turnCount: st.turnCount,
-    };
-    if (!turnComboTracker.triggeredCombo) {
-      st.comboChain[currentSide] = 1;
+  // Update complete-information 『連繋マーク』 state (v0.3: persistent mark consumption model)
+  // - If 『連繋』 triggered on this turn, the mark is CONSUMED (cleared).
+  // - If this unit damaged or pushed an enemy (without triggering 『連繋』), place/overwrite mark on max 1 enemy.
+  //   If that enemy is an unsealed Crow & Pigeon Turf, it immediately erases the mark!
+  // - On MOVE / DEPLOY / PASS / non-enemy-hitting ACTIVE, existing mark PERSISTS!
+  if (turnComboTracker) {
+    if (turnComboTracker.triggeredCombo) {
+      st.comboState[currentSide] = null;
+      st.comboChain[currentSide] = 0;
+    } else if (turnComboTracker.targetUids.size > 0) {
+      const orderedHits = [...turnComboTracker.targetUids];
+      const chosenUid =
+        turnComboTracker.primaryTargetUid &&
+        turnComboTracker.targetUids.has(turnComboTracker.primaryTargetUid)
+          ? turnComboTracker.primaryTargetUid
+          : orderedHits.find((uid) => st.units.some((u) => u.uid === uid && u.hp > 0)) ??
+            orderedHits[0];
+      const markedUnit = st.units.find((u) => u.uid === chosenUid && u.hp > 0);
+      if (!markedUnit) {
+        st.comboState[currentSide] = null;
+        st.comboChain[currentSide] = 0;
+      } else if (markedUnit.cardId === 'crow_pigeon_turf' && !isPassiveDisabled(markedUnit)) {
+        st.comboState[currentSide] = null;
+        st.comboChain[currentSide] = 0;
+        st.stats.comboCrowBlocks++;
+        st.log.push(`「カラスとハトの縄張り争い」が『連繋マーク』を直ちに消した！`);
+        st.lastEvents.push({
+          type: 'passive_trigger',
+          uid: markedUnit.uid,
+          side: markedUnit.side,
+          cardId: markedUnit.cardId,
+          cardName: getCard(markedUnit.cardId).name,
+          effectName: '連繋マーク即解除',
+        });
+      } else {
+        st.comboState[currentSide] = {
+          initiatorUid: turnComboTracker.initiatorUid,
+          initiatorCardId: turnComboTracker.initiatorCardId,
+          targetUids: [markedUnit.uid],
+          turnCount: st.turnCount,
+        };
+        st.comboChain[currentSide] = 1;
+      }
     }
-  } else {
-    st.comboState[currentSide] = null;
-    st.comboChain[currentSide] = 0;
   }
+  pruneDeadComboMarks(st);
   st.comboBlockedActive[currentSide] = false;
 
   if (checkWin(st)) return st;
@@ -2107,6 +2198,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   // End of round after battle-second player finishes their turn
   if (currentSide !== st.battleFirst) {
     executeEndRound(st);
+    pruneDeadComboMarks(st);
     if (checkWin(st, 'erosion')) return st;
     const prevRound = st.round;
     st.round++;
