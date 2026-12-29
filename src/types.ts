@@ -11,11 +11,47 @@ export type PieceShape = 'shogi' | 'kifuda' | 'koban' | 'kikko' | 'fan';
 
 export type ExpansionPreset = 'exp01' | 'exp02' | 'mixed';
 
+export type DraftFirstPref = 'random' | 'host' | 'guest';
+
+export interface ExpansionSlotMeta {
+  id: string;
+  order: number;
+  badge: string;
+  shortName: string;
+  title: string;
+  subtitle: string;
+  implemented: boolean;
+  cardCount: number;
+  pieceShape?: PieceShape;
+}
+
 export type LotteryMode = 'competitive' | 'random';
 
-export type GameMode = 'cpu' | 'hotseat';
+export type GameMode = 'cpu' | 'hotseat' | 'online';
 
 export type CpuDifficulty = 'story1' | 'story2' | 'story3' | 'story4' | 'normal';
+
+export type ArcadePersonaId =
+  | 'melee'
+  | 'special'
+  | 'formation'
+  | 'control'
+  | 'counter'
+  | 'threat';
+
+export type ArcadeStrengthTier = 1 | 2 | 3 | 4 | 5;
+
+export interface ArcadeCpuProfile {
+  tier: ArcadeStrengthTier;
+  persona: ArcadePersonaId;
+}
+
+export interface ArcadeBestRecord {
+  bestStreak: number;
+  bestStage: number;
+  bestDate: string | null;
+  totalRuns: number;
+}
 
 export type Phase = 'draft' | 'place' | 'battle' | 'end';
 
@@ -78,6 +114,17 @@ export type WinDetail =
   | 'turn_limit'
   | 'draw';
 
+export interface ComboLinkState {
+  /** Unit UID that initiated the combo on the owner's previous turn */
+  initiatorUid: string;
+  /** Card ID of the initiator unit */
+  initiatorCardId: string;
+  /** Enemy unit UIDs damaged or pushed during that previous turn */
+  targetUids: string[];
+  /** Turn count when the initiation occurred */
+  turnCount: number;
+}
+
 export type ActiveEffectKind =
   | 'attack'
   | 'charge'
@@ -124,6 +171,27 @@ export type GameEvent =
       isThreat?: boolean;
       kind?: ActiveEffectKind;
       chougou?: boolean;
+      combo?: boolean;
+      comboCount?: number;
+    }
+  | {
+      type: 'combo_trigger';
+      uid: string;
+      side: Side;
+      cardId: string;
+      cardName: string;
+      targetUid: string;
+      targetX: number;
+      targetY: number;
+      comboCount: number;
+      bonusText: string;
+    }
+  | {
+      type: 'combo_reset';
+      uid: string;
+      side: Side;
+      clearedSide: Side;
+      hadHistory: boolean;
     }
   | {
       type: 'curry_transform';
@@ -188,11 +256,23 @@ export interface GameState {
   lastEvents: GameEvent[];
   rngState: number;
   nextUid: number;
+  /** Complete-information combo state: enemy targets hit/pushed on each side's previous own turn */
+  comboState: Record<Side, ComboLinkState | null>;
+  /** True while this side's 『連繋』 is blocked for the current turn (e.g. Crow & Pigeon passive) */
+  comboBlockedActive: Record<Side, boolean>;
+  /** True when this side's 『連繋』 will be blocked on its immediately next turn */
+  comboBlockedNext: Record<Side, boolean>;
+  /** Current combo hit counter per side (1 after opener, 2+ on combo triggers, 0 when broken) */
+  comboChain: Record<Side, number>;
   stats: {
     karaageHits: number;
     nekoHits: number;
     chougouCount: number;
     curryTransformCount: number;
+    comboCount: number;
+    comboResetCount: number;
+    comboCrowBlocks: number;
+    comboCounterHits: number;
   };
 }
 
@@ -208,6 +288,7 @@ export type BattleAction =
       type: 'ACTIVE';
       uid: string;
       targetUid?: string;
+      secondaryTargetUid?: string;
       x?: number;
       y?: number;
       label: string;
