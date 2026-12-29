@@ -245,7 +245,7 @@
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u5473\u65B9\u96A3\u63A5\u3060\u3051\u3067\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u59276\uFF0F\u96A3\u63A53\u30C0\u30E1\uFF09\u306B\u5909\u8EAB\u53EF\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u306A\u3089HP6\u5168\u56DE\u5FA9",
+      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u5473\u65B9\u96A3\u63A5\u3060\u3051\u3067\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u59276\uFF0F2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u3001\u96A3\u63A5\u306A\u30893\u30C0\u30E1\uFF09\u306B\u5909\u8EAB\u53EF\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u306A\u3089HP6\u5168\u56DE\u5FA9",
       artPath: "assets/cards/exp02/turmeric_rice.jpg",
       keywords: ["\u8ABF\u5408", "\u5909\u8EAB"]
     },
@@ -253,11 +253,11 @@
       id: "spicy_thali",
       expansionId: "exp02",
       name: "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC",
-      hp: 5,
+      hp: 4,
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u524D1\u30DE\u30B9\u3068\u305D\u306E\u5DE6\u53F3\u306E\u6575\u306B\u30823\u30C0\u30E1\u30FC\u30B8\uFF08\u6A2A3\u30DE\u30B9\u7BC4\u56F2\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u5BFE\u8C61\u306E\u3044\u308B\u6A2A1\u5217\uFF08\u6700\u59273\u30DE\u30B9\uFF09\u306E\u6575\u5168\u54E1\u306B\u4E00\u5F8B2\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/spicy_thali.jpg",
       keywords: ["\u8ABF\u5408", "\u7BC4\u56F2\u653B\u6483"]
     },
@@ -282,7 +282,7 @@
       move: "orth",
       counters: ["turmeric_rice", "spicy_thali", "second_day_pot"],
       role: "\u5BFE\u7B56\uFF08\u8ABF\u5408\u5168\u822C\u30FB\u96A3\u63A5\u5D29\u3057\uFF09",
-      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF08\u5BFE\u8C61\u304C\u5473\u65B9\u3068\u96A3\u63A5\u3057\u3066\u3044\u308B\u3001\u307E\u305F\u306F\u8ABF\u5408\u6301\u3061\u306A\u3089+1\u30C0\u30E1\u30FC\u30B8\u30FB\u8A082\uFF09",
       artPath: "assets/cards/exp02/fukujinzuke.jpg",
       keywords: ["\u62BC\u3057\u51FA\u3057"]
     },
@@ -294,7 +294,7 @@
       move: "diag",
       counters: ["turmeric_rice", "second_day_pot", "maap"],
       role: "\u5BFE\u7B56\uFF08\u30AB\u30EC\u30FC\u30FB\u4E8C\u65E5\u76EE\u306E\u934B\u30FB\u30DE\u30FC\u30D7\uFF09",
-      text: "\u96A3\u63A51\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u30AB\u30EC\u30FC\u300F\u307E\u305F\u306FHP6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u30AB\u30EC\u30FC\u300F\u307E\u305F\u306FHP6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/rakkyo.jpg",
       keywords: ["\u7279\u52B9"]
     },
@@ -353,7 +353,7 @@
       hp: 4,
       move: "orth",
       role: "\u7A81\u9032\u8ABF\u5408",
-      text: "\u7A81\u9032\uFF081\u30DE\u30B9\u79FB\u52D5\uFF0B\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\uFF09\u3002\u8ABF\u5408\uFF1A\u8FFD\u52A0\u30671\u30C0\u30E1\u30FC\u30B8\uFF08\u8A082\uFF09",
+      text: "\u7A81\u9032\uFF081\u30DE\u30B9\u79FB\u52D5\uFF0B\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\uFF09\u3002\u8ABF\u5408\uFF1A\u79FB\u52D5\u958B\u59CB\u6642\u306B\u5473\u65B9\u96A3\u63A5\u3057\u3066\u3044\u308C\u3070\u7A81\u9032\u30C0\u30E1\u30FC\u30B83",
       artPath: "assets/cards/exp02/empty_retort.jpg",
       keywords: ["\u7A81\u9032", "\u8ABF\u5408"]
     },
@@ -375,7 +375,7 @@
       hp: 5,
       move: "orth",
       role: "\u62BC\u51FA\u8ABF\u5408",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3092\u8FFD\u52A0",
+      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3092\u8FFD\u52A0",
       artPath: "assets/cards/exp02/wrong_ratio.jpg",
       keywords: ["\u8ABF\u5408", "\u62BC\u3057\u51FA\u3057"]
     },
@@ -386,7 +386,7 @@
       hp: 5,
       move: "orth",
       role: "\u8010\u4E45\u8ABF\u5408",
-      text: "\u524D1\u30DE\u30B9\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A\u81EA\u5206\u306EHP\u30921\u56DE\u5FA9",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A2\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u5206\u306EHP\u30921\u56DE\u5FA9",
       artPath: "assets/cards/exp02/big_naan.jpg",
       keywords: ["\u8ABF\u5408", "\u56DE\u5FA9"]
     },
@@ -397,7 +397,7 @@
       hp: 3,
       move: "jump",
       role: "\u8DF3\u8E8D\u9AD8\u706B\u529B",
-      text: "\u524D1\u30DE\u30B9\u306B3\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A4\u30C0\u30E1\u30FC\u30B8",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u8ABF\u5408\uFF1A3\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/garam_masala.jpg",
       keywords: ["2\u30DE\u30B9\u8DF3\u8E8D", "\u8ABF\u5408"]
     },
@@ -418,10 +418,10 @@
       name: "\u30E9\u30C3\u30B7\u30FC\uFF08\u7518\u3059\u304E\u308B\uFF09",
       hp: 3,
       move: "orth",
-      role: "\u56DE\u5FA9\u8ABF\u5408",
-      text: "\u5473\u65B91\u4F53\u306EHP\u30922\u56DE\u5FA9\u3002\u8ABF\u5408\uFF1A\u56DE\u5FA9\u91CF+1\uFF08\u8A083\uFF09",
+      role: "\u56DE\u5FA9\u30FB\u5F37\u5316\u8ABF\u5408",
+      text: "\u5473\u65B91\u4F53\u306EHP\u30921\u56DE\u5FA9\uFF0B\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+1\u3002\u8ABF\u5408\uFF1AHP1\u56DE\u5FA9\uFF0B\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+2",
       artPath: "assets/cards/exp02/sweet_lassi.jpg",
-      keywords: ["\u56DE\u5FA9", "\u8ABF\u5408"]
+      keywords: ["\u56DE\u5FA9", "\u653B\u6483\u5F37\u5316", "\u8ABF\u5408"]
     },
     {
       id: "burnt_onion",
@@ -429,10 +429,10 @@
       name: "\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E",
       hp: 4,
       move: "none",
-      role: "\u8EFD\u6E1B\u58C1",
-      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306E\u88AB\u30C0\u30E1\u30FC\u30B8-1\uFF08\u4FB5\u98DF\u9664\u304F\uFF09",
+      role: "\u53CD\u5C04\u58C1",
+      text: "\u540C\u52172\u30DE\u30B9\u524D\u307E\u3067\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u96A3\u63A5\u3059\u308B\u5473\u65B9\u304C\u4FB5\u98DF\u4EE5\u5916\u3067\u88AB\u5F3E\u6642\u3001\u653B\u6483\u8005\u306B1\u30C0\u30E1\u30FC\u30B8\u53CD\u5C04",
       artPath: "assets/cards/exp02/burnt_onion.jpg",
-      keywords: ["\u88AB\u30C0\u30E1\u8EFD\u6E1B"]
+      keywords: ["\u53CD\u5C04"]
     },
     {
       id: "spice_100",
@@ -440,8 +440,8 @@
       name: "\u8F9B\u3055\u30EC\u30D9\u30EB100\u3092\u983C\u3093\u3067\u7121\u8A00\u306B\u306A\u308B\u7537",
       hp: 4,
       move: "orth",
-      role: "\u80CC\u6C34\u8FD1\u63A5",
-      text: "\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8\u3002\u81EA\u5206\u306E\u6B8B\u308AHP\u304C2\u4EE5\u4E0B\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
+      role: "\u80CC\u6C34\u4E2D\u8DDD\u96E2",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u81EA\u5206\u306E\u6B8B\u308AHP\u304C2\u4EE5\u4E0B\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp02/spice_100.jpg"
     }
   ];
@@ -465,7 +465,7 @@
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30672\u30C0\u30E1\u30FC\u30B8\uFF08\u8A084\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30672\u30C0\u30E1\u30FC\u30B8\uFF08\u8A084\uFF09",
       artPath: "assets/cards/exp03/onomatopoeia_gamer.jpg",
       keywords: ["\u9023\u7E4B"]
     },
@@ -477,7 +477,7 @@
       move: "orth",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF0B\u6B21\u306E\u624B\u756A\u79FB\u52D5\u4E0D\u53EF",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A02\u30C0\u30E1\u30FC\u30B8\uFF08\u8A083\uFF09\uFF0B\u6B21\u306E\u624B\u756A\u79FB\u52D5\u4E0D\u53EF",
       artPath: "assets/cards/exp03/forgotten_combo_finger.jpg",
       keywords: ["\u9023\u7E4B", "\u62BC\u3057\u51FA\u3057", "\u79FB\u52D5\u4E0D\u53EF"]
     },
@@ -489,22 +489,22 @@
       move: "side",
       threat: true,
       role: "\u8981\u6CE8\u610F",
-      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u5206\u306EHP1\u56DE\u5FA9",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF08\u8A083\uFF09",
       artPath: "assets/cards/exp03/yukkuri_fast.jpg",
-      keywords: ["\u9023\u7E4B", "\u56DE\u5FA9"]
+      keywords: ["\u9023\u7E4B"]
     },
     // 対策カード（5枚）
     {
       id: "crow_pigeon_turf",
       expansionId: "exp03",
       name: "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044",
-      hp: 5,
+      hp: 4,
       move: "orth",
       counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
       role: "\u5BFE\u7B56\uFF08\u9023\u7E4B\u5168\u822C\u30FB\u5272\u308A\u8FBC\u307F\uFF09",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u30C0\u30E1\u30FC\u30B8\u3092\u53D7\u3051\u305F\u76F4\u5F8C\u306E\u76F8\u624B\u624B\u756A\u3001\u6575\u306E\u300E\u9023\u7E4B\u300F\u306F\u767A\u52D5\u3057\u306A\u3044",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u4ED8\u3051\u3089\u308C\u305F\u3068\u304D\u3001\u76F4\u3061\u306B\u30DE\u30FC\u30AF\u3092\u6D88\u3059",
       artPath: "assets/cards/exp03/crow_pigeon_turf.jpg",
-      keywords: ["\u9023\u7E4B\u5C01\u3058"]
+      keywords: ["\u30DE\u30FC\u30AF\u89E3\u9664"]
     },
     {
       id: "bgm_only_listener",
@@ -514,19 +514,19 @@
       move: "orth",
       counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
       role: "\u5BFE\u7B56\uFF08\u9023\u7E4B\u5168\u822C\u30FB\u30B3\u30F3\u30DC\u30AB\u30C3\u30C8\uFF09",
-      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3002\u76F4\u524D\u306E\u76F8\u624B\u624B\u756A\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\u3059\u308B\uFF08\u9023\u7E4B\u4E0D\u767A\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u8ECD\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u89E3\u9664\uFF08\u89E3\u9664\u6210\u529F\u6642+1\u30C0\u30E1\u30FC\u30B8\u30FB\u8A082\uFF09",
       artPath: "assets/cards/exp03/bgm_only_listener.jpg",
-      keywords: ["\u9023\u7E4B\u30AB\u30C3\u30C8"]
+      keywords: ["\u30DE\u30FC\u30AF\u89E3\u9664"]
     },
     {
       id: "dead_button_stick",
       expansionId: "exp03",
       name: "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B",
-      hp: 4,
+      hp: 3,
       move: "diag",
       counters: ["onomatopoeia_gamer", "forgotten_combo_finger", "yukkuri_fast"],
       role: "\u5BFE\u7B56\uFF08\u64EC\u97F3\u30FB\u6307\u30FB\u65E9\u53E3\uFF09",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306A\u30894\u30C0\u30E1\u30FC\u30B8",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp03/dead_button_stick.jpg",
       keywords: ["\u7279\u52B9"]
     },
@@ -538,7 +538,7 @@
       move: "orth",
       counters: ["onomatopoeia_gamer", "forgotten_combo_finger"],
       role: "\u5BFE\u7B56\uFF08\u64EC\u97F3\u30FB\u6307\u30FB\u66B4\u308C\uFF09",
-      text: "\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u3001\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u30D1\u30C3\u30B7\u30D6\uFF1A\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u3001\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059",
       artPath: "assets/cards/exp03/crouching_mp.jpg",
       keywords: ["\u53CD\u6483"]
     },
@@ -573,7 +573,7 @@
       hp: 3,
       move: "jump",
       role: "\u8DF3\u8E8D\u9023\u7E4B",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30671\u30C0\u30E1\u30FC\u30B8\uFF08\u8A083\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u9023\u7E4B\uFF1A\u8FFD\u52A0\u30672\u30C0\u30E1\u30FC\u30B8\uFF08\u8A084\uFF09",
       artPath: "assets/cards/exp03/one_frame_chance.jpg",
       keywords: ["2\u30DE\u30B9\u8DF3\u8E8D", "\u9023\u7E4B"]
     },
@@ -594,7 +594,7 @@
       hp: 4,
       move: "orth",
       role: "\u62BC\u51FA\u9023\u7E4B",
-      text: "\u524D1\u30DE\u30B9\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u3055\u3089\u306B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF08\u8A082\u30DE\u30B9\uFF09",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3002\u9023\u7E4B\uFF1A\u3055\u3089\u306B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF08\u8A082\u30DE\u30B9\uFF09",
       artPath: "assets/cards/exp03/unblockable_claim.jpg",
       keywords: ["\u9023\u7E4B", "\u62BC\u3057\u51FA\u3057"]
     },
@@ -612,10 +612,10 @@
       id: "failed_throw_tech",
       expansionId: "exp03",
       name: "\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B",
-      hp: 5,
+      hp: 4,
       move: "orth",
       role: "\u62D8\u675F\u7279\u52B9",
-      text: "\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
+      text: "2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3002\u5BFE\u8C61\u304C\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306A\u30893\u30C0\u30E1\u30FC\u30B8",
       artPath: "assets/cards/exp03/failed_throw_tech.jpg",
       keywords: ["\u7279\u52B9"]
     },
@@ -1082,23 +1082,21 @@
     if (attacker.hp <= 0 || target.hp <= 0 || attacker.side === target.side || attacker.sealed > 0) {
       return false;
     }
-    const fc = frontCell(attacker);
     switch (attacker.cardId) {
       case "onomatopoeia_gamer":
+      case "forgotten_combo_finger":
+      case "yukkuri_fast":
       case "crow_pigeon_turf":
+      case "bgm_only_listener":
       case "dead_button_stick":
+      case "crouching_mp":
       case "one_frame_chance":
       case "unblockable_claim":
       case "failed_throw_tech":
-        return target.x === fc.x && target.y === fc.y;
-      case "forgotten_combo_finger":
-      case "crouching_mp":
-      case "jab_spam_man":
-        return manhattan(attacker, target) === 1;
-      case "yukkuri_fast":
-      case "bgm_only_listener":
       case "chair_scrape_sound":
         return manhattan(attacker, target) <= 2;
+      case "jab_spam_man":
+        return manhattan(attacker, target) === 1;
       case "corner_freeze":
         return target.x === attacker.x && Math.abs(target.y - attacker.y) >= 1 && Math.abs(target.y - attacker.y) <= 2;
       case "bad_footsies":
@@ -1383,17 +1381,18 @@
           });
         }
         break;
-      // ===== EXP02 カレー編（18枚） =====
+      // ===== EXP02 カレー編（18枚・v0.3） =====
       case "turmeric_rice": {
         if (u.isCurry) {
-          for (const f of adjFoes) {
+          for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+            const dmg = manhattan(u, f) === 1 ? 3 : 2;
             acts.push({
               type: "ACTIVE",
               uid: u.uid,
               targetUid: f.uid,
               x: f.x,
               y: f.y,
-              label: `\u30AB\u30EC\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8`
+              label: `\u30AB\u30EC\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
             });
           }
         } else {
@@ -1425,31 +1424,27 @@
       case "spicy_thali": {
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        if (chougou) {
-          const fy = fc.y;
-          if (inBoard(u.x, fy)) {
-            const targets = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1);
-            if (targets.length > 0) {
-              const primary = isFrontFoe ?? targets[0];
-              acts.push({
-                type: "ACTIVE",
-                uid: u.uid,
-                targetUid: primary.uid,
-                x: primary.x,
-                y: primary.y,
-                label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u6A2A3\u30DE\u30B9\u7BC4\u56F2\u306B${3 + bonus}\u30C0\u30E1\u30FC\u30B8\uFF08${targets.length}\u4F53\uFF09`
-              });
-            }
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          if (chougou) {
+            const rowCount = foes.filter((other) => other.y === f.y).length;
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306E\u6A2A\u5217\u5168\u54E1\u306B\u4E00\u5F8B${2 + bonus}\u30C0\u30E1\uFF08${rowCount}\u4F53\uFF09`
+            });
+          } else {
+            acts.push({
+              type: "ACTIVE",
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            });
           }
-        } else if (isFrontFoe) {
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: `\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
-          });
         }
         break;
       }
@@ -1474,18 +1469,22 @@
       }
       case "fukujinzuke":
         for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const hasAdjAlly = aliveUnits(state, f.side).some(
+            (a) => a.uid !== f.uid && manhattan(f, a) === 1
+          );
+          const dmg = hasAdjAlly || isChougouCard(f.cardId) ? 2 : 1;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+            label: `\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
           });
         }
         break;
       case "rakkyo":
-        for (const f of adjFoes) {
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           const dmg = f.isCurry || f.hp >= 6 ? 4 : 2;
           acts.push({
             type: "ACTIVE",
@@ -1546,11 +1545,11 @@
           });
         }
         break;
-      case "empty_retort":
+      case "empty_retort": {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 3 : 1) + bonus;
         for (const d of moveDestinations(state, u)) {
-          const chougou = isChougouActiveAt(state, u, d.x, d.y);
-          const bonus = chougou ? getChougouDamageBonusAt(state, u, d.x, d.y) : 0;
-          const dmg = (chougou ? 2 : 1) + bonus;
           for (const f of foes) {
             if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
               acts.push({
@@ -1565,6 +1564,7 @@
           }
         }
         break;
+      }
       case "instant_coffee": {
         const chougou = isChougouActive(state, u);
         const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
@@ -1581,51 +1581,57 @@
         }
         break;
       }
-      case "wrong_ratio":
-        if (isFrontFoe) {
-          const chougou = isChougouActive(state, u);
-          const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-          const dmg = 2 + bonus;
+      case "wrong_ratio": {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = 2 + bonus;
+        for (const f of foes.filter((foe) => {
+          const dy = (foe.y - u.y) * frontDir(u.side);
+          return foe.x === u.x && dy >= 1 && dy <= 2;
+        })) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: chougou ? `\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057` : `\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: chougou ? `\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057` : `\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
-      case "big_naan":
-        if (isFrontFoe) {
-          const chougou = isChougouActive(state, u);
-          const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-          const dmg = 1 + bonus;
+      }
+      case "big_naan": {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 2 : 1) + bonus;
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: chougou ? `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
-      case "garam_masala":
-        if (isFrontFoe) {
-          const chougou = isChougouActive(state, u);
-          const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 4 : 3) + bonus;
+      }
+      case "garam_masala": {
+        const chougou = isChougouActive(state, u);
+        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+        const dmg = (chougou ? 3 : 2) + bonus;
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u524D\u306B3\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: chougou ? `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3010\u8ABF\u5408\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
+      }
       case "school_corridor":
         for (let y = 0; y < BOARD_H; y++) {
           for (let x = 0; x < BOARD_W; x++) {
@@ -1643,15 +1649,17 @@
         break;
       case "sweet_lassi": {
         const chougou = isChougouActive(state, u);
-        const healAmt = chougou ? 3 : 2;
-        for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+        const atkBuff = chougou ? 2 : 1;
+        for (const a of allies.filter(
+          (ally) => ally.uid !== u.uid && (ally.hp < ally.maxhp || (ally.nextAtkBonus ?? 0) < atkBuff)
+        )) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
             targetUid: a.uid,
             x: a.x,
             y: a.y,
-            label: chougou ? `\u30E9\u30C3\u30B7\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(a.cardId).name}\u300D\u3092${healAmt}\u56DE\u5FA9` : `\u30E9\u30C3\u30B7\u30FC: \u300C${getCard(a.cardId).name}\u300D\u30922\u56DE\u5FA9`
+            label: chougou ? `\u30E9\u30C3\u30B7\u30FC\u3010\u8ABF\u5408\u3011: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2` : `\u30E9\u30C3\u30B7\u30FC: \u300C${getCard(a.cardId).name}\u300D\u30921\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1`
           });
         }
         break;
@@ -1667,13 +1675,13 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `\u7126\u3052\u305F\u7389\u306D\u304E: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+            label: `\u7126\u3052\u305F\u7389\u306D\u304E: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
       case "spice_100": {
         const dmg = u.hp <= 2 ? 3 : 2;
-        for (const f of adjFoes) {
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1685,23 +1693,23 @@
         }
         break;
       }
-      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3（18枚） =====
       case "onomatopoeia_gamer":
-        if (isFrontFoe) {
-          const combo = isComboTriggered(state, u, isFrontFoe);
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const combo = isComboTriggered(state, u, f);
           const dmg = combo ? 4 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: combo ? `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u3010\u9023\u7E4B\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
       case "forgotten_combo_finger":
-        for (const f of adjFoes) {
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           const combo = isComboTriggered(state, u, f);
           acts.push({
             type: "ACTIVE",
@@ -1709,7 +1717,7 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: combo ? `\u6614\u306E\u30B3\u30F3\u30DC\u6307\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF` : `\u6614\u306E\u30B3\u30F3\u30DC\u6307: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+            label: combo ? `\u6614\u306E\u30B3\u30F3\u30DC\u6307\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF` : `\u6614\u306E\u30B3\u30F3\u30DC\u6307: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
           });
         }
         break;
@@ -1722,23 +1730,11 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: combo ? `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EAHP1\u56DE\u5FA9` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            label: combo ? `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B3\u30C0\u30E1\u30FC\u30B8` : `\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
       case "crow_pigeon_turf":
-        if (isFrontFoe) {
-          acts.push({
-            type: "ACTIVE",
-            uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: `\u30AB\u30E9\u30B9\u3068\u30CF\u30C8: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
-          });
-        }
-        break;
-      case "bgm_only_listener":
         for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
@@ -1746,25 +1742,43 @@
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u653B\u6483\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8`
+            label: `\u30AB\u30E9\u30B9\u3068\u30CF\u30C8: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
-      case "dead_button_stick":
-        if (isFrontFoe) {
-          const dmg = isComboCard(isFrontFoe.cardId) ? 4 : 2;
+      case "bgm_only_listener": {
+        const oppLink = state.comboState?.[otherSide(u.side)];
+        const hasOwnMark = Boolean(
+          oppLink && oppLink.targetUids.some((uid) => allies.some((a) => a.uid === uid))
+        );
+        const dmg = hasOwnMark ? 2 : 1;
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: `\u30DC\u30BF\u30F3\u6B7B\u30A2\u30B1\u30B3\u30F3: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: hasOwnMark ? `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664` : `BGM\u3060\u3051\u8074\u304F\u4EBA: \u300C${getCard(f.cardId).name}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+          });
+        }
+        break;
+      }
+      case "dead_button_stick":
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const dmg = isComboCard(f.cardId) ? 3 : 2;
+          acts.push({
+            type: "ACTIVE",
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u30DC\u30BF\u30F3\u6B7B\u30A2\u30B1\u30B3\u30F3: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
       case "crouching_mp":
-        for (const f of adjFoes) {
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
@@ -1807,16 +1821,16 @@
         }
         break;
       case "one_frame_chance":
-        if (isFrontFoe) {
-          const combo = isComboTriggered(state, u, isFrontFoe);
-          const dmg = combo ? 3 : 2;
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const combo = isComboTriggered(state, u, f);
+          const dmg = combo ? 4 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: combo ? `1\u30D5\u30EC\u306E\u52DD\u6A5F\u3010\u9023\u7E4B\u3011: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `1\u30D5\u30EC\u306E\u52DD\u6A5F: \u524D\u306B2\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `1\u30D5\u30EC\u306E\u52DD\u6A5F\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8` : `1\u30D5\u30EC\u306E\u52DD\u6A5F: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -1833,15 +1847,15 @@
         }
         break;
       case "unblockable_claim":
-        if (isFrontFoe) {
-          const combo = isComboTriggered(state, u, isFrontFoe);
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const combo = isComboTriggered(state, u, f);
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: combo ? `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3010\u9023\u7E4B\u3011: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A: \u524D\u306B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: combo ? `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3010\u9023\u7E4B\u3011: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057` : `\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A: \u300C${getCard(f.cardId).name}\u300D\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057`
           });
         }
         break;
@@ -1865,15 +1879,15 @@
         }
         break;
       case "failed_throw_tech":
-        if (isFrontFoe) {
-          const dmg = isFrontFoe.moveLock > 0 ? 3 : 2;
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const dmg = f.moveLock > 0 ? 3 : 2;
           acts.push({
             type: "ACTIVE",
             uid: u.uid,
-            targetUid: isFrontFoe.uid,
-            x: isFrontFoe.x,
-            y: isFrontFoe.y,
-            label: `\u6295\u3052\u629C\u3051\u5931\u6557\u53F3\u624B: \u524D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `\u6295\u3052\u629C\u3051\u5931\u6557\u53F3\u624B: \u300C${getCard(f.cardId).name}\u300D\u306B${dmg}\u30C0\u30E1\u30FC\u30B8`
           });
         }
         break;
@@ -2176,28 +2190,10 @@
         return 0;
       }
     }
-    let finalAmount = amount;
-    if (!opts.isErosion && hasAdjacentBurntOnion(st, u)) {
-      const onion = aliveUnits(st, u.side).find(
-        (a) => a.uid !== u.uid && a.cardId === "burnt_onion" && !isPassiveDisabled(a) && manhattan(u, a) === 1
-      );
-      finalAmount = Math.max(0, finalAmount - 1);
-      st.log.push(`\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u304C\u300C${unitDisplayName(u)}\u300D\u306E\u88AB\u30C0\u30E1\u30FC\u30B8\u30921\u8EFD\u6E1B`);
-      if (onion) {
-        st.lastEvents.push({
-          type: "passive_trigger",
-          uid: onion.uid,
-          side: onion.side,
-          cardId: onion.cardId,
-          cardName: getCard(onion.cardId).name,
-          effectName: "\u88AB\u30C0\u30E1\u30FC\u30B8-1"
-        });
-      }
-      if (finalAmount <= 0) {
-        return 0;
-      }
-    }
-    const crowPassiveReady = u.cardId === "crow_pigeon_turf" && !isPassiveDisabled(u);
+    const finalAmount = amount;
+    const reflectOnion = !opts.isErosion && !opts.isReflect && opts.attackerUid ? aliveUnits(st, u.side).find(
+      (a) => a.uid !== u.uid && a.cardId === "burnt_onion" && !isPassiveDisabled(a) && manhattan(u, a) === 1
+    ) : void 0;
     u.hp -= finalAmount;
     const destroyed = u.hp <= 0;
     st.log.push(
@@ -2216,23 +2212,33 @@
     if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
       opts.comboTracker.targetUids.add(u.uid);
     }
-    if (crowPassiveReady) {
-      const enemySide = otherSide(u.side);
-      st.comboBlockedNext[enemySide] = true;
-      st.log.push(`\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u5272\u308A\u8FBC\u307F\uFF01\u6B21\u306E\u76F8\u624B\u624B\u756A\u3001\u6575\u306E\u300E\u9023\u7E4B\u300F\u306F\u767A\u52D5\u3057\u306A\u3044`);
-      st.lastEvents.push({
-        type: "passive_trigger",
-        uid: u.uid,
-        side: u.side,
-        cardId: u.cardId,
-        cardName: getCard(u.cardId).name,
-        effectName: "\u9023\u7E4B\u5272\u308A\u8FBC\u307F\uFF08\u6B21\u624B\u756A\u5C01\u3058\uFF09"
-      });
-    }
     if (destroyed) {
       st.log.push(`\u300C${unitDisplayName(u)}\u300D\u7834\u58CA`);
       if (opts.bySide) {
         st.kills[opts.bySide]++;
+      }
+    }
+    if (reflectOnion && opts.attackerUid) {
+      const attacker = st.units.find(
+        (a) => a.uid === opts.attackerUid && a.hp > 0 && a.side !== u.side
+      );
+      if (attacker) {
+        st.log.push(
+          `\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306E\u53CD\u5C04\uFF01\u300C${unitDisplayName(attacker)}\u300D\u306B1\u30C0\u30E1\u30FC\u30B8`
+        );
+        st.lastEvents.push({
+          type: "passive_trigger",
+          uid: reflectOnion.uid,
+          side: reflectOnion.side,
+          cardId: reflectOnion.cardId,
+          cardName: getCard(reflectOnion.cardId).name,
+          effectName: "\u30C0\u30E1\u30FC\u30B8\u53CD\u5C04\uFF081\u30C0\u30E1\uFF09"
+        });
+        applyDamage(st, attacker, 1, "\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\uFF08\u53CD\u5C04\uFF09", {
+          passive: true,
+          bySide: reflectOnion.side,
+          isReflect: true
+        });
       }
     }
     return finalAmount;
@@ -2374,7 +2380,7 @@
         });
       }
       for (const f of centerFoes) {
-        applyDamage(st, f, 1, "\u30BF\u30FC\u89D2\uFF08\u4E2D\u592E\u5217\uFF09", { passive: true, bySide: u.side });
+        applyDamage(st, f, 1, "\u30BF\u30FC\u89D2\uFF08\u4E2D\u592E\u5217\uFF09", { passive: true, bySide: u.side, attackerUid: u.uid });
       }
     }
     const targets = aliveUnits(st).map((u) => ({ u, d: erosionDamageAt(st.round, u.x, u.y) })).filter((t) => t.d > 0);
@@ -2459,8 +2465,29 @@
     });
     applyDamage(st, attacker, 2, "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\uFF08\u53CD\u6483\uFF09", {
       passive: true,
-      bySide: counterUnit.side
+      bySide: counterUnit.side,
+      isReflect: true
     });
+  }
+  function getActiveAtkBonus(u) {
+    if (isPassiveDisabled(u)) return 0;
+    return u.nextAtkBonus && u.nextAtkBonus > 0 ? u.nextAtkBonus : 0;
+  }
+  function pruneDeadComboMarks(st) {
+    for (const s of ["A", "B"]) {
+      const link = st.comboState[s];
+      if (!link) continue;
+      const opp = otherSide(s);
+      const aliveTargets = link.targetUids.filter(
+        (uid) => st.units.some((u) => u.uid === uid && u.side === opp && u.hp > 0)
+      );
+      if (aliveTargets.length === 0) {
+        st.comboState[s] = null;
+        st.comboChain[s] = 0;
+      } else if (aliveTargets.length !== link.targetUids.length) {
+        link.targetUids = [aliveTargets[0]];
+      }
+    }
   }
   function executeActive(st, action) {
     const u = findUnit(st, action.uid);
@@ -2468,9 +2495,20 @@
     const target = findUnit(st, action.targetUid);
     const secondaryTarget = findUnit(st, action.secondaryTargetUid);
     const eventStartIdx = st.lastEvents.length;
+    const atkBonus = getActiveAtkBonus(u);
+    let atkBonusConsumed = false;
+    const dealActiveDamage = (victim, baseAmount, source, extra = {}) => {
+      atkBonusConsumed = true;
+      return applyDamage(st, victim, baseAmount + atkBonus, source, {
+        aoe: extra.aoe,
+        bySide: u.side,
+        attackerUid: u.uid
+      });
+    };
     const tracker = {
       initiatorUid: u.uid,
       initiatorCardId: u.cardId,
+      primaryTargetUid: u.cardId === "lever_mash_time" ? secondaryTarget?.uid : target && target.side !== u.side ? target.uid : void 0,
       targetUids: /* @__PURE__ */ new Set(),
       triggeredCombo: false
     };
@@ -2482,7 +2520,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u30DE\u30FC\u30D7", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u30DE\u30FC\u30D7");
           if (target.hp > 0) pushUnit(st, target, 0, frontDir(u.side), "push");
         }
         break;
@@ -2493,7 +2531,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC");
         }
         break;
       case "ham":
@@ -2509,7 +2547,7 @@
             toY: target.y
           });
           u.charged = false;
-          applyDamage(st, target, 3, "\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0", { bySide: u.side });
+          dealActiveDamage(target, 3, "\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0");
         }
         break;
       case "soutou":
@@ -2520,7 +2558,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, dmg, "\u76F8\u5F53\u8001", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u76F8\u5F53\u8001");
         }
         break;
       case "wani":
@@ -2538,7 +2576,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u30EF\u30CB\uFF08\u672C\u7269\uFF09", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u30EF\u30CB\uFF08\u672C\u7269\uFF09");
           if (target.hp > 0 && !isAdj) {
             pushUnit(st, target, 0, target.y < u.y ? 1 : -1, "pull");
           }
@@ -2551,7 +2589,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u5BBF\u306E\u7D50\u754C", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u5BBF\u306E\u7D50\u754C");
         }
         break;
       case "sokudo":
@@ -2561,7 +2599,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u79D2\u901F\u306E\u4F55\u304B", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u79D2\u901F\u306E\u4F55\u304B");
         }
         break;
       case "kisei":
@@ -2571,7 +2609,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u66F8\u304D\u8FBC\u307F\u898F\u5236", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u66F8\u304D\u8FBC\u307F\u898F\u5236");
           target.sealed = 2;
           if (target.hp > 0) {
             st.lastEvents.push({ type: "status", uid: target.uid, status: "sealed" });
@@ -2586,7 +2624,7 @@
             toY: target.y
           });
           st.stats.karaageHits++;
-          applyDamage(st, target, 2, "\u5510\u63DA\u3052\u30B3\u30F3\u30DC", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u5510\u63DA\u3052\u30B3\u30F3\u30DC");
         }
         break;
       case "neko":
@@ -2599,7 +2637,7 @@
           moveUnitTo(st, u, action.x, action.y);
           if (u.hp > 0) {
             st.stats.nekoHits++;
-            applyDamage(st, target, 1, "\u732B\u30D1\u30F3\u30C1", { bySide: u.side });
+            dealActiveDamage(target, 1, "\u732B\u30D1\u30F3\u30C1");
           }
         }
         break;
@@ -2610,7 +2648,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u3046\u309B\u3085\u309B", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u3046\u309B\u3085\u309B");
         }
         break;
       case "celebu":
@@ -2620,7 +2658,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u30BB\u30EC\u30D6\u5A5A\u30BF\u30FC\u30DE\u30FC", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u30BB\u30EC\u30D6\u5A5A\u30BF\u30FC\u30DE\u30FC");
           if (target.hp > 0) pushUnit(st, target, 0, frontDir(u.side), "push");
         }
         break;
@@ -2658,7 +2696,7 @@
           checkTrap(st, target);
           if (target.hp > 0) {
             if (target.side !== u.side) {
-              applyDamage(st, target, 1, "\u4F50\u3005\u6728\u306E\u540D\u672D", { bySide: u.side });
+              dealActiveDamage(target, 1, "\u4F50\u3005\u6728\u306E\u540D\u672D");
             } else {
               const before = target.hp;
               target.hp = Math.min(target.maxhp, target.hp + 1);
@@ -2730,7 +2768,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u30BF\u30FC\u89D2", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u30BF\u30FC\u89D2");
         }
         break;
       case "ishi":
@@ -2740,7 +2778,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3");
         }
         break;
       case "dangan":
@@ -2750,19 +2788,27 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 3, "\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38", { bySide: u.side });
+          dealActiveDamage(target, 3, "\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38");
         }
         break;
-      // ===== EXP02 カレー編（18枚） =====
+      // ===== EXP02 カレー編（18枚・v0.3） =====
       case "turmeric_rice":
         if (u.isCurry) {
           if (target && target.side !== u.side) {
-            emitActiveUse(st, u, "\u30AB\u30EC\u30FC\uFF08\u96A3\u63A53\u30C0\u30E1\uFF09", "attack", {
-              targetUid: target.uid,
-              toX: target.x,
-              toY: target.y
-            });
-            applyDamage(st, target, 3, "\u30AB\u30EC\u30FC", { bySide: u.side });
+            const isAdj = manhattan(u, target) === 1;
+            const dmg = isAdj ? 3 : 2;
+            emitActiveUse(
+              st,
+              u,
+              isAdj ? "\u30AB\u30EC\u30FC\uFF08\u96A3\u63A53\u30C0\u30E1\uFF09" : "\u30AB\u30EC\u30FC\uFF082\u30DE\u30B9\u4EE5\u51852\u30C0\u30E1\uFF09",
+              "attack",
+              {
+                targetUid: target.uid,
+                toX: target.x,
+                toY: target.y
+              }
+            );
+            dealActiveDamage(target, dmg, "\u30AB\u30EC\u30FC");
           }
         } else {
           const chougou = isChougouActive(st, u);
@@ -2785,7 +2831,7 @@
                   chougou: true
                 }
               );
-              applyDamage(st, target, dmg, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\uFF08\u8ABF\u5408\uFF09", { bySide: u.side });
+              dealActiveDamage(target, dmg, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\uFF08\u8ABF\u5408\uFF09");
             } else {
               emitActiveUse(
                 st,
@@ -2829,43 +2875,42 @@
               toX: target.x,
               toY: target.y
             });
-            applyDamage(st, target, 1, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", { bySide: u.side });
+            dealActiveDamage(target, 1, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9");
           }
         }
         break;
       case "spicy_thali": {
-        const chougou = isChougouActive(st, u);
-        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const fy = u.y + frontDir(u.side);
-        if (chougou) {
-          if (inBoard(u.x, fy)) {
-            const hits = aliveUnits(st, otherSide(u.side)).filter(
-              (f) => f.y === fy && Math.abs(f.x - u.x) <= 1
-            );
-            if (hits.length > 0) {
-              st.stats.chougouCount++;
-              const dmg = 3 + bonus;
-              emitActiveUse(st, u, `\u8ABF\u5408\u30FB\u6A2A3\u30DE\u30B9\u6FC0\u8F9B\uFF08${dmg}\u30C0\u30E1\uFF09`, "aoe", {
-                targetUid: hits[0].uid,
-                toX: u.x,
-                toY: fy,
+        if (target && target.side !== u.side) {
+          const chougou = isChougouActive(st, u);
+          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+          if (chougou) {
+            const targetRow = target.y;
+            const hits = aliveUnits(st, otherSide(u.side)).filter((f) => f.y === targetRow);
+            st.stats.chougouCount++;
+            const dmg = 2 + bonus;
+            emitActiveUse(
+              st,
+              u,
+              `\u8ABF\u5408\u30FB\u6A2A\u5217\u713C\u304D\uFF08\u4E00\u5F8B${dmg}\u30C0\u30E1\uFF09`,
+              "aoe",
+              {
+                targetUid: target.uid,
+                toX: target.x,
+                toY: targetRow,
                 chougou: true
-              });
-              for (const f of hits) {
-                applyDamage(st, f, dmg, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\uFF08\u8ABF\u5408\u7BC4\u56F2\uFF09", {
-                  aoe: true,
-                  bySide: u.side
-                });
               }
+            );
+            for (const f of hits) {
+              dealActiveDamage(f, dmg, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\uFF08\u8ABF\u5408\u6A2A\u5217\u713C\u304D\uFF09", { aoe: true });
             }
+          } else {
+            emitActiveUse(st, u, "\u6FC0\u8F9B\u30B9\u30D1\u30A4\u30B9\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            });
+            dealActiveDamage(target, 2, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC");
           }
-        } else if (target && target.side !== u.side) {
-          emitActiveUse(st, u, "\u6FC0\u8F9B\u524D\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
-            targetUid: target.uid,
-            toX: target.x,
-            toY: target.y
-          });
-          applyDamage(st, target, 2, "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC", { bySide: u.side });
         }
         break;
       }
@@ -2887,7 +2932,7 @@
               chougou
             }
           );
-          applyDamage(st, target, dmg, "\u4E8C\u65E5\u76EE\u306E\u934B", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u4E8C\u65E5\u76EE\u306E\u934B");
           if (chougou && target.hp > 0) {
             pushUnit(st, target, 0, frontDir(u.side), "push");
           }
@@ -2895,12 +2940,22 @@
         break;
       case "fukujinzuke":
         if (target && target.side !== u.side) {
-          emitActiveUse(st, u, "\u8D64\u6C41\u62BC\u3057\u51FA\u3057\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09", "push", {
-            targetUid: target.uid,
-            toX: target.x,
-            toY: target.y
-          });
-          applyDamage(st, target, 1, "\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41", { bySide: u.side });
+          const hasAdjAlly = aliveUnits(st, target.side).some(
+            (a) => a.uid !== target.uid && manhattan(target, a) === 1
+          );
+          const dmg = hasAdjAlly || isChougouCard(target.cardId) ? 2 : 1;
+          emitActiveUse(
+            st,
+            u,
+            dmg === 2 ? "\u8D64\u6C41\u8ABF\u5408\u5D29\u3057\uFF082\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09" : "\u8D64\u6C41\u62BC\u3057\u51FA\u3057\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            "push",
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y
+            }
+          );
+          dealActiveDamage(target, dmg, "\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41");
           if (target.hp > 0) {
             const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
             const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -2923,7 +2978,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA");
         }
         break;
       case "hard_rice":
@@ -2933,7 +2988,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73");
         }
         break;
       case "free_naan":
@@ -2951,7 +3006,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u30CA\u30F3\u304A\u304B\u308F\u308A\u7121\u6599\u306B\u91E3\u3089\u308C\u305F\u5BA2", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u30CA\u30F3\u304A\u304B\u308F\u308A\u7121\u6599\u306B\u91E3\u3089\u308C\u305F\u5BA2");
           if (target.hp > 0 && !isAdj) {
             pushUnit(st, target, 0, target.y < u.y ? 1 : -1, "pull");
           }
@@ -2964,9 +3019,10 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2");
           target.buffSealed = 2;
           if (target.charged) target.charged = false;
+          if (target.nextAtkBonus) target.nextAtkBonus = 0;
           if (target.hp > 0) {
             st.lastEvents.push({ type: "status", uid: target.uid, status: "buffSealed" });
           }
@@ -2979,16 +3035,16 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF");
         }
         break;
       case "empty_retort":
         if (action.x !== void 0 && action.y !== void 0 && target && target.side !== u.side) {
+          const chougou = isChougouActive(st, u);
+          const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
           moveUnitTo(st, u, action.x, action.y);
           if (u.hp > 0) {
-            const chougou = isChougouActive(st, u);
-            const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-            const dmg = (chougou ? 2 : 1) + bonus;
+            const dmg = (chougou ? 3 : 1) + bonus;
             if (chougou) st.stats.chougouCount++;
             emitActiveUse(
               st,
@@ -3002,7 +3058,7 @@
                 chougou
               }
             );
-            applyDamage(st, target, dmg, "\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8", { bySide: u.side });
+            dealActiveDamage(target, dmg, "\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8");
           }
         }
         break;
@@ -3024,7 +3080,7 @@
               chougou
             }
           );
-          applyDamage(st, target, dmg, "\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC");
           if (chougou && target.hp > 0) {
             target.moveLock = 2;
             st.lastEvents.push({ type: "status", uid: target.uid, status: "moveLock" });
@@ -3040,7 +3096,7 @@
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u504F\u914D\u62BC\u3057\u51FA\u3057\uFF08${dmg}\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09` : "\u504F\u914D\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u504F\u914D\u62BC\u3057\u51FA\u3057\uFF08${dmg}\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09` : "\u504F\u914D\u5C04\u6483\uFF082\u30C0\u30E1\uFF09",
             chougou ? "push" : "attack",
             {
               targetUid: target.uid,
@@ -3049,7 +3105,7 @@
               chougou
             }
           );
-          applyDamage(st, target, dmg, "\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF");
           if (chougou && target.hp > 0) {
             pushUnit(st, target, 0, frontDir(u.side), "push");
           }
@@ -3059,7 +3115,7 @@
         if (target && target.side !== u.side) {
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = 1 + bonus;
+          const dmg = (chougou ? 2 : 1) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
@@ -3073,7 +3129,7 @@
               chougou
             }
           );
-          applyDamage(st, target, dmg, "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09");
           if (chougou && u.hp > 0) {
             const before = u.hp;
             u.hp = Math.min(u.maxhp, u.hp + 1);
@@ -3096,12 +3152,12 @@
         if (target && target.side !== u.side) {
           const chougou = isChougouActive(st, u);
           const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-          const dmg = (chougou ? 4 : 3) + bonus;
+          const dmg = (chougou ? 3 : 2) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF083\u30C0\u30E1\uFF09",
+            chougou ? `\u8ABF\u5408\u30FB\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u7206\u6563\uFF08${dmg}\u30C0\u30E1\uFF09` : "\u30B9\u30D1\u30A4\u30B9\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3110,7 +3166,7 @@
               chougou
             }
           );
-          applyDamage(st, target, dmg, "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u84CB\u304C\u5916\u308C\u305F\u77AC\u9593", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u84CB\u304C\u5916\u308C\u305F\u77AC\u9593");
         }
         break;
       case "school_corridor":
@@ -3141,12 +3197,12 @@
       case "sweet_lassi":
         if (target && target.side === u.side && target.uid !== u.uid) {
           const chougou = isChougouActive(st, u);
-          const healAmt = chougou ? 3 : 2;
+          const atkBuff = chougou ? 2 : 1;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
             st,
             u,
-            chougou ? `\u8ABF\u5408\u30FB\u6975\u7518\u30E9\u30C3\u30B7\u30FC\uFF08\u5473\u65B9${healAmt}\u56DE\u5FA9\uFF09` : "\u30E9\u30C3\u30B7\u30FC\uFF08\u5473\u65B92\u56DE\u5FA9\uFF09",
+            chougou ? "\u8ABF\u5408\u30FB\u6975\u7518\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+2\uFF09" : "\u30E9\u30C3\u30B7\u30FC\uFF081\u56DE\u5FA9\uFF0B\u6B21\u653B\u6483+1\uFF09",
             "heal",
             {
               targetUid: target.uid,
@@ -3156,9 +3212,12 @@
             }
           );
           const before = target.hp;
-          target.hp = Math.min(target.maxhp, target.hp + healAmt);
+          target.hp = Math.min(target.maxhp, target.hp + 1);
           const healed = target.hp - before;
-          st.log.push(`\u300C${unitDisplayName(target)}\u300D\u56DE\u5FA9 \u6B8BHP${target.hp}`);
+          target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
+          st.log.push(
+            `\u300C${unitDisplayName(target)}\u300DHP${target.hp}/${target.maxhp}\u30FB\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+${target.nextAtkBonus}`
+          );
           if (healed > 0) {
             st.lastEvents.push({
               type: "heal",
@@ -3169,16 +3228,17 @@
               y: target.y
             });
           }
+          st.lastEvents.push({ type: "status", uid: target.uid, status: "atkBuff" });
         }
         break;
       case "burnt_onion":
         if (target && target.side !== u.side) {
-          emitActiveUse(st, u, "\u7126\u3052\u7389\u306D\u304E\u5C04\u6483\uFF081\u30C0\u30E1\uFF09", "attack", {
+          emitActiveUse(st, u, "\u7126\u3052\u7389\u306D\u304E\u5C04\u6483\uFF082\u30C0\u30E1\uFF09", "attack", {
             targetUid: target.uid,
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E");
         }
         break;
       case "spice_100":
@@ -3195,10 +3255,10 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u8F9B\u3055\u30EC\u30D9\u30EB100\u3092\u983C\u3093\u3067\u7121\u8A00\u306B\u306A\u308B\u7537", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u8F9B\u3055\u30EC\u30D9\u30EB100\u3092\u983C\u3093\u3067\u7121\u8A00\u306B\u306A\u308B\u7537");
         }
         break;
-      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+      // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3（18枚） =====
       case "onomatopoeia_gamer":
         if (target && target.side !== u.side) {
           const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A084\uFF09", tracker);
@@ -3216,18 +3276,18 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          applyDamage(st, target, dmg, "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC");
           if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
         }
         break;
       case "forgotten_combo_finger":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF", tracker);
-          const dmg = comboRes.triggered ? 2 : 1;
+          const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A083\uFF09\uFF0B\u79FB\u52D5\u4E0D\u53EF", tracker);
+          const dmg = comboRes.triggered ? 3 : 1;
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB\u8A18\u61B6\u9055\u3044\u30B3\u30F3\u30DC\uFF082\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF0B\u7E1B\uFF09" : "\u624B\u7656\u7A81\u304D\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u8A18\u61B6\u9055\u3044\u30B3\u30F3\u30DC\uFF083\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF0B\u7E1B\uFF09" : "\u624B\u7656\u7A81\u304D\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
             "push",
             {
               targetUid: target.uid,
@@ -3237,10 +3297,10 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          applyDamage(st, target, dmg, "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307");
           if (target.hp > 0) {
-            const dx = Math.sign(target.x - u.x);
-            const dy = Math.sign(target.y - u.y);
+            const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+            const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
             pushUnit(st, target, dx, dy, "push");
             if (comboRes.triggered && target.hp > 0) {
               target.moveLock = 2;
@@ -3252,12 +3312,12 @@
         break;
       case "yukkuri_fast":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF0B\u81EAHP1\u56DE\u5FA9", tracker);
+          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF08\u8A083\uFF09", tracker);
           const dmg = comboRes.triggered ? 3 : 2;
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB\u65E9\u53E3\u89E3\u8AAC\uFF083\u30C0\u30E1\uFF0B\u81EA1\u56DE\u5FA9\uFF09" : "\u65E9\u53E3\u5F3E\u5E55\uFF082\u30C0\u30E1\uFF09",
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u65E9\u53E3\u89E3\u8AAC\uFF083\u30C0\u30E1\uFF09" : "\u65E9\u53E3\u5F3E\u5E55\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3267,26 +3327,8 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          applyDamage(st, target, dmg, "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09", { bySide: u.side });
-          if (comboRes.triggered) {
-            applyCrouchingMpCounter(st, u, comboRes.counterUnit);
-            if (u.hp > 0) {
-              const before = u.hp;
-              u.hp = Math.min(u.maxhp, u.hp + 1);
-              const healed = u.hp - before;
-              if (healed > 0) {
-                st.log.push(`\u300C${unitDisplayName(u)}\u300D\u56DE\u5FA9 \u6B8BHP${u.hp}`);
-                st.lastEvents.push({
-                  type: "heal",
-                  uid: u.uid,
-                  cardId: u.cardId,
-                  amount: healed,
-                  x: u.x,
-                  y: u.y
-                });
-              }
-            }
-          }
+          dealActiveDamage(target, dmg, "\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09");
+          if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
         }
         break;
       case "crow_pigeon_turf":
@@ -3296,17 +3338,21 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044");
         }
         break;
       case "bgm_only_listener":
         if (target && target.side !== u.side) {
           const opp = otherSide(u.side);
-          const hadHistory = st.comboState[opp] !== null;
+          const oppLink = st.comboState[opp];
+          const hadMark = Boolean(
+            oppLink && oppLink.targetUids.some((uid) => aliveUnits(st, u.side).some((a) => a.uid === uid))
+          );
+          const dmg = hadMark ? 2 : 1;
           emitActiveUse(
             st,
             u,
-            hadHistory ? "BGM\u30AB\u30C3\u30C8\uFF081\u30C0\u30E1\uFF0B\u9023\u7E4B\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8\uFF09" : "BGM\u9451\u8CDE\uFF081\u30C0\u30E1\uFF0B\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8\uFF09",
+            hadMark ? "BGM\u30AB\u30C3\u30C8\uFF082\u30C0\u30E1\uFF0B\u81EA\u8ECD\u30DE\u30FC\u30AF\u89E3\u9664\uFF09" : "BGM\u9451\u8CDE\uFF081\u30C0\u30E1\uFF09",
             "seal",
             {
               targetUid: target.uid,
@@ -3314,30 +3360,30 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, 1, "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA", { bySide: u.side });
-          st.comboState[opp] = null;
-          st.comboChain[opp] = 0;
-          if (hadHistory) {
+          dealActiveDamage(target, dmg, "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA");
+          if (hadMark) {
+            st.comboState[opp] = null;
+            st.comboChain[opp] = 0;
             st.stats.comboResetCount++;
-            st.log.push(`\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u304C\u76F8\u624B\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\uFF01\uFF08\u9023\u7E4B\u4E0D\u767A\uFF09`);
+            st.log.push(`\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u304C\u81EA\u8ECD\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u89E3\u9664\uFF01\uFF08+1\u30C0\u30E1\u30FB\u8A082\uFF09`);
           }
           st.lastEvents.push({
             type: "combo_reset",
             uid: u.uid,
             side: u.side,
             clearedSide: opp,
-            hadHistory
+            hadHistory: hadMark
           });
         }
         break;
       case "dead_button_stick":
         if (target && target.side !== u.side) {
           const isSpecial = isComboCard(target.cardId);
-          const dmg = isSpecial ? 4 : 2;
+          const dmg = isSpecial ? 3 : 2;
           emitActiveUse(
             st,
             u,
-            isSpecial ? "\u9023\u7E4B\u6301\u3061\u7279\u52B9\uFF084\u30C0\u30E1\uFF09" : "\u4E0D\u767A\u30DC\u30BF\u30F3\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
+            isSpecial ? "\u9023\u7E4B\u6301\u3061\u7279\u52B9\uFF083\u30C0\u30E1\uFF09" : "\u4E0D\u767A\u30DC\u30BF\u30F3\u6253\u3061\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3345,7 +3391,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B");
         }
         break;
       case "crouching_mp":
@@ -3355,7 +3401,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP");
         }
         break;
       case "corner_freeze":
@@ -3373,7 +3419,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u3060\u3051\u306E\u6642\u9593", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u3060\u3051\u306E\u6642\u9593");
           if (target.hp > 0 && !isAdj) {
             pushUnit(st, target, 0, target.y < u.y ? 1 : -1, "pull");
           }
@@ -3388,18 +3434,18 @@
           });
           moveUnitTo(st, u, action.x, action.y);
           if (u.hp > 0) {
-            applyDamage(st, target, 1, "\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2", { bySide: u.side });
+            dealActiveDamage(target, 1, "\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2");
           }
         }
         break;
       case "one_frame_chance":
         if (target && target.side !== u.side) {
-          const comboRes = resolveComboActivation(st, u, target, "+1\u30C0\u30E1\uFF08\u8A083\uFF09", tracker);
-          const dmg = comboRes.triggered ? 3 : 2;
+          const comboRes = resolveComboActivation(st, u, target, "+2\u30C0\u30E1\uFF08\u8A084\uFF09", tracker);
+          const dmg = comboRes.triggered ? 4 : 2;
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB1\u30D5\u30EC\u78BA\u5B9A\u53CD\u6483\uFF083\u30C0\u30E1\uFF09" : "1\u30D5\u30EC\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09",
+            comboRes.triggered ? "\u9023\u7E4B\u30FB1\u30D5\u30EC\u78BA\u5B9A\u53CD\u6483\uFF084\u30C0\u30E1\uFF09" : "1\u30D5\u30EC\u306E\u4E00\u6483\uFF082\u30C0\u30E1\uFF09",
             "attack",
             {
               targetUid: target.uid,
@@ -3409,7 +3455,7 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          applyDamage(st, target, dmg, "1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F", { bySide: u.side });
+          dealActiveDamage(target, dmg, "1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F");
           if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
         }
         break;
@@ -3420,7 +3466,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u5F31\u30D1\u30F3\u30C1\u9023\u6253\u3067\u52DD\u3064\u7537", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u5F31\u30D1\u30F3\u30C1\u9023\u6253\u3067\u52DD\u3064\u7537");
         }
         break;
       case "unblockable_claim":
@@ -3429,7 +3475,7 @@
           emitActiveUse(
             st,
             u,
-            comboRes.triggered ? "\u9023\u7E4B\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF081\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u51FA\uFF09" : "\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF081\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
+            comboRes.triggered ? "\u9023\u7E4B\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF082\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u51FA\uFF09" : "\u30AC\u30FC\u30C9\u4E0D\u80FD\uFF08\u81EA\u79F0\uFF09\uFF082\u30C0\u30E1\uFF0B\u62BC\u51FA\uFF09",
             "push",
             {
               targetUid: target.uid,
@@ -3439,11 +3485,13 @@
               comboCount: comboRes.comboCount || void 0
             }
           );
-          applyDamage(st, target, 1, "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09");
           if (target.hp > 0) {
-            const moved1 = pushUnit(st, target, 0, frontDir(u.side), "push");
+            const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+            const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+            const moved1 = pushUnit(st, target, dx, dy, "push");
             if (comboRes.triggered && moved1 && target.hp > 0) {
-              pushUnit(st, target, 0, frontDir(u.side), "push");
+              pushUnit(st, target, dx, dy, "push");
             }
           }
           if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
@@ -3456,7 +3504,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 2, "\u5DEE\u3057\u5408\u3044\u306E\u8DDD\u96E2\u611F\u304C\u30D0\u30B0\u3063\u3066\u308B\u4EBA", { bySide: u.side });
+          dealActiveDamage(target, 2, "\u5DEE\u3057\u5408\u3044\u306E\u8DDD\u96E2\u611F\u304C\u30D0\u30B0\u3063\u3066\u308B\u4EBA");
         }
         break;
       case "failed_throw_tech":
@@ -3474,7 +3522,7 @@
               toY: target.y
             }
           );
-          applyDamage(st, target, dmg, "\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B", { bySide: u.side });
+          dealActiveDamage(target, dmg, "\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B");
         }
         break;
       case "cabinet_ashtray":
@@ -3484,7 +3532,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u5BFE\u6226\u53F0\u306E\u7070\u76BF", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u5BFE\u6226\u53F0\u306E\u7070\u76BF");
         }
         break;
       case "lever_mash_time":
@@ -3521,9 +3569,7 @@
           checkTrap(st, target);
           if (u.hp > 0 && secondaryTarget && secondaryTarget.hp > 0 && secondaryTarget.side !== u.side) {
             if (manhattan(u, secondaryTarget) === 1) {
-              applyDamage(st, secondaryTarget, 1, "\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593", {
-                bySide: u.side
-              });
+              dealActiveDamage(secondaryTarget, 1, "\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593");
             }
           }
         }
@@ -3535,7 +3581,7 @@
             toX: target.x,
             toY: target.y
           });
-          applyDamage(st, target, 1, "\u8CA0\u3051\u305F\u3042\u3068\u306B\u6905\u5B50\u3092\u5F15\u304F\u97F3", { bySide: u.side });
+          dealActiveDamage(target, 1, "\u8CA0\u3051\u305F\u3042\u3068\u306B\u6905\u5B50\u3092\u5F15\u304F\u97F3");
           if (target.hp > 0) {
             const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
             const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -3567,11 +3613,16 @@
         }
         break;
     }
+    if (atkBonusConsumed && u.nextAtkBonus) {
+      u.nextAtkBonus = 0;
+    }
     const enemySide = otherSide(u.side);
     for (let i = eventStartIdx; i < st.lastEvents.length; i++) {
       const ev = st.lastEvents[i];
       if (ev.type === "damage" && ev.amount > 0) {
-        if (ev.source === "\u3086\u8650\u306E\u6ABB" || ev.source === "\u7D66\u98DF\u306E\u30AB\u30EC\u30FC\u306E\u306B\u304A\u3044\u304C\u3059\u308B\u5ECA\u4E0B") continue;
+        if (ev.source === "\u3086\u8650\u306E\u6ABB" || ev.source === "\u7D66\u98DF\u306E\u30AB\u30EC\u30FC\u306E\u306B\u304A\u3044\u304C\u3059\u308B\u5ECA\u4E0B" || ev.source.includes("\u53CD\u5C04") || ev.source.includes("\u53CD\u6483")) {
+          continue;
+        }
         const victim = st.units.find((x) => x.uid === ev.uid);
         if (victim && victim.side === enemySide) {
           tracker.targetUids.add(victim.uid);
@@ -3644,7 +3695,8 @@
           buffSealed: 0,
           moveLock: 0,
           centerCount: 0,
-          isCurry: false
+          isCurry: false,
+          nextAtkBonus: 0
         });
         placements.push({ cardId, x, y });
       }
@@ -3744,7 +3796,8 @@
         buffSealed: 0,
         moveLock: 0,
         centerCount: 0,
-        isCurry: false
+        isCurry: false,
+        nextAtkBonus: 0
       };
       st.units.push(deployedUnit);
       st.reserve[currentSide] = null;
@@ -3771,23 +3824,42 @@
       });
     }
     st.turnCount++;
-    const survivingTargets = turnComboTracker ? [...turnComboTracker.targetUids].filter(
-      (uid) => st.units.some((u) => u.uid === uid && u.hp > 0)
-    ) : [];
-    if (turnComboTracker && survivingTargets.length > 0) {
-      st.comboState[currentSide] = {
-        initiatorUid: turnComboTracker.initiatorUid,
-        initiatorCardId: turnComboTracker.initiatorCardId,
-        targetUids: survivingTargets,
-        turnCount: st.turnCount
-      };
-      if (!turnComboTracker.triggeredCombo) {
-        st.comboChain[currentSide] = 1;
+    if (turnComboTracker) {
+      if (turnComboTracker.triggeredCombo) {
+        st.comboState[currentSide] = null;
+        st.comboChain[currentSide] = 0;
+      } else if (turnComboTracker.targetUids.size > 0) {
+        const orderedHits = [...turnComboTracker.targetUids];
+        const chosenUid = turnComboTracker.primaryTargetUid && turnComboTracker.targetUids.has(turnComboTracker.primaryTargetUid) ? turnComboTracker.primaryTargetUid : orderedHits.find((uid) => st.units.some((u) => u.uid === uid && u.hp > 0)) ?? orderedHits[0];
+        const markedUnit = st.units.find((u) => u.uid === chosenUid && u.hp > 0);
+        if (!markedUnit) {
+          st.comboState[currentSide] = null;
+          st.comboChain[currentSide] = 0;
+        } else if (markedUnit.cardId === "crow_pigeon_turf" && !isPassiveDisabled(markedUnit)) {
+          st.comboState[currentSide] = null;
+          st.comboChain[currentSide] = 0;
+          st.stats.comboCrowBlocks++;
+          st.log.push(`\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u304C\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u76F4\u3061\u306B\u6D88\u3057\u305F\uFF01`);
+          st.lastEvents.push({
+            type: "passive_trigger",
+            uid: markedUnit.uid,
+            side: markedUnit.side,
+            cardId: markedUnit.cardId,
+            cardName: getCard(markedUnit.cardId).name,
+            effectName: "\u9023\u7E4B\u30DE\u30FC\u30AF\u5373\u89E3\u9664"
+          });
+        } else {
+          st.comboState[currentSide] = {
+            initiatorUid: turnComboTracker.initiatorUid,
+            initiatorCardId: turnComboTracker.initiatorCardId,
+            targetUids: [markedUnit.uid],
+            turnCount: st.turnCount
+          };
+          st.comboChain[currentSide] = 1;
+        }
       }
-    } else {
-      st.comboState[currentSide] = null;
-      st.comboChain[currentSide] = 0;
     }
+    pruneDeadComboMarks(st);
     st.comboBlockedActive[currentSide] = false;
     if (checkWin(st)) return st;
     for (const u of aliveUnits(st, currentSide).filter((a) => a.cardId === "sasaki")) {
@@ -3819,6 +3891,7 @@
     }
     if (currentSide !== st.battleFirst) {
       executeEndRound(st);
+      pruneDeadComboMarks(st);
       if (checkWin(st, "erosion")) return st;
       const prevRound = st.round;
       st.round++;
@@ -4017,7 +4090,8 @@
       const c = getCard(cid);
       let sc = c.hp * 1.1 + rand() * 3.5;
       if (c.threat) sc += 3.5;
-      if (cid === "doctor" || cid === "sweet_lassi" || cid === "coin_stack_spectator") sc -= 5;
+      if (cid === "doctor" || cid === "coin_stack_spectator") sc -= 5;
+      if (cid === "sweet_lassi") sc -= 2;
       if (cid === "turmeric" && picks.some((p) => p !== cid && isChougouCard(p))) sc += 3;
       if (isComboCard(cid) && picks.some((p) => p !== cid && isComboInitiatorCard(p))) sc += 2.5;
       if (isComboInitiatorCard(cid) && picks.some((p) => p !== cid && isComboCard(p))) sc += 2.5;
@@ -4121,7 +4195,9 @@
       if (state.comboState?.[opp] && (act.cardId === "bgm_only_listener" || act.cardId === "crow_pigeon_turf")) {
         s += 7;
       }
-      if (isComboCard(act.cardId) && myAlive.some((u) => isComboInitiatorCard(u.cardId))) {
+      if (isComboCard(act.cardId) && state.comboState?.[side]) {
+        s += 12;
+      } else if (isComboCard(act.cardId) && myAlive.some((u) => isComboInitiatorCard(u.cardId))) {
         s += 4;
       }
     }
@@ -4192,7 +4268,11 @@
           if (isComboCard(u.cardId) && state.comboState?.[side] && state.comboState[side].initiatorUid !== u.uid && !isComboBlockedForSide(state, side)) {
             const markedFoes = foes.filter((f) => state.comboState[side].targetUids.includes(f.uid));
             for (const mf of markedFoes) {
-              if (manhattan({ x: act.x, y: act.y }, mf) < manhattan(u, mf)) s += 5;
+              const curD = manhattan(u, mf);
+              const newD = manhattan({ x: act.x, y: act.y }, mf);
+              if (newD < curD) {
+                s += newD <= 2 ? 12 : 7;
+              }
             }
           }
           const destAdjAllies = myAlive2.filter(
@@ -4238,23 +4318,26 @@
             } else if (t && t.hp > 1) {
               s -= 7;
             }
-          } else if (u.cardId === "spicy_thali" && isChougouActive(state, u)) {
-            const fy = u.y + frontDir(u.side);
-            const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-            s += 10 + Math.max(0, hitCount - 1) * 20;
+          } else if (u.cardId === "spicy_thali" && isChougouActive(state, u) && t) {
+            const hitCount = foes.filter((f) => f.y === t.y).length;
+            const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 10 : 0;
+            s += turmericBonus + Math.max(0, hitCount - 1) * 20;
           } else if (u.cardId === "empty_retort" && act.x !== void 0 && act.y !== void 0) {
-            if (isChougouActiveAt(state, u, act.x, act.y)) s += 12;
+            if (isChougouActive(state, u)) s += 16;
             if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
           } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
             s += 12;
-            if (u.cardId === "sweet_lassi") s += 6;
+            if (u.cardId === "sweet_lassi") {
+              s += t && t.hp < t.maxhp ? 6 : 2;
+            }
           } else if (u.cardId === "sweet_lassi") {
-            s += 6;
+            s += t && t.hp < t.maxhp ? 6 : 2;
           } else if (u.cardId === "rakkyo" && t && (t.isCurry || t.hp >= 6)) {
             s += 16;
           } else if (u.cardId === "fukujinzuke" && t) {
-            if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
-              s += 8;
+            const hasAdjAlly = foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1);
+            if (hasAdjAlly || isChougouCard(t.cardId)) {
+              s += 10;
             }
           } else if (u.cardId === "water_drinker" && t) {
             if (isFormationPartner(t.cardId) || t.cardId === "hard_rice" || t.charged) {
@@ -4278,10 +4361,10 @@
             }
           }
           if (t && t.side !== side && isComboTriggered(state, u, t)) {
-            s += 24;
-            if (u.cardId === "onomatopoeia_gamer") s += 10;
-            else if (u.cardId === "forgotten_combo_finger" || u.cardId === "yukkuri_fast") s += 8;
-            else if (u.cardId === "one_frame_chance") s += 6;
+            s += 26;
+            if (u.cardId === "onomatopoeia_gamer" || u.cardId === "one_frame_chance") s += 10;
+            else if (u.cardId === "forgotten_combo_finger") s += 10;
+            else if (u.cardId === "yukkuri_fast") s += 8;
             if (t.cardId === "crouching_mp" && !isPassiveDisabled(t)) {
               if (u.hp <= 2 && t.hp > 4) s -= 24;
               else s -= 11;
@@ -4289,24 +4372,28 @@
           }
           if (effectiveTarget && effectiveTarget.side !== side && !isComboTriggered(state, u, effectiveTarget) && !isComboBlockedForSide(state, side)) {
             const otherComboAllies = myComboUnits.filter((a) => a.uid !== u.uid);
-            if (otherComboAllies.length > 0) {
+            const hasReserveCombo = Boolean(state.reserve[side] && isComboCard(state.reserve[side]));
+            if (otherComboAllies.length > 0 || hasReserveCombo) {
               const isTargetCrow = effectiveTarget.cardId === "crow_pigeon_turf" && !isPassiveDisabled(effectiveTarget);
               const inAllyFollowUpRange = otherComboAllies.some((a) => canUnitActiveHitTarget(state, a, effectiveTarget));
               if (inAllyFollowUpRange && !isTargetCrow && effectiveTarget.hp > 1) {
-                s += 12;
-              } else if (!isTargetCrow && effectiveTarget.hp > 1 && otherComboAllies.some((a) => manhattan(a, effectiveTarget) <= 2)) {
-                s += 5;
+                s += 13;
+              } else if (!isTargetCrow && effectiveTarget.hp > 1) {
+                s += 7;
               } else if (isTargetCrow && enemyCrowBlocksNext && effectiveTarget.hp > 2) {
-                s -= 4;
+                s -= 6;
               }
             }
           }
-          if (u.cardId === "bgm_only_listener" && oppComboLink && oppFollowUps.length > 0) {
-            const anyAllyInDanger = oppComboLink.targetUids.some((uid) => {
-              const ally = myAlive2.find((a) => a.uid === uid);
-              return ally ? oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, ally)) : false;
-            });
-            s += anyAllyInDanger ? 40 : 22;
+          if (u.cardId === "bgm_only_listener" && oppComboLink) {
+            const hasOwnMark = oppComboLink.targetUids.some((uid) => myAlive2.some((a) => a.uid === uid));
+            if (hasOwnMark) {
+              const anyAllyInDanger = oppFollowUps.length > 0 && oppComboLink.targetUids.some((uid) => {
+                const ally = myAlive2.find((a) => a.uid === uid);
+                return ally ? oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, ally)) : false;
+              });
+              s += anyAllyInDanger ? 40 : 24;
+            }
           }
           if (t && t.side !== side && oppComboLink && oppFollowUps.some((f) => f.uid === t.uid)) {
             const threatensMarked = oppComboLink.targetUids.some((uid) => {
@@ -4322,9 +4409,9 @@
             }
           }
           if (u.cardId === "dead_button_stick" && t && isComboCard(t.cardId)) {
-            s += 16;
+            s += 12;
           } else if (u.cardId === "failed_throw_tech" && t && t.moveLock > 0) {
-            s += 10;
+            s += 12;
           } else if (u.cardId === "misunderstood_okizeme" && act.x !== void 0 && act.y !== void 0) {
             if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
           }
@@ -4391,10 +4478,10 @@
         }
         if (u.cardId === "turmeric_rice" && !u.isCurry && isChougouActive(state, u)) {
           tactical += 24 * profile.signatureWeight;
-        } else if (u.cardId === "spicy_thali" && isChougouActive(state, u)) {
-          const fy = u.y + frontDir(u.side);
-          const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-          tactical += (8 + Math.max(0, hitCount - 1) * 14) * profile.signatureWeight;
+        } else if (u.cardId === "spicy_thali" && isChougouActive(state, u) && t) {
+          const hitCount = foes.filter((f) => f.y === t.y).length;
+          const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 8 : 0;
+          tactical += (turmericBonus + Math.max(0, hitCount - 1) * 14) * profile.signatureWeight;
         } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
           tactical += 9 * profile.signatureWeight;
         } else if (u.cardId === "sweet_lassi") {
@@ -5206,14 +5293,14 @@
         } else if (t && t.hp > 1) {
           tactical -= 7;
         }
-      } else if (u.cardId === "spicy_thali" && isChougouActive(state, u)) {
-        const fy = u.y + frontDir(u.side);
-        const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-        tactical += 11 + Math.max(0, hitCount - 1) * 20;
-        if (persona === "formation" || persona === "threat") pMod += 8;
+      } else if (u.cardId === "spicy_thali" && isChougouActive(state, u) && t) {
+        const hitCount = foes.filter((f) => f.y === t.y).length;
+        const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 10 : 0;
+        tactical += turmericBonus + Math.max(0, hitCount - 1) * 20;
+        if (hitCount >= 2 && (persona === "formation" || persona === "threat")) pMod += 8;
       } else if (u.cardId === "empty_retort" && act.x !== void 0 && act.y !== void 0) {
-        if (isChougouActiveAt(state, u, act.x, act.y)) {
-          tactical += 12;
+        if (isChougouActive(state, u)) {
+          tactical += 16;
           if (persona === "formation") pMod += 8;
         }
         if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) tactical -= 32;
@@ -5221,11 +5308,11 @@
         tactical += 12;
         if (persona === "formation") pMod += 10;
         if (u.cardId === "sweet_lassi") {
-          tactical += 6;
+          tactical += t && t.hp < t.maxhp ? 6 : 2;
           if (persona === "control" || persona === "formation") pMod += 6;
         }
       } else if (u.cardId === "sweet_lassi") {
-        tactical += 6;
+        tactical += t && t.hp < t.maxhp ? 6 : 2;
         if (persona === "control" || persona === "formation") pMod += 7;
       } else if (u.cardId === "rakkyo" && t && (t.isCurry || t.hp >= 6)) {
         tactical += 17;
@@ -5234,8 +5321,8 @@
         tactical += 17;
         if (persona === "counter") pMod += 10;
       } else if (u.cardId === "fukujinzuke" && t) {
-        if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
-          tactical += 9;
+        if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1) || isChougouCard(t.cardId)) {
+          tactical += 10;
           if (persona === "counter") pMod += 9;
         }
       } else if ((u.cardId === "water_drinker" || u.cardId === "kisei") && t) {
@@ -5248,22 +5335,25 @@
       const oppComboLink = state.comboState?.[opp] ?? null;
       const oppFollowUps = getComboFollowUpUnits(state, opp);
       if (t && t.side !== side && isComboTriggered(state, u, t)) {
-        tactical += 24;
+        tactical += 26;
         if (persona === "melee" || persona === "special" || persona === "threat") pMod += 10;
         if (t.cardId === "crouching_mp" && !isPassiveDisabled(t)) {
           tactical -= u.hp <= 2 ? 22 : 10;
         }
       }
-      if (u.cardId === "bgm_only_listener" && oppComboLink && oppFollowUps.length > 0) {
-        tactical += 32;
-        if (persona === "counter" || persona === "control") pMod += 12;
+      if (u.cardId === "bgm_only_listener" && oppComboLink) {
+        const hasOwnMark = oppComboLink.targetUids.some((uid) => myAlive.some((a) => a.uid === uid));
+        if (hasOwnMark) {
+          tactical += oppFollowUps.length > 0 ? 34 : 22;
+          if (persona === "counter" || persona === "control") pMod += 12;
+        }
       }
       if (u.cardId === "dead_button_stick" && t && isComboCard(t.cardId)) {
-        tactical += 16;
+        tactical += 12;
         if (persona === "counter") pMod += 10;
       }
       if (u.cardId === "failed_throw_tech" && t && t.moveLock > 0) {
-        tactical += 10;
+        tactical += 12;
       }
       if (u.cardId === "coin_stack_spectator") {
         tactical += 6;
@@ -6075,16 +6165,7 @@
       case "kekkai":
       case "celebu":
       case "taakaku":
-      case "dangan":
-      case "wrong_ratio":
-      case "big_naan":
-      case "garam_masala":
-      case "onomatopoeia_gamer":
-      case "crow_pigeon_turf":
-      case "dead_button_stick":
-      case "one_frame_chance":
-      case "unblockable_claim":
-      case "failed_throw_tech": {
+      case "dangan": {
         addCell(rangeCells, fc.x, fc.y);
         return {
           rangeCells,
@@ -6098,41 +6179,63 @@
       }
       case "spicy_thali": {
         const chougou = isChougouActive(st, u);
-        if (chougou) {
-          for (const dx of [-1, 0, 1]) {
-            addCell(rangeCells, u.x + dx, fc.y);
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 1 && d <= 2) addCell(rangeCells, x, y);
+          }
+        }
+        return {
+          rangeCells,
+          blindSpotCells,
+          passiveCells,
+          rushStrikeCells,
+          shapeKind: "diamond2",
+          shapeLabel: chougou ? "2\u30DE\u30B9\u4EE5\u5185\u2192\u6A2A\u5217\u713C\u304D\uFF08\u8ABF\u5408\uFF09" : "2\u30DE\u30B9\u4EE5\u5185\uFF08\u8ABF\u5408\u3067\u6A2A\u5217\u713C\u304D\uFF09",
+          isAoe: chougou
+        };
+      }
+      case "turmeric_rice": {
+        if (u.isCurry) {
+          for (let y = 0; y < BOARD_H; y++) {
+            for (let x = 0; x < BOARD_W; x++) {
+              const d = manhattan(u, { x, y });
+              if (d >= 1 && d <= 2) addCell(rangeCells, x, y);
+            }
           }
           return {
             rangeCells,
             blindSpotCells,
             passiveCells,
             rushStrikeCells,
-            shapeKind: "front_row3",
-            shapeLabel: "\u524D\u6A2A3\u30DE\u30B9\u7BC4\u56F2\uFF08\u8ABF\u5408\uFF09",
-            isAoe: true
+            shapeKind: "diamond2",
+            shapeLabel: "2\u30DE\u30B9\u4EE5\u5185\uFF08\u96A3\u63A53/2\u30DE\u30B92\uFF09",
+            isAoe: false
           };
         }
-        addCell(rangeCells, fc.x, fc.y);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          addCell(rangeCells, u.x + dx, u.y + dy);
+        }
         return {
           rangeCells,
           blindSpotCells,
           passiveCells,
           rushStrikeCells,
-          shapeKind: "front1",
-          shapeLabel: "\u524D1\u30DE\u30B9\uFF08\u8ABF\u5408\u3067\u6A2A3\u30DE\u30B9\uFF09",
+          shapeKind: "adj4",
+          shapeLabel: "\u96A3\u63A54\u30DE\u30B9\uFF08\u8ABF\u5408\u3067\u5909\u8EAB\uFF09",
           isAoe: false
         };
       }
       case "sasaki":
       case "sokudo":
       case "karaage":
-      case "turmeric_rice":
-      case "rakkyo":
       case "hard_rice":
       case "turmeric":
-      case "spice_100":
-      case "forgotten_combo_finger":
-      case "crouching_mp":
       case "jab_spam_man": {
         for (const [dx, dy] of [
           [1, 0],
@@ -6204,10 +6307,22 @@
       }
       case "kisei":
       case "fukujinzuke":
+      case "rakkyo":
       case "water_drinker":
       case "instant_coffee":
+      case "big_naan":
+      case "garam_masala":
+      case "spice_100":
+      case "onomatopoeia_gamer":
+      case "forgotten_combo_finger":
       case "yukkuri_fast":
+      case "crow_pigeon_turf":
       case "bgm_only_listener":
+      case "dead_button_stick":
+      case "crouching_mp":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech":
       case "chair_scrape_sound": {
         for (let y = 0; y < BOARD_H; y++) {
           for (let x = 0; x < BOARD_W; x++) {
@@ -6345,12 +6460,13 @@
           passiveCells,
           rushStrikeCells,
           shapeKind: "heal",
-          shapeLabel: "\u5473\u65B91\u4F53\u3092\u56DE\u5FA9",
+          shapeLabel: u.cardId === "sweet_lassi" ? "\u5473\u65B91\u4F53\u3092\u56DE\u5FA9\uFF0B\u653B\u6483\u5F37\u5316" : "\u5473\u65B91\u4F53\u3092\u56DE\u5FA9",
           isAoe: false
         };
       }
       case "ishi":
       case "second_day_pot":
+      case "wrong_ratio":
       case "burnt_onion":
       case "cabinet_ashtray": {
         for (const dist of [1, 2]) {
@@ -6435,18 +6551,20 @@
       }
       if (actor.cardId === "sweet_lassi") {
         const chougou = isChougouActive(st, actor);
-        const raw = chougou ? 3 : 2;
-        if (chougou) reasons.push("\u8ABF\u5408+1");
-        const heal = Math.min(raw, target.maxhp - target.hp);
+        const atkBuff = chougou ? 2 : 1;
+        if (chougou) reasons.push("\u8ABF\u5408");
+        reasons.push(`\u653B+${atkBuff}`);
+        const heal = Math.min(1, target.maxhp - target.hp);
         return {
           kind: "heal",
           amount: heal,
-          rawAmount: raw,
+          rawAmount: 1,
           targetHpBefore: target.hp,
-          targetHpAfter: Math.min(target.maxhp, target.hp + raw),
+          targetHpAfter: Math.min(target.maxhp, target.hp + 1),
           targetMaxHp: target.maxhp,
           isLethal: false,
-          reasons
+          reasons,
+          extraTag: `\u653B+${atkBuff}`
         };
       }
       if (actor.cardId === "nafuda") {
@@ -6476,14 +6594,28 @@
       case "sokudo":
       case "taakaku":
       case "ishi":
-      case "burnt_onion":
         rawDmg = 1;
         break;
+      case "burnt_onion":
+        rawDmg = 2;
+        break;
       case "celebu":
-      case "fukujinzuke":
         rawDmg = 1;
         extraTag = "\u62BC\u51FA";
         break;
+      case "fukujinzuke": {
+        const hasAdjAlly = aliveUnits(st, target.side).some(
+          (a) => a.uid !== target.uid && manhattan(target, a) === 1
+        );
+        if (hasAdjAlly || isChougouCard(target.cardId)) {
+          rawDmg = 2;
+          reasons.push("\u8ABF\u5408\u5D29\u3057+1");
+        } else {
+          rawDmg = 1;
+        }
+        extraTag = "\u62BC\u51FA";
+        break;
+      }
       case "ham":
         rawDmg = 3;
         break;
@@ -6534,7 +6666,12 @@
         break;
       case "turmeric_rice": {
         if (actor.isCurry) {
-          rawDmg = 3;
+          if (manhattan(actor, target) === 1) {
+            rawDmg = 3;
+            reasons.push("\u96A3\u63A5\u5F37\u5316");
+          } else {
+            rawDmg = 2;
+          }
         } else {
           const chougou = isChougouActive(st, actor);
           const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
@@ -6550,9 +6687,9 @@
         const chougou = isChougouActive(st, actor);
         if (chougou) {
           const bonus = getChougouDamageBonusAt(st, actor, actor.x, actor.y);
-          rawDmg = 3 + bonus;
+          rawDmg = 2 + bonus;
           isAoe = true;
-          reasons.push("\u8ABF\u5408\u7BC4\u56F2");
+          reasons.push("\u8ABF\u5408\u6A2A\u5217");
           if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
         } else {
           rawDmg = 2;
@@ -6581,12 +6718,10 @@
         }
         break;
       case "empty_retort": {
-        const rx = opts?.rushDest?.x ?? actor.x;
-        const ry = opts?.rushDest?.y ?? actor.y;
-        const chougou = isChougouActiveAt(st, actor, rx, ry);
-        const bonus = chougou ? getChougouDamageBonusAt(st, actor, rx, ry) : 0;
-        rawDmg = (chougou ? 2 : 1) + bonus;
-        if (chougou) reasons.push("\u8ABF\u5408+1");
+        const chougou = isChougouActive(st, actor);
+        const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+        rawDmg = (chougou ? 3 : 1) + bonus;
+        if (chougou) reasons.push("\u8ABF\u5408+2");
         if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
         extraTag = "\u7A81\u9032";
         break;
@@ -6615,8 +6750,9 @@
       case "big_naan": {
         const chougou = isChougouActive(st, actor);
         const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
-        rawDmg = 1 + bonus;
+        rawDmg = (chougou ? 2 : 1) + bonus;
         if (chougou) {
+          reasons.push("\u8ABF\u5408+1");
           extraTag = "\u81EA\u56DE\u5FA9";
           if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
         }
@@ -6625,7 +6761,7 @@
       case "garam_masala": {
         const chougou = isChougouActive(st, actor);
         const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
-        rawDmg = (chougou ? 4 : 3) + bonus;
+        rawDmg = (chougou ? 3 : 2) + bonus;
         if (chougou) reasons.push("\u8ABF\u5408+1");
         if (bonus > 0) reasons.push("\uFF80\uFF70\uFF92\uFF98\uFF6F\uFF78+1");
         break;
@@ -6654,10 +6790,10 @@
       }
       case "forgotten_combo_finger": {
         if (isComboTriggered(st, actor, target)) {
-          rawDmg = 2;
+          rawDmg = 3;
           isCombo = true;
-          comboBonusLabel = "\u9023\u7E4B+1\u30FB\u7E1B";
-          reasons.push("\u9023\u7E4B+1\u30FB\u7E1B");
+          comboBonusLabel = "\u9023\u7E4B+2\u30FB\u7E1B";
+          reasons.push("\u9023\u7E4B+2\u30FB\u7E1B");
           extraTag = "\u62BC\u51FA+\u7E1B";
         } else {
           rawDmg = 1;
@@ -6670,9 +6806,8 @@
         if (isComboTriggered(st, actor, target)) {
           rawDmg = 3;
           isCombo = true;
-          comboBonusLabel = "\u9023\u7E4B+1\u30FB\u81EA\u56DE\u5FA9";
-          reasons.push("\u9023\u7E4B+1\u30FB\u81EA\u56DE\u5FA9");
-          extraTag = "\u81EA\u56DE\u5FA9";
+          comboBonusLabel = "\u9023\u7E4B+1";
+          reasons.push("\u9023\u7E4B+1");
         } else {
           rawDmg = 2;
           if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
@@ -6685,14 +6820,19 @@
       case "bad_footsies":
         rawDmg = 2;
         break;
-      case "bgm_only_listener":
-        rawDmg = 1;
-        extraTag = st.comboState?.[otherSide(actor.side)] ? "\u9023\u7E4B\u30AB\u30C3\u30C8" : "\u5C65\u6B74\u30EA\u30BB\u30C3\u30C8";
-        if (st.comboState?.[otherSide(actor.side)]) reasons.push("\u9023\u7E4B\u30AB\u30C3\u30C8");
+      case "bgm_only_listener": {
+        const oppLink = st.comboState?.[otherSide(actor.side)];
+        const hasOwnMark = Boolean(
+          oppLink && oppLink.targetUids.some((uid) => aliveUnits(st, actor.side).some((a) => a.uid === uid))
+        );
+        rawDmg = hasOwnMark ? 2 : 1;
+        extraTag = hasOwnMark ? "\u30DE\u30FC\u30AF\u89E3\u9664" : void 0;
+        if (hasOwnMark) reasons.push("\u89E3\u9664+1");
         break;
+      }
       case "dead_button_stick":
         if (isComboCard(target.cardId)) {
-          rawDmg = 4;
+          rawDmg = 3;
           reasons.push("\u9023\u7E4B\u7279\u52B9");
         } else {
           rawDmg = 2;
@@ -6715,10 +6855,10 @@
         break;
       case "one_frame_chance": {
         if (isComboTriggered(st, actor, target)) {
-          rawDmg = 3;
+          rawDmg = 4;
           isCombo = true;
-          comboBonusLabel = "\u9023\u7E4B+1";
-          reasons.push("\u9023\u7E4B+1");
+          comboBonusLabel = "\u9023\u7E4B+2";
+          reasons.push("\u9023\u7E4B+2");
         } else {
           rawDmg = 2;
           if (isComboBlockedByCrow(st, actor, target)) reasons.push("\u9023\u7E4B\u5C01\u3058");
@@ -6726,7 +6866,7 @@
         break;
       }
       case "unblockable_claim": {
-        rawDmg = 1;
+        rawDmg = 2;
         if (isComboTriggered(st, actor, target)) {
           isCombo = true;
           comboBonusLabel = "\u9023\u7E4B\u30FB2\u30DE\u30B9\u62BC\u51FA";
@@ -6760,6 +6900,11 @@
       default:
         rawDmg = 1;
     }
+    const atkBonus = !isPassiveDisabled(actor) && (actor.nextAtkBonus ?? 0) > 0 ? actor.nextAtkBonus : 0;
+    if (atkBonus > 0) {
+      rawDmg += atkBonus;
+      reasons.push(`\u653B+${atkBonus}`);
+    }
     if (isCombo && target.cardId === "crouching_mp" && !isPassiveDisabled(target)) {
       counterDamage = 2;
       reasons.push("\u53CD\u6483-2");
@@ -6776,8 +6921,8 @@
       }
     }
     if (finalDmg > 0 && hasAdjacentBurntOnion(st, target)) {
-      finalDmg = Math.max(0, finalDmg - 1);
-      reasons.unshift("\u7389\u306D\u304E-1");
+      counterDamage = (counterDamage ?? 0) + 1;
+      reasons.unshift("\u7389\u306D\u304E\u53CD\u5C04-1");
     }
     const hpAfter = Math.max(0, target.hp - finalDmg);
     return {
@@ -7041,32 +7186,14 @@
       case "celebu":
       case "taakaku":
       case "dangan":
-      case "wrong_ratio":
-      case "big_naan":
-      case "garam_masala":
-      case "onomatopoeia_gamer":
-      case "crow_pigeon_turf":
-      case "dead_button_stick":
-      case "one_frame_chance":
-      case "unblockable_claim":
-      case "failed_throw_tech":
         add(rangeSet, ux, uy - 1);
-        break;
-      case "spicy_thali":
-        add(rangeSet, ux, uy - 1);
-        add(rangeSet, ux - 1, uy - 1);
-        add(rangeSet, ux + 1, uy - 1);
         break;
       case "sasaki":
       case "sokudo":
       case "karaage":
       case "turmeric_rice":
-      case "rakkyo":
       case "hard_rice":
       case "turmeric":
-      case "spice_100":
-      case "forgotten_combo_finger":
-      case "crouching_mp":
       case "jab_spam_man":
         add(rangeSet, ux, uy - 1);
         add(rangeSet, ux, uy + 1);
@@ -7094,11 +7221,24 @@
         add(rangeSet, ux, uy + 1);
         break;
       case "kisei":
+      case "spicy_thali":
       case "fukujinzuke":
+      case "rakkyo":
       case "water_drinker":
       case "instant_coffee":
+      case "big_naan":
+      case "garam_masala":
+      case "spice_100":
+      case "onomatopoeia_gamer":
+      case "forgotten_combo_finger":
       case "yukkuri_fast":
+      case "crow_pigeon_turf":
       case "bgm_only_listener":
+      case "dead_button_stick":
+      case "crouching_mp":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech":
       case "chair_scrape_sound":
         for (let y = 0; y < 5; y++) {
           for (let x = 0; x < 3; x++) {
@@ -7115,6 +7255,7 @@
         break;
       case "ishi":
       case "second_day_pot":
+      case "wrong_ratio":
       case "burnt_onion":
       case "cabinet_ashtray":
         add(rangeSet, ux, uy - 1);
@@ -7284,7 +7425,7 @@
     {
       term: "\u5909\u8EAB\uFF08\u30AB\u30EC\u30FC\uFF09",
       tag: "\u8ABF\u5408\u30FB\u5909\u8EAB",
-      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u5473\u65B9\u96A3\u63A5\u306E\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u767A\u52D5\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u30FC\u30B8\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
+      desc: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u304C\u5473\u65B9\u96A3\u63A5\u306E\u8ABF\u5408\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u767A\u52D5\u3059\u308B\u3068\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u73FE\u5728HP+2\u30FB\u6700\u5927HP6\uFF0F2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3001\u96A3\u63A5\u306A\u30893\u30C0\u30E1\u30FC\u30B8\uFF09\u306B\u5909\u8EAB\u3059\u308B\uFF08\u6575\u96A3\u63A5\u6642\u306F1\u30C0\u30E1\u30FC\u30B8\u3082\u4E0E\u3048\u308B\uFF09\u3002\u96A3\u63A5\u76F8\u624B\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u306B\u5168\u56DE\u5FA9\u3059\u308B\u3002\u5909\u8EAB\u5F8C\u306F\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3084\u300C\u76F8\u5F53\u8001\u300D\u306E\u7279\u52B9\u5BFE\u8C61\u3068\u306A\u308B\u3002",
       cards: ["\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9", "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF"]
     },
     {
@@ -7294,15 +7435,15 @@
       cards: ["\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73", "\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2"]
     },
     {
-      term: "\u88AB\u30C0\u30E1\u30FC\u30B8\u8EFD\u6E1B",
+      term: "\u30C0\u30E1\u30FC\u30B8\u53CD\u5C04",
       tag: "\u30D1\u30C3\u30B7\u30D6",
-      desc: "\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306B\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306F\u3001\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u3092\u9664\u304F\u53D7\u3051\u308B\u30C0\u30E1\u30FC\u30B8\u304C1\u8EFD\u6E1B\u3055\u308C\u308B\u3002",
+      desc: "\u300C\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306B\u96A3\u63A5\u3059\u308B\u5473\u65B9\u304C\u4FB5\u98DF\u4EE5\u5916\u3067\u30C0\u30E1\u30FC\u30B8\u3092\u53D7\u3051\u305F\u3068\u304D\u3001\u653B\u6483\u8005\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u53CD\u5C04\u3059\u308B\u3002",
       cards: ["\u934B\u306E\u5E95\u3067\u7126\u3052\u305F\u7389\u306D\u304E"]
     },
     {
       term: "\u9023\u7E4B\uFF08\u683C\u30B2\u30FC\u7DE8\u30AD\u30FC\u30EF\u30FC\u30C9\uFF09",
-      tag: "2\u624B\u756A\u9023\u643A",
-      desc: "\u76F4\u524D\u306E\u81EA\u5206\u306E\u624B\u756A\u306B\u30C0\u30E1\u30FC\u30B8\uFF08\u307E\u305F\u306F\u62BC\u3057\u51FA\u3057\uFF09\u3092\u4E0E\u3048\u305F\u6575\u306B\u5BFE\u3057\u3001\u5225\u306E\u5473\u65B9\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u7528\u3059\u308B\u3068\u8FFD\u52A0\u52B9\u679C\uFF08\u5927\u30C0\u30E1\u30FC\u30B8\u30FB\u79FB\u52D5\u4E0D\u53EF\u30FB\u81EA\u5DF1\u56DE\u5FA9\u30FB2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u7B49\uFF09\u304C\u767A\u52D5\u3059\u308B\u3002\u9023\u7E4B\u5BFE\u8C61\u3068\u306A\u3063\u305F\u6575\u306F\u76E4\u9762\u4E0A\u306B\u5B8C\u5168\u60C5\u5831\u3068\u3057\u3066\u660E\u793A\u3055\u308C\u308B\u305F\u3081\u3001\u9632\u5FA1\u5074\u3082\u5BFE\u8C61\u3092\u9003\u304C\u3059\u30FB\u8FFD\u6483\u5F79\u3092\u59A8\u5BB3\u3059\u308B\u30FB\u5272\u308A\u8FBC\u307F\u672D\u3067\u5207\u308B\u306A\u3069\u306E\u8AAD\u307F\u5408\u3044\u304C\u751F\u307E\u308C\u308B\u3002",
+      tag: "\u30DE\u30FC\u30AF\u6D88\u8CBB\u578B\u9023\u643A",
+      desc: "\u81EA\u5206\u306E\u30E6\u30CB\u30C3\u30C8\u304C\u6575\u306B\u30C0\u30E1\u30FC\u30B8\uFF08\u307E\u305F\u306F\u62BC\u3057\u51FA\u3057\uFF09\u3092\u4E0E\u3048\u308B\u3068\u3001\u305D\u306E\u6575\u306B\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u304C\u4ED8\u4E0E\u3055\u308C\u308B\uFF08\u81EA\u8ECD\u306B\u3064\u304D\u76E4\u9762\u6700\u59271\u4F53\u30FB\u5225\u306E\u6575\u306B\u5F53\u3066\u308B\u3068\u4E0A\u66F8\u304D\uFF09\u3002\u30DE\u30FC\u30AF\u306F\u76F8\u624B\u304C\u79FB\u52D5\u3057\u3066\u3082\u6D88\u3048\u305A\u3001\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u305F\u306E\u3068\u306F\u5225\u306E\u5473\u65B9\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u3046\u3068\u8FFD\u52A0\u52B9\u679C\u304C\u767A\u52D5\u3057\u3066\u30DE\u30FC\u30AF\u3092\u6D88\u8CBB\u3059\u308B\u3002\u30DE\u30FC\u30AF\u306F\u76E4\u9762\u4E0A\u306B\u5B8C\u5168\u60C5\u5831\u3068\u3057\u3066\u516C\u958B\u3055\u308C\u308B\u3002",
       cards: [
         "\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC",
         "\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307",
@@ -7312,9 +7453,9 @@
       ]
     },
     {
-      term: "\u9023\u7E4B\u5272\u308A\u8FBC\u307F\u30FB\u9023\u7E4B\u30AB\u30C3\u30C8\u30FB\u66B4\u308C\u53CD\u6483",
+      term: "\u30DE\u30FC\u30AF\u89E3\u9664\u30FB\u66B4\u308C\u53CD\u6483",
       tag: "\u683C\u30B2\u30FC\u7DE8\u5BFE\u7B56",
-      desc: "\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u306F\u30C0\u30E1\u30FC\u30B8\u3092\u53D7\u3051\u305F\u76F4\u5F8C\u306E\u76F8\u624B\u624B\u756A\u306B\u6575\u306E\u300E\u9023\u7E4B\u300F\u767A\u52D5\u3092\u5C01\u3058\u308B\u3002\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u306F\u76F8\u624B\u306E\u76F4\u524D\u624B\u756A\u306E\u653B\u6483\u5C65\u6B74\u3092\u30EA\u30BB\u30C3\u30C8\u3057\u3066\u9023\u7E4B\u3092\u4E0D\u767A\u306B\u3059\u308B\u3002\u300C\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\u300D\u306F\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059\u3002",
+      desc: "\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u306F\u81EA\u5206\u304C\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u4ED8\u3051\u3089\u308C\u305F\u3068\u304D\u76F4\u3061\u306B\u30DE\u30FC\u30AF\u3092\u6D88\u3059\u3002\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u306F2\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3064\u3064\u81EA\u8ECD\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u89E3\u9664\u3057\u3001\u89E3\u9664\u6210\u529F\u6642\u306F\u8FFD\u52A01\u30C0\u30E1\u30FC\u30B8\uFF08\u8A082\uFF09\u3002\u300C\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\u300D\u306F\u81EA\u5206\u304C\u300E\u9023\u7E4B\u300F\u306E\u5BFE\u8C61\u306B\u306A\u3063\u305F\u3068\u304D\u653B\u6483\u8005\u306B2\u30C0\u30E1\u30FC\u30B8\u8FD4\u3059\u3002",
       cards: [
         "\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044",
         "\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA",
@@ -12293,13 +12434,11 @@
         scheduleAnimTimer(() => {
           if (activeVfx === "aoe") {
             const fy = activeEv.toY;
-            for (const dx of [-1, 0, 1]) {
-              const cxCell = activeEv.fromX + dx;
-              if (!inBoard(cxCell, fy)) continue;
+            for (let cxCell = 0; cxCell < BOARD_W; cxCell++) {
               const cPos = getCellCenter(boardEl, cxCell, fy);
               if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h));
             }
-            spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, "\u7BC4\u56F2\u7206\u767A", "push");
+            spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, "\u6A2A\u5217\u713C\u304D", "push");
           } else if (activeVfx === "shot" || activeVfx === "pull") {
             spawnShotFx(aPos.cx, aPos.cy, tPos.cx, tPos.cy, cellSize, activeVfx === "pull");
           } else {
@@ -13193,6 +13332,7 @@
     const badges = [];
     if (opts.isCurry) badges.push('<span class="s-badge curry-badge">\u30AB\u30EC\u30FC</span>');
     if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">\u8ABF</span>');
+    if (opts.nextAtkBonus && opts.nextAtkBonus > 0) badges.push(`<span class="s-badge atk-buff">\u653B+${opts.nextAtkBonus}</span>`);
     if (opts.comboRole === "chance") badges.push('<span class="s-badge combo-target-chance">\u9023\u6A19\u7684</span>');
     else if (opts.comboRole === "danger") badges.push('<span class="s-badge combo-target-danger">\u9023\u8B66\u6212</span>');
     else if (opts.comboRole === "blocked") badges.push('<span class="s-badge combo-target-blocked">\u9023\u5C01</span>');
@@ -13239,16 +13379,17 @@
       case "misunderstood_okizeme":
         return "\u7A81\u9032";
       case "doctor":
-      case "sweet_lassi":
       case "coin_stack_spectator":
-        return chougou && u.cardId === "sweet_lassi" ? "\u56DE\u5FA9(\u8ABF\u5408)" : "\u56DE\u5FA9";
+        return "\u56DE\u5FA9";
+      case "sweet_lassi":
+        return chougou ? "\u652F\u63F4(\u8ABF\u5408)" : "\u652F\u63F4";
       case "nafuda":
       case "lever_mash_time":
         return "\u5165\u66FF";
       case "turmeric_rice":
-        return u.isCurry ? "\u767A\u52D5(3)" : chougou ? "\u5909\u8EAB(\u8ABF\u5408)" : "\u767A\u52D5";
+        return u.isCurry ? "\u767A\u52D5" : chougou ? "\u5909\u8EAB(\u8ABF\u5408)" : "\u767A\u52D5";
       case "spicy_thali":
-        return chougou ? "\u7BC4\u56F2(\u8ABF\u5408)" : "\u767A\u52D5";
+        return chougou ? "\u6A2A\u5217(\u8ABF\u5408)" : "\u767A\u52D5";
       default:
         if (comboReady) return "\u767A\u52D5(\u9023\u7E4B)";
         return isChougouCard(u.cardId) && chougou ? "\u767A\u52D5(\u8ABF\u5408)" : "\u767A\u52D5";
@@ -13271,16 +13412,7 @@
       case "kekkai":
       case "celebu":
       case "taakaku":
-      case "dangan":
-      case "wrong_ratio":
-      case "big_naan":
-      case "garam_masala":
-      case "onomatopoeia_gamer":
-      case "crow_pigeon_turf":
-      case "dead_button_stick":
-      case "one_frame_chance":
-      case "unblockable_claim":
-      case "failed_throw_tech": {
+      case "dangan": {
         addCell(fc.x, fc.y);
         if (actives.length === 0) {
           if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: "\u76E4\u7AEF\u306E\u305F\u3081\u524D\u30DE\u30B9\u306A\u3057" };
@@ -13290,37 +13422,37 @@
         }
         return { rangeCells, disabledReason: null };
       }
-      case "spicy_thali": {
-        const chougou = isChougouActive(st, u);
-        if (chougou) {
-          for (const dx of [-1, 0, 1]) {
-            addCell(u.x + dx, fc.y);
+      case "turmeric_rice": {
+        if (u.isCurry) {
+          for (let y = 0; y < BOARD_H; y++) {
+            for (let x = 0; x < BOARD_W; x++) {
+              const d = manhattan(u, { x, y });
+              if (d >= 1 && d <= 2) addCell(x, y);
+            }
           }
           if (actives.length === 0) {
-            if (!inBoard(u.x, fc.y)) return { rangeCells, disabledReason: "\u76E4\u7AEF\u306E\u305F\u3081\u524D\u30DE\u30B9\u306A\u3057" };
-            return { rangeCells, disabledReason: "\u524D\u6A2A3\u30DE\u30B9\u306B\u6575\u306A\u3057" };
+            return { rangeCells, disabledReason: "2\u30DE\u30B9\u4EE5\u5185\u306B\u6575\u306A\u3057" };
           }
           return { rangeCells, disabledReason: null };
         }
-        addCell(fc.x, fc.y);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ]) {
+          addCell(u.x + dx, u.y + dy);
+        }
         if (actives.length === 0) {
-          if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: "\u76E4\u7AEF\u306E\u305F\u3081\u524D\u30DE\u30B9\u306A\u3057" };
-          const frontU = unitAt(st, fc.x, fc.y);
-          if (frontU && frontU.side === u.side) return { rangeCells, disabledReason: "\u524D\u306B\u5473\u65B9\u304C\u3044\u308B\uFF08\u6575\u306A\u3057\uFF09" };
-          return { rangeCells, disabledReason: "\u524D1\u30DE\u30B9\u306B\u6575\u306A\u3057" };
+          return { rangeCells, disabledReason: "\u96A3\u63A5\u30DE\u30B9\u306B\u6575\u306A\u3057" };
         }
         return { rangeCells, disabledReason: null };
       }
       case "sasaki":
       case "sokudo":
       case "karaage":
-      case "turmeric_rice":
-      case "rakkyo":
       case "hard_rice":
       case "turmeric":
-      case "spice_100":
-      case "forgotten_combo_finger":
-      case "crouching_mp":
       case "jab_spam_man": {
         for (const [dx, dy] of [
           [1, 0],
@@ -13377,11 +13509,24 @@
         return { rangeCells, disabledReason: null };
       }
       case "kisei":
+      case "spicy_thali":
       case "fukujinzuke":
+      case "rakkyo":
       case "water_drinker":
       case "instant_coffee":
+      case "big_naan":
+      case "garam_masala":
+      case "spice_100":
+      case "onomatopoeia_gamer":
+      case "forgotten_combo_finger":
       case "yukkuri_fast":
+      case "crow_pigeon_turf":
       case "bgm_only_listener":
+      case "dead_button_stick":
+      case "crouching_mp":
+      case "one_frame_chance":
+      case "unblockable_claim":
+      case "failed_throw_tech":
       case "chair_scrape_sound": {
         for (let y = 0; y < BOARD_H; y++) {
           for (let x = 0; x < BOARD_W; x++) {
@@ -13452,7 +13597,6 @@
         return { rangeCells, disabledReason: null };
       }
       case "doctor":
-      case "sweet_lassi":
       case "coin_stack_spectator": {
         const otherAllies = allies.filter((a) => a.uid !== u.uid);
         for (const a of otherAllies) addCell(a.x, a.y);
@@ -13462,8 +13606,18 @@
         }
         return { rangeCells, disabledReason: null };
       }
+      case "sweet_lassi": {
+        const otherAllies = allies.filter((a) => a.uid !== u.uid);
+        for (const a of otherAllies) addCell(a.x, a.y);
+        if (actives.length === 0) {
+          if (otherAllies.length === 0) return { rangeCells, disabledReason: "\u4ED6\u306B\u652F\u63F4\u3067\u304D\u308B\u5473\u65B9\u306A\u3057" };
+          return { rangeCells, disabledReason: "\u5473\u65B9\u306F\u5168\u54E1HP\u6E80\u30BF\u30F3\u30FB\u5F37\u5316\u6E08" };
+        }
+        return { rangeCells, disabledReason: null };
+      }
       case "ishi":
       case "second_day_pot":
+      case "wrong_ratio":
       case "burnt_onion":
       case "cabinet_ashtray": {
         for (const dist of [1, 2]) {
@@ -13697,16 +13851,6 @@
           }
           continue;
         }
-        if (u.cardId === "spicy_thali" && isChougouActive(st, u)) {
-          const fy = u.y + frontDir(u.side);
-          for (const f of aliveUnits(st, otherSide(u.side))) {
-            if (f.y === fy && Math.abs(f.x - u.x) <= 1) {
-              activeCells.set(`${f.x},${f.y}`, a);
-            }
-          }
-          directActives.push(a);
-          continue;
-        }
         if (a.x !== void 0 && a.y !== void 0) {
           const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : void 0;
           if (targetUnit && targetUnit.side === u.side) {
@@ -13724,13 +13868,15 @@
     } else if (u.cardId === "ham" && !u.charged) {
       activeGuideText = "\u672A\u30C1\u30E3\u30FC\u30B8\uFF1A\u62BC\u3057\u3066\u6E9C\u3081\uFF08\u6B21\u624B\u756A3\u30C0\u30E1\uFF09";
     } else if (selfActive && u.cardId === "turmeric_rice") {
-      activeGuideText = "\u8ABF\u5408\u53EF\u80FD\uFF1A\u62BC\u3057\u3066\u5373\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB\uFF08HP+2\u30FB\u96A3\u63A53\u30C0\u30E1\uFF09";
+      activeGuideText = "\u8ABF\u5408\u53EF\u80FD\uFF1A\u62BC\u3057\u3066\u5373\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB\uFF08HP+2\u30FB2\u30DE\u30B92/\u96A3\u63A53\u30C0\u30E1\uFF09";
     } else if (ui.actionSubMode === "active") {
       if (isRushCard(u.cardId)) {
         activeGuideText = ui.nekoRushDest ? "\u653B\u6483\u3059\u308B\u6575\u3092\u30BF\u30C3\u30D7\u3067\u7A81\u9032\u767A\u52D5" : "\u5149\u308B\u7A81\u9032\u5148\uFF08\u307E\u305F\u306F\u6575\uFF09\u3092\u30BF\u30C3\u30D7";
       } else if (isTrapCard(u.cardId)) {
         activeGuideText = "\u7F60\u3092\u7F6E\u304F\u7A7A\u304D\u30DE\u30B9\u3092\u30BF\u30C3\u30D7";
-      } else if (u.cardId === "doctor" || u.cardId === "sweet_lassi" || u.cardId === "coin_stack_spectator") {
+      } else if (u.cardId === "sweet_lassi") {
+        activeGuideText = "\u56DE\u5FA9\u30FB\u653B\u6483\u5F37\u5316\u3059\u308B\u5473\u65B9\u3092\u30BF\u30C3\u30D7";
+      } else if (u.cardId === "doctor" || u.cardId === "coin_stack_spectator") {
         activeGuideText = "\u56DE\u5FA9\u3059\u308B\u5473\u65B9\u3092\u30BF\u30C3\u30D7";
       } else if (u.cardId === "nafuda") {
         activeGuideText = "\u5165\u308C\u66FF\u3048\u308B\u99D2\u3092\u30BF\u30C3\u30D7";
@@ -13739,7 +13885,7 @@
       } else if (u.cardId === "ham") {
         activeGuideText = "\u8DDD\u96E23\u301C4\u306E\u6575\u3092\u30BF\u30C3\u30D7\u30673\u30C0\u30E1";
       } else if (u.cardId === "spicy_thali" && isChougouActive(st, u)) {
-        activeGuideText = "\u524D\u6A2A3\u30DE\u30B9\u306E\u6575\u3092\u30BF\u30C3\u30D7\u3067\u8ABF\u5408\u7BC4\u56F2\u767A\u52D5";
+        activeGuideText = "2\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u3092\u30BF\u30C3\u30D7\u3067\u6A2A\u5217\u713C\u304D\u767A\u52D5";
       } else if (u.cardId === "turmeric_rice" && !u.isCurry && isChougouActive(st, u)) {
         activeGuideText = "\u96A3\u63A5\u3059\u308B\u6575\u3092\u30BF\u30C3\u30D7\u3067\u300E\u30AB\u30EC\u30FC\u300F\u5909\u8EAB";
       } else {
@@ -14235,6 +14381,7 @@
               centerCount: u.centerCount,
               isCurry: u.isCurry,
               chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
+              nextAtkBonus: u.nextAtkBonus,
               comboRole: comboRoleForPiece,
               animCls: tutPieceCls,
               predictedDamage: cellPred?.kind === "damage" ? cellPred.amount : comboWarnPred?.kind === "damage" ? comboWarnPred.amount : void 0,
@@ -14413,13 +14560,14 @@
     const c = getCard(cardId);
     const displayName = unitDisplayTitle(cardId, unit?.isCurry);
     const displayArt = unitArtPath(cardId, unit?.isCurry);
-    const displayText = unit?.isCurry ? "\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u6E08\u307F\uFF08\u6700\u5927HP6\uFF0F\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B3\u30C0\u30E1\u30FC\u30B8\uFF09" : c.text;
+    const displayText = unit?.isCurry ? "\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u6E08\u307F\uFF08\u6700\u5927HP6\uFF0F2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3001\u96A3\u63A5\u306A\u30893\u30C0\u30E1\u30FC\u30B8\uFF09" : c.text;
     const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
     const statusNotes = [];
     if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
       statusNotes.push("\u63A7\u3048\uFF08\u672A\u51FA\u6483\uFF09");
     }
     if (unit?.isCurry) statusNotes.push("\u5909\u8EAB\u6E08");
+    if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`\u6B21\u306E\u653B\u6483 +${unit.nextAtkBonus}`);
     if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
       if (isChougouActive(st, unit)) statusNotes.push("\u8ABF\u5408\u53EF");
       else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push("\u8ABF\u5408\u5C01\u3058\u4E2D");
@@ -15831,7 +15979,7 @@
       data-card-id="${c.id}"
     >
       <div class="dex-card-art">
-        <img src="${c.artPath}" alt="${escapeHtml(c.name)}" loading="lazy">
+        <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
       </div>
       <div class="dex-card-body">
         <div class="dex-card-head">
