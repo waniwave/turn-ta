@@ -21,7 +21,6 @@ import {
   getComboFollowUpUnits,
   hasAdjacentTurmericAt,
   isChougouActive,
-  isChougouActiveAt,
   isChougouBlockedAt,
   isChougouCard,
   isComboBlockedForSide,
@@ -725,14 +724,14 @@ function scoreHeuristicAction(
       } else if (t && t.hp > 1) {
         tactical -= 7;
       }
-    } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u)) {
-      const fy = u.y + frontDir(u.side);
-      const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-      tactical += 11 + Math.max(0, hitCount - 1) * 20;
-      if (persona === 'formation' || persona === 'threat') pMod += 8;
+    } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u) && t) {
+      const hitCount = foes.filter((f) => f.y === t.y).length;
+      const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 10 : 0;
+      tactical += turmericBonus + Math.max(0, hitCount - 1) * 20;
+      if (hitCount >= 2 && (persona === 'formation' || persona === 'threat')) pMod += 8;
     } else if (u.cardId === 'empty_retort' && act.x !== undefined && act.y !== undefined) {
-      if (isChougouActiveAt(state, u, act.x, act.y)) {
-        tactical += 12;
+      if (isChougouActive(state, u)) {
+        tactical += 16;
         if (persona === 'formation') pMod += 8;
       }
       if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) tactical -= 32;
@@ -740,11 +739,11 @@ function scoreHeuristicAction(
       tactical += 12;
       if (persona === 'formation') pMod += 10;
       if (u.cardId === 'sweet_lassi') {
-        tactical += 6;
+        tactical += t && t.hp < t.maxhp ? 6 : 2;
         if (persona === 'control' || persona === 'formation') pMod += 6;
       }
     } else if (u.cardId === 'sweet_lassi') {
-      tactical += 6;
+      tactical += t && t.hp < t.maxhp ? 6 : 2;
       if (persona === 'control' || persona === 'formation') pMod += 7;
     } else if (u.cardId === 'rakkyo' && t && (t.isCurry || t.hp >= 6)) {
       tactical += 17;
@@ -753,8 +752,8 @@ function scoreHeuristicAction(
       tactical += 17;
       if (persona === 'counter') pMod += 10;
     } else if (u.cardId === 'fukujinzuke' && t) {
-      if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
-        tactical += 9;
+      if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1) || isChougouCard(t.cardId)) {
+        tactical += 10;
         if (persona === 'counter') pMod += 9;
       }
     } else if ((u.cardId === 'water_drinker' || u.cardId === 'kisei') && t) {
@@ -769,22 +768,25 @@ function scoreHeuristicAction(
     const oppComboLink = state.comboState?.[opp] ?? null;
     const oppFollowUps = getComboFollowUpUnits(state, opp);
     if (t && t.side !== side && isComboTriggered(state, u, t)) {
-      tactical += 24;
+      tactical += 26;
       if (persona === 'melee' || persona === 'special' || persona === 'threat') pMod += 10;
       if (t.cardId === 'crouching_mp' && !isPassiveDisabled(t)) {
         tactical -= u.hp <= 2 ? 22 : 10;
       }
     }
-    if (u.cardId === 'bgm_only_listener' && oppComboLink && oppFollowUps.length > 0) {
-      tactical += 32;
-      if (persona === 'counter' || persona === 'control') pMod += 12;
+    if (u.cardId === 'bgm_only_listener' && oppComboLink) {
+      const hasOwnMark = oppComboLink.targetUids.some((uid) => myAlive.some((a) => a.uid === uid));
+      if (hasOwnMark) {
+        tactical += oppFollowUps.length > 0 ? 34 : 22;
+        if (persona === 'counter' || persona === 'control') pMod += 12;
+      }
     }
     if (u.cardId === 'dead_button_stick' && t && isComboCard(t.cardId)) {
-      tactical += 16;
+      tactical += 12;
       if (persona === 'counter') pMod += 10;
     }
     if (u.cardId === 'failed_throw_tech' && t && t.moveLock > 0) {
-      tactical += 10;
+      tactical += 12;
     }
     if (u.cardId === 'coin_stack_spectator') {
       tactical += 6;
