@@ -13,7 +13,7 @@ import {
   hasAdjacentBurntOnion,
   inBoard,
   isChougouActive,
-  isChougouActiveAt,
+  isChougouCard,
   isComboBlockedByCrow,
   isComboBlockedForSide,
   isComboCard,
@@ -84,16 +84,7 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     case 'kekkai':
     case 'celebu':
     case 'taakaku':
-    case 'dangan':
-    case 'wrong_ratio':
-    case 'big_naan':
-    case 'garam_masala':
-    case 'onomatopoeia_gamer':
-    case 'crow_pigeon_turf':
-    case 'dead_button_stick':
-    case 'one_frame_chance':
-    case 'unblockable_claim':
-    case 'failed_throw_tech': {
+    case 'dangan': {
       addCell(rangeCells, fc.x, fc.y);
       return {
         rangeCells,
@@ -108,28 +99,56 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
 
     case 'spicy_thali': {
       const chougou = isChougouActive(st, u);
-      if (chougou) {
-        for (const dx of [-1, 0, 1]) {
-          addCell(rangeCells, u.x + dx, fc.y);
+      for (let y = 0; y < BOARD_H; y++) {
+        for (let x = 0; x < BOARD_W; x++) {
+          const d = manhattan(u, { x, y });
+          if (d >= 1 && d <= 2) addCell(rangeCells, x, y);
+        }
+      }
+      return {
+        rangeCells,
+        blindSpotCells,
+        passiveCells,
+        rushStrikeCells,
+        shapeKind: 'diamond2',
+        shapeLabel: chougou ? '2マス以内→横列焼き（調合）' : '2マス以内（調合で横列焼き）',
+        isAoe: chougou,
+      };
+    }
+
+    case 'turmeric_rice': {
+      if (u.isCurry) {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 1 && d <= 2) addCell(rangeCells, x, y);
+          }
         }
         return {
           rangeCells,
           blindSpotCells,
           passiveCells,
           rushStrikeCells,
-          shapeKind: 'front_row3',
-          shapeLabel: '前横3マス範囲（調合）',
-          isAoe: true,
+          shapeKind: 'diamond2',
+          shapeLabel: '2マス以内（隣接3/2マス2）',
+          isAoe: false,
         };
       }
-      addCell(rangeCells, fc.x, fc.y);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        addCell(rangeCells, u.x + dx, u.y + dy);
+      }
       return {
         rangeCells,
         blindSpotCells,
         passiveCells,
         rushStrikeCells,
-        shapeKind: 'front1',
-        shapeLabel: '前1マス（調合で横3マス）',
+        shapeKind: 'adj4',
+        shapeLabel: '隣接4マス（調合で変身）',
         isAoe: false,
       };
     }
@@ -137,13 +156,8 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     case 'sasaki':
     case 'sokudo':
     case 'karaage':
-    case 'turmeric_rice':
-    case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
-    case 'spice_100':
-    case 'forgotten_combo_finger':
-    case 'crouching_mp':
     case 'jab_spam_man': {
       for (const [dx, dy] of [
         [1, 0],
@@ -219,10 +233,22 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
 
     case 'kisei':
     case 'fukujinzuke':
+    case 'rakkyo':
     case 'water_drinker':
     case 'instant_coffee':
+    case 'big_naan':
+    case 'garam_masala':
+    case 'spice_100':
+    case 'onomatopoeia_gamer':
+    case 'forgotten_combo_finger':
     case 'yukkuri_fast':
+    case 'crow_pigeon_turf':
     case 'bgm_only_listener':
+    case 'dead_button_stick':
+    case 'crouching_mp':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech':
     case 'chair_scrape_sound': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
@@ -367,13 +393,14 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
         passiveCells,
         rushStrikeCells,
         shapeKind: 'heal',
-        shapeLabel: '味方1体を回復',
+        shapeLabel: u.cardId === 'sweet_lassi' ? '味方1体を回復＋攻撃強化' : '味方1体を回復',
         isAoe: false,
       };
     }
 
     case 'ishi':
     case 'second_day_pot':
+    case 'wrong_ratio':
     case 'burnt_onion':
     case 'cabinet_ashtray': {
       for (const dist of [1, 2]) {
@@ -519,18 +546,20 @@ export function predictUnitTargetOutcome(
     }
     if (actor.cardId === 'sweet_lassi') {
       const chougou = isChougouActive(st, actor);
-      const raw = chougou ? 3 : 2;
-      if (chougou) reasons.push('調合+1');
-      const heal = Math.min(raw, target.maxhp - target.hp);
+      const atkBuff = chougou ? 2 : 1;
+      if (chougou) reasons.push('調合');
+      reasons.push(`攻+${atkBuff}`);
+      const heal = Math.min(1, target.maxhp - target.hp);
       return {
         kind: 'heal',
         amount: heal,
-        rawAmount: raw,
+        rawAmount: 1,
         targetHpBefore: target.hp,
-        targetHpAfter: Math.min(target.maxhp, target.hp + raw),
+        targetHpAfter: Math.min(target.maxhp, target.hp + 1),
         targetMaxHp: target.maxhp,
         isLethal: false,
         reasons,
+        extraTag: `攻+${atkBuff}`,
       };
     }
     if (actor.cardId === 'nafuda') {
@@ -563,14 +592,28 @@ export function predictUnitTargetOutcome(
     case 'sokudo':
     case 'taakaku':
     case 'ishi':
-    case 'burnt_onion':
       rawDmg = 1;
       break;
+    case 'burnt_onion':
+      rawDmg = 2;
+      break;
     case 'celebu':
-    case 'fukujinzuke':
       rawDmg = 1;
       extraTag = '押出';
       break;
+    case 'fukujinzuke': {
+      const hasAdjAlly = aliveUnits(st, target.side).some(
+        (a) => a.uid !== target.uid && manhattan(target, a) === 1,
+      );
+      if (hasAdjAlly || isChougouCard(target.cardId)) {
+        rawDmg = 2;
+        reasons.push('調合崩し+1');
+      } else {
+        rawDmg = 1;
+      }
+      extraTag = '押出';
+      break;
+    }
     case 'ham':
       rawDmg = 3;
       break;
@@ -621,7 +664,12 @@ export function predictUnitTargetOutcome(
       break;
     case 'turmeric_rice': {
       if (actor.isCurry) {
-        rawDmg = 3;
+        if (manhattan(actor, target) === 1) {
+          rawDmg = 3;
+          reasons.push('隣接強化');
+        } else {
+          rawDmg = 2;
+        }
       } else {
         const chougou = isChougouActive(st, actor);
         const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
@@ -637,9 +685,9 @@ export function predictUnitTargetOutcome(
       const chougou = isChougouActive(st, actor);
       if (chougou) {
         const bonus = getChougouDamageBonusAt(st, actor, actor.x, actor.y);
-        rawDmg = 3 + bonus;
+        rawDmg = 2 + bonus;
         isAoe = true;
-        reasons.push('調合範囲');
+        reasons.push('調合横列');
         if (bonus > 0) reasons.push('ﾀｰﾒﾘｯｸ+1');
       } else {
         rawDmg = 2;
@@ -668,12 +716,11 @@ export function predictUnitTargetOutcome(
       }
       break;
     case 'empty_retort': {
-      const rx = opts?.rushDest?.x ?? actor.x;
-      const ry = opts?.rushDest?.y ?? actor.y;
-      const chougou = isChougouActiveAt(st, actor, rx, ry);
-      const bonus = chougou ? getChougouDamageBonusAt(st, actor, rx, ry) : 0;
-      rawDmg = (chougou ? 2 : 1) + bonus;
-      if (chougou) reasons.push('調合+1');
+      // v0.3: Chougou is evaluated at START position before moving
+      const chougou = isChougouActive(st, actor);
+      const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
+      rawDmg = (chougou ? 3 : 1) + bonus;
+      if (chougou) reasons.push('調合+2');
       if (bonus > 0) reasons.push('ﾀｰﾒﾘｯｸ+1');
       extraTag = '突進';
       break;
@@ -702,8 +749,9 @@ export function predictUnitTargetOutcome(
     case 'big_naan': {
       const chougou = isChougouActive(st, actor);
       const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
-      rawDmg = 1 + bonus;
+      rawDmg = (chougou ? 2 : 1) + bonus;
       if (chougou) {
+        reasons.push('調合+1');
         extraTag = '自回復';
         if (bonus > 0) reasons.push('ﾀｰﾒﾘｯｸ+1');
       }
@@ -712,7 +760,7 @@ export function predictUnitTargetOutcome(
     case 'garam_masala': {
       const chougou = isChougouActive(st, actor);
       const bonus = chougou ? getChougouDamageBonusAt(st, actor, actor.x, actor.y) : 0;
-      rawDmg = (chougou ? 4 : 3) + bonus;
+      rawDmg = (chougou ? 3 : 2) + bonus;
       if (chougou) reasons.push('調合+1');
       if (bonus > 0) reasons.push('ﾀｰﾒﾘｯｸ+1');
       break;
@@ -741,10 +789,10 @@ export function predictUnitTargetOutcome(
     }
     case 'forgotten_combo_finger': {
       if (isComboTriggered(st, actor, target)) {
-        rawDmg = 2;
+        rawDmg = 3;
         isCombo = true;
-        comboBonusLabel = '連繋+1・縛';
-        reasons.push('連繋+1・縛');
+        comboBonusLabel = '連繋+2・縛';
+        reasons.push('連繋+2・縛');
         extraTag = '押出+縛';
       } else {
         rawDmg = 1;
@@ -757,9 +805,8 @@ export function predictUnitTargetOutcome(
       if (isComboTriggered(st, actor, target)) {
         rawDmg = 3;
         isCombo = true;
-        comboBonusLabel = '連繋+1・自回復';
-        reasons.push('連繋+1・自回復');
-        extraTag = '自回復';
+        comboBonusLabel = '連繋+1';
+        reasons.push('連繋+1');
       } else {
         rawDmg = 2;
         if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
@@ -772,14 +819,20 @@ export function predictUnitTargetOutcome(
     case 'bad_footsies':
       rawDmg = 2;
       break;
-    case 'bgm_only_listener':
-      rawDmg = 1;
-      extraTag = st.comboState?.[otherSide(actor.side)] ? '連繋カット' : '履歴リセット';
-      if (st.comboState?.[otherSide(actor.side)]) reasons.push('連繋カット');
+    case 'bgm_only_listener': {
+      const oppLink = st.comboState?.[otherSide(actor.side)];
+      const hasOwnMark = Boolean(
+        oppLink &&
+          oppLink.targetUids.some((uid) => aliveUnits(st, actor.side).some((a) => a.uid === uid)),
+      );
+      rawDmg = hasOwnMark ? 2 : 1;
+      extraTag = hasOwnMark ? 'マーク解除' : undefined;
+      if (hasOwnMark) reasons.push('解除+1');
       break;
+    }
     case 'dead_button_stick':
       if (isComboCard(target.cardId)) {
-        rawDmg = 4;
+        rawDmg = 3;
         reasons.push('連繋特効');
       } else {
         rawDmg = 2;
@@ -802,10 +855,10 @@ export function predictUnitTargetOutcome(
       break;
     case 'one_frame_chance': {
       if (isComboTriggered(st, actor, target)) {
-        rawDmg = 3;
+        rawDmg = 4;
         isCombo = true;
-        comboBonusLabel = '連繋+1';
-        reasons.push('連繋+1');
+        comboBonusLabel = '連繋+2';
+        reasons.push('連繋+2');
       } else {
         rawDmg = 2;
         if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
@@ -813,7 +866,7 @@ export function predictUnitTargetOutcome(
       break;
     }
     case 'unblockable_claim': {
-      rawDmg = 1;
+      rawDmg = 2;
       if (isComboTriggered(st, actor, target)) {
         isCombo = true;
         comboBonusLabel = '連繋・2マス押出';
@@ -848,6 +901,13 @@ export function predictUnitTargetOutcome(
       rawDmg = 1;
   }
 
+  // Sweet Lassi next-attack bonus
+  const atkBonus = !isPassiveDisabled(actor) && (actor.nextAtkBonus ?? 0) > 0 ? actor.nextAtkBonus! : 0;
+  if (atkBonus > 0) {
+    rawDmg += atkBonus;
+    reasons.push(`攻+${atkBonus}`);
+  }
+
   // Warn about Crouching MP (#7) counter-damage on combo trigger
   if (isCombo && target.cardId === 'crouching_mp' && !isPassiveDisabled(target)) {
     counterDamage = 2;
@@ -872,10 +932,10 @@ export function predictUnitTargetOutcome(
     }
   }
 
-  // Defensive modifier 2: 鍋の底で焦げた玉ねぎ reduces incoming damage by 1
+  // Defensive modifier 2 (v0.3): 鍋の底で焦げた玉ねぎ reflects 1 dmg to attacker when adjacent ally takes non-erosion hit
   if (finalDmg > 0 && hasAdjacentBurntOnion(st, target)) {
-    finalDmg = Math.max(0, finalDmg - 1);
-    reasons.unshift('玉ねぎ-1');
+    counterDamage = (counterDamage ?? 0) + 1;
+    reasons.unshift('玉ねぎ反射-1');
   }
 
   const hpAfter = Math.max(0, target.hp - finalDmg);
@@ -1287,32 +1347,14 @@ export function renderCardRangePreviewSVG(cardId: string): string {
     case 'celebu':
     case 'taakaku':
     case 'dangan':
-    case 'wrong_ratio':
-    case 'big_naan':
-    case 'garam_masala':
-    case 'onomatopoeia_gamer':
-    case 'crow_pigeon_turf':
-    case 'dead_button_stick':
-    case 'one_frame_chance':
-    case 'unblockable_claim':
-    case 'failed_throw_tech':
       add(rangeSet, ux, uy - 1);
-      break;
-    case 'spicy_thali':
-      add(rangeSet, ux, uy - 1);
-      add(rangeSet, ux - 1, uy - 1);
-      add(rangeSet, ux + 1, uy - 1);
       break;
     case 'sasaki':
     case 'sokudo':
     case 'karaage':
     case 'turmeric_rice':
-    case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
-    case 'spice_100':
-    case 'forgotten_combo_finger':
-    case 'crouching_mp':
     case 'jab_spam_man':
       add(rangeSet, ux, uy - 1);
       add(rangeSet, ux, uy + 1);
@@ -1340,11 +1382,24 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       add(rangeSet, ux, uy + 1);
       break;
     case 'kisei':
+    case 'spicy_thali':
     case 'fukujinzuke':
+    case 'rakkyo':
     case 'water_drinker':
     case 'instant_coffee':
+    case 'big_naan':
+    case 'garam_masala':
+    case 'spice_100':
+    case 'onomatopoeia_gamer':
+    case 'forgotten_combo_finger':
     case 'yukkuri_fast':
+    case 'crow_pigeon_turf':
     case 'bgm_only_listener':
+    case 'dead_button_stick':
+    case 'crouching_mp':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech':
     case 'chair_scrape_sound':
       for (let y = 0; y < 5; y++) {
         for (let x = 0; x < 3; x++) {
@@ -1362,6 +1417,7 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       break;
     case 'ishi':
     case 'second_day_pot':
+    case 'wrong_ratio':
     case 'burnt_onion':
     case 'cabinet_ashtray':
       add(rangeSet, ux, uy - 1);
