@@ -11,7 +11,6 @@ import {
   getComboFollowUpUnits,
   hasAdjacentTurmericAt,
   isChougouActive,
-  isChougouActiveAt,
   isChougouBlockedAt,
   isChougouCard,
   isComboBlockedForSide,
@@ -216,7 +215,8 @@ export function chooseCpuPlacement(
     const c = getCard(cid);
     let sc = c.hp * 1.1 + rand() * 3.5;
     if (c.threat) sc += 3.5;
-    if (cid === 'doctor' || cid === 'sweet_lassi' || cid === 'coin_stack_spectator') sc -= 5; // healer gets more value once allies take damage
+    if (cid === 'doctor' || cid === 'coin_stack_spectator') sc -= 5; // healer gets more value once allies take damage
+    if (cid === 'sweet_lassi') sc -= 2; // heal+atk buff can still support early
     if (cid === 'turmeric' && picks.some((p) => p !== cid && isChougouCard(p))) sc += 3;
     // Combo starter pairing: keep combo finisher + initiator on board together
     if (isComboCard(cid) && picks.some((p) => p !== cid && isComboInitiatorCard(p))) sc += 2.5;
@@ -340,12 +340,14 @@ function scoreDeployAction(
     if (sasakiCenterThreat) s += 16;
     if ((act.cardId === 'doctor' || act.cardId === 'sweet_lassi' || act.cardId === 'coin_stack_spectator') && myAlive.some((u) => u.maxhp - u.hp >= 2)) s += 9;
     if (act.cardId === 'sasaki' && state.round >= 2) s += 8;
-    // Deploying a combo finisher or combo counter when enemy has combo pressure
+    // Deploying a combo finisher or combo counter when enemy has combo pressure or own side has an active mark
     const opp = otherSide(side);
     if (state.comboState?.[opp] && (act.cardId === 'bgm_only_listener' || act.cardId === 'crow_pigeon_turf')) {
       s += 7;
     }
-    if (isComboCard(act.cardId) && myAlive.some((u) => isComboInitiatorCard(u.cardId))) {
+    if (isComboCard(act.cardId) && state.comboState?.[side]) {
+      s += 12;
+    } else if (isComboCard(act.cardId) && myAlive.some((u) => isComboInitiatorCard(u.cardId))) {
       s += 4;
     }
   }
@@ -438,11 +440,15 @@ export function chooseCpuAction(
             s -= 18;
           }
         }
-        // Combo offense positioning: bring combo finisher closer to combo-marked enemy or into front-line follow-up
+        // Combo offense positioning: bring combo finisher closer to combo-marked enemy (into 2-cell range!)
         if (isComboCard(u.cardId) && state.comboState?.[side] && state.comboState[side]!.initiatorUid !== u.uid && !isComboBlockedForSide(state, side)) {
           const markedFoes = foes.filter((f) => state.comboState[side]!.targetUids.includes(f.uid));
           for (const mf of markedFoes) {
-            if (manhattan({ x: act.x, y: act.y }, mf) < manhattan(u, mf)) s += 5;
+            const curD = manhattan(u, mf);
+            const newD = manhattan({ x: act.x, y: act.y }, mf);
+            if (newD < curD) {
+              s += newD <= 2 ? 12 : 7;
+            }
           }
         }
         // Chougou movement awareness: move adjacent to allies to set up / maintain Chougou
@@ -502,24 +508,27 @@ export function chooseCpuAction(
             // Avoid wasting a weak 1-dmg non-lethal poke when moving to set up Curry is possible
             s -= 7;
           }
-        } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u)) {
-          const fy = u.y + frontDir(u.side);
-          const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-          s += 10 + Math.max(0, hitCount - 1) * 20;
+        } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u) && t) {
+          const hitCount = foes.filter((f) => f.y === t.y).length;
+          const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 10 : 0;
+          s += turmericBonus + Math.max(0, hitCount - 1) * 20;
         } else if (u.cardId === 'empty_retort' && act.x !== undefined && act.y !== undefined) {
-          if (isChougouActiveAt(state, u, act.x, act.y)) s += 12;
+          if (isChougouActive(state, u)) s += 16;
           if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
         } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
           s += 12;
-          if (u.cardId === 'sweet_lassi') s += 6;
+          if (u.cardId === 'sweet_lassi') {
+            s += t && t.hp < t.maxhp ? 6 : 2;
+          }
         } else if (u.cardId === 'sweet_lassi') {
-          s += 6;
+          s += t && t.hp < t.maxhp ? 6 : 2;
         } else if (u.cardId === 'rakkyo' && t && (t.isCurry || t.hp >= 6)) {
           s += 16;
         } else if (u.cardId === 'fukujinzuke' && t) {
-          // Bonus for breaking enemy Chougou adjacency
-          if (foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1)) {
-            s += 8;
+          // Bonus for breaking enemy Chougou adjacency or hitting Chougou card (+1 dmg!)
+          const hasAdjAlly = foes.some((other) => other.uid !== t.uid && manhattan(t, other) === 1);
+          if (hasAdjAlly || isChougouCard(t.cardId)) {
+            s += 10;
           }
         } else if (u.cardId === 'water_drinker' && t) {
           if (isFormationPartner(t.cardId) || t.cardId === 'hard_rice' || t.charged) {
@@ -552,10 +561,10 @@ export function chooseCpuAction(
 
         // 1) Combo follow-up trigger bonus
         if (t && t.side !== side && isComboTriggered(state, u, t)) {
-          s += 24;
-          if (u.cardId === 'onomatopoeia_gamer') s += 10;
-          else if (u.cardId === 'forgotten_combo_finger' || u.cardId === 'yukkuri_fast') s += 8;
-          else if (u.cardId === 'one_frame_chance') s += 6;
+          s += 26;
+          if (u.cardId === 'onomatopoeia_gamer' || u.cardId === 'one_frame_chance') s += 10;
+          else if (u.cardId === 'forgotten_combo_finger') s += 10;
+          else if (u.cardId === 'yukkuri_fast') s += 8;
           // Respect Crouching MP (#7) 2-damage counter-passive
           if (t.cardId === 'crouching_mp' && !isPassiveDisabled(t)) {
             if (u.hp <= 2 && t.hp > 4) s -= 24;
@@ -563,7 +572,7 @@ export function chooseCpuAction(
           }
         }
 
-        // 2) Combo setup bonus: damaging/pushing an enemy already in reach of a DIFFERENT ally combo unit
+        // 2) Combo setup bonus: placing a persistent mark on a non-Crow enemy when we have a combo card (on board or in reserve)
         if (
           effectiveTarget &&
           effectiveTarget.side !== side &&
@@ -571,26 +580,32 @@ export function chooseCpuAction(
           !isComboBlockedForSide(state, side)
         ) {
           const otherComboAllies = myComboUnits.filter((a) => a.uid !== u.uid);
-          if (otherComboAllies.length > 0) {
+          const hasReserveCombo = Boolean(state.reserve[side] && isComboCard(state.reserve[side]!));
+          if (otherComboAllies.length > 0 || hasReserveCombo) {
             const isTargetCrow = effectiveTarget.cardId === 'crow_pigeon_turf' && !isPassiveDisabled(effectiveTarget);
             const inAllyFollowUpRange = otherComboAllies.some((a) => canUnitActiveHitTarget(state, a, effectiveTarget));
             if (inAllyFollowUpRange && !isTargetCrow && effectiveTarget.hp > 1) {
-              s += 12;
-            } else if (!isTargetCrow && effectiveTarget.hp > 1 && otherComboAllies.some((a) => manhattan(a, effectiveTarget) <= 2)) {
-              s += 5;
+              s += 13;
+            } else if (!isTargetCrow && effectiveTarget.hp > 1) {
+              s += 7;
             } else if (isTargetCrow && enemyCrowBlocksNext && effectiveTarget.hp > 2) {
-              s -= 4;
+              s -= 6;
             }
           }
         }
 
-        // 3) Combo defense: BGM Cut (#5) resets opponent's active attack history!
-        if (u.cardId === 'bgm_only_listener' && oppComboLink && oppFollowUps.length > 0) {
-          const anyAllyInDanger = oppComboLink.targetUids.some((uid) => {
-            const ally = myAlive.find((a) => a.uid === uid);
-            return ally ? oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, ally)) : false;
-          });
-          s += anyAllyInDanger ? 40 : 22;
+        // 3) Combo defense: BGM Cut (#5) clears own side's 『連繋マーク』 AND deals +1 dmg (total 2)!
+        if (u.cardId === 'bgm_only_listener' && oppComboLink) {
+          const hasOwnMark = oppComboLink.targetUids.some((uid) => myAlive.some((a) => a.uid === uid));
+          if (hasOwnMark) {
+            const anyAllyInDanger =
+              oppFollowUps.length > 0 &&
+              oppComboLink.targetUids.some((uid) => {
+                const ally = myAlive.find((a) => a.uid === uid);
+                return ally ? oppFollowUps.some((f) => canUnitActiveHitTarget(state, f, ally)) : false;
+              });
+            s += anyAllyInDanger ? 40 : 24;
+          }
         }
 
         // 4) Combo defense: disrupt enemy combo follow-up unit (seal / push / pull / focus fire)
@@ -620,9 +635,9 @@ export function chooseCpuAction(
 
         // 5) Specific EXP03 tech bonuses
         if (u.cardId === 'dead_button_stick' && t && isComboCard(t.cardId)) {
-          s += 16;
+          s += 12;
         } else if (u.cardId === 'failed_throw_tech' && t && t.moveLock > 0) {
-          s += 10;
+          s += 12;
         } else if (u.cardId === 'misunderstood_okizeme' && act.x !== undefined && act.y !== undefined) {
           if (state.traps.some((tr) => tr.x === act.x && tr.y === act.y && tr.side !== side)) s -= 30;
         }
@@ -708,10 +723,10 @@ export function chooseCpuAction(
       // Curry expansion signature active evaluation (zero impact on exp01 cards)
       if (u.cardId === 'turmeric_rice' && !u.isCurry && isChougouActive(state, u)) {
         tactical += 24 * profile.signatureWeight;
-      } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u)) {
-        const fy = u.y + frontDir(u.side);
-        const hitCount = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1).length;
-        tactical += (8 + Math.max(0, hitCount - 1) * 14) * profile.signatureWeight;
+      } else if (u.cardId === 'spicy_thali' && isChougouActive(state, u) && t) {
+        const hitCount = foes.filter((f) => f.y === t.y).length;
+        const turmericBonus = hasAdjacentTurmericAt(state, u, u.x, u.y) ? 8 : 0;
+        tactical += (turmericBonus + Math.max(0, hitCount - 1) * 14) * profile.signatureWeight;
       } else if (isChougouCard(u.cardId) && isChougouActive(state, u)) {
         tactical += 9 * profile.signatureWeight;
       } else if (u.cardId === 'sweet_lassi') {
