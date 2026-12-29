@@ -1,0 +1,25 @@
+{
+  "version": 0,
+  "name": "weights-v0",
+  "createdAt": "2026-12-30T04:40:00.000Z",
+  "parentVersion": null,
+  "description": "初期ベースライン重み（手調整定数テーブル・自己対戦学習前）",
+  "weights": {
+    "unitCountDiff": 3.6,
+    "hpDiff": 2.5,
+    "killDiff": 2.8,
+    "reserveValue": 2.4,
+    "soloRisk": 3.8,
+    "erosionExposure": 1.5,
+    "rangeThreat": 1.35,
+    "centerControl": 0.45,
+    "chougouReady": 0.95,
+    "comboMarkValue": 1.25,
+    "sasakiProgress": 2.6,
+    "curryChargeBuff": 1.25,
+    "statusControl": 0.9,
+    "threatAlive": 0.85,
+    "lowHpVulnerability": 0.95,
+    "counterMatchup": 0.65
+  }
+}
