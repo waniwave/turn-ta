@@ -41,6 +41,10 @@ import {
   isChougouActive,
   isChougouBlockedAt,
   isChougouCard,
+  isComboBlockedForSide,
+  isComboCard,
+  isComboMarkedTarget,
+  isComboTriggered,
   isNewlyScorchedCell,
   makeSeed,
   manhattan,
@@ -84,6 +88,7 @@ import {
 } from './ui/moveDots.ts';
 import {
   classifyActiveVfx,
+  getBoardComboPressures,
   getEnemyThreatOverlay,
   getHpBarState,
   getUnitRangeGeometry,
@@ -91,7 +96,9 @@ import {
   predictUnitTargetOutcome,
   renderBoardRangeOverlaySVG,
   renderCardRangePreviewSVG,
+  renderComboPressureOverlaySVG,
   type CombatPrediction,
+  type ComboTargetPressure,
   type RangeShapeKind,
   type SkillVfxArchetype,
 } from './ui/combatVisuals.ts';
@@ -148,6 +155,7 @@ interface CutinItem {
   cardName: string;
   effectName: string;
   isThreat: boolean;
+  isCombo?: boolean;
   stampLabel: string;
   kind: ActiveEffectKind | 'passive';
   vfxArchetype?: SkillVfxArchetype;
@@ -220,7 +228,11 @@ function createEmptyOnlineState(): OnlineState {
 }
 
 function isRushCard(cardId: string): boolean {
-  return cardId === 'neko' || cardId === 'empty_retort';
+  return cardId === 'neko' || cardId === 'empty_retort' || cardId === 'misunderstood_okizeme';
+}
+
+function isLeverSwapCard(cardId: string): boolean {
+  return cardId === 'lever_mash_time';
 }
 
 function isTrapCard(cardId: string): boolean {
@@ -1212,6 +1224,8 @@ function clearTransientAnimations(): void {
   activeTimers = [];
   const popLayer = document.getElementById('board-pop-layer');
   if (popLayer) popLayer.innerHTML = '';
+  const comboHost = document.getElementById('combo-counter-host');
+  if (comboHost) comboHost.innerHTML = '';
   const cutinHost = document.getElementById('cutin-host');
   if (cutinHost) cutinHost.classList.remove('cutin-top');
 }
@@ -1831,6 +1845,11 @@ function playEventSounds(events: GameEvent[]): void {
     } else if ((ev.type === 'push' || ev.type === 'swap') && !playedSlide) {
       playedSlide = true;
       scheduleAnimTimer(() => sfx.playSlide(), ev.type === 'push' ? ms(260) : ms(100));
+    } else if (ev.type === 'combo_trigger') {
+      scheduleAnimTimer(() => sfx.playThreatStamp(), ms(110));
+      scheduleAnimTimer(() => sfx.playWoodClack(740, 0.22), ms(230));
+    } else if (ev.type === 'combo_reset' && ev.hadHistory) {
+      scheduleAnimTimer(() => sfx.playSlide(), ms(140));
     } else if (ev.type === 'erosion_expand' || ev.type === 'erosion_tick') {
       scheduleAnimTimer(() => sfx.playErosion(), ms(120));
     }
@@ -2050,8 +2069,11 @@ function stampLabelForActive(
   kind: ActiveEffectKind | undefined,
   isThreat: boolean,
   chougou?: boolean,
+  combo?: boolean,
+  comboCount?: number,
 ): string {
   if (kind === 'transform') return '変身';
+  if (combo) return comboCount && comboCount >= 3 ? `${comboCount}連繋` : '連繋';
   if (chougou) return '調合';
   switch (kind) {
     case 'rush':
@@ -2103,7 +2125,7 @@ function playCutinQueue(items: CutinItem[]): void {
         ? CURRY_TRANSFORMED_ART
         : card.artPath;
     host.innerHTML = `
-      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? 'is-threat' : ''} kind-${item.kind} ${vfxCls}">
+      <div class="active-cutin ${visualSideClass(item.side)} ${item.isThreat ? 'is-threat' : ''} ${item.isCombo ? 'is-combo' : ''} kind-${item.kind} ${vfxCls}">
         <div class="cutin-motif" aria-hidden="true"></div>
         <div class="cutin-art"><img src="${artSrc}" alt="${escapeHtml(item.cardName)}"></div>
         <div class="cutin-text">
@@ -2134,6 +2156,29 @@ function playCutinQueue(items: CutinItem[]): void {
   };
 
   showNext(0);
+}
+
+function showComboCounterStamp(comboCount: number, bonusText: string): void {
+  const host = document.getElementById('combo-counter-host');
+  if (!host) return;
+  const el = document.createElement('div');
+  el.className = 'combo-counter-stamp';
+  el.setAttribute('data-combo-hits', String(comboCount));
+  el.innerHTML = `
+    <div class="combo-counter-top">
+      <span class="combo-counter-seal">連繋</span>
+      <span class="combo-counter-num">${comboCount}</span>
+      <span class="combo-counter-hit">HIT!</span>
+    </div>
+    <span class="combo-counter-bonus">${escapeHtml(bonusText)}</span>
+  `;
+  host.innerHTML = '';
+  host.appendChild(el);
+
+  scheduleAnimTimer(() => {
+    el.classList.add('is-leaving');
+    scheduleAnimTimer(() => el.remove(), ms(220));
+  }, ms(1050));
 }
 
 function showRoundToast(badge: string, text: string, isExpand: boolean): void {
@@ -2181,10 +2226,21 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
         cardName: ev.cardName,
         effectName: ev.effectName,
         isThreat: !!ev.isThreat,
-        stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou),
+        isCombo: !!ev.combo,
+        stampLabel: stampLabelForActive(ev.kind, !!ev.isThreat, ev.chougou, ev.combo, ev.comboCount),
         kind: ev.kind || 'attack',
         vfxArchetype,
       });
+    } else if (ev.type === 'combo_trigger') {
+      showComboCounterStamp(ev.comboCount, ev.bonusText);
+    } else if (ev.type === 'combo_reset' && ev.hadHistory) {
+      if (boardEl && fxLayer) {
+        const actorU = ui.game.units.find((x) => x.uid === ev.uid) ?? prevUnits.find((x) => x.uid === ev.uid);
+        if (actorU) {
+          const c = getCellCenter(boardEl, actorU.x, actorU.y);
+          if (c) spawnFxTag(fxLayer, c.cx, c.cy - c.h * 0.28, '連繋カット!', 'seal');
+        }
+      }
     } else if (ev.type === 'passive_trigger') {
       cutins.push({
         side: ev.side,
@@ -3766,6 +3822,7 @@ function renderPieceHtml(
     centerCount?: number;
     isCurry?: boolean;
     chougouReady?: boolean;
+    comboRole?: 'chance' | 'danger' | 'blocked';
     draggableSlot?: number;
     animCls?: string;
     popHtml?: string;
@@ -3805,6 +3862,9 @@ function renderPieceHtml(
   const badges: string[] = [];
   if (opts.isCurry) badges.push('<span class="s-badge curry-badge">カレー</span>');
   if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">調</span>');
+  if (opts.comboRole === 'chance') badges.push('<span class="s-badge combo-target-chance">連標的</span>');
+  else if (opts.comboRole === 'danger') badges.push('<span class="s-badge combo-target-danger">連警戒</span>');
+  else if (opts.comboRole === 'blocked') badges.push('<span class="s-badge combo-target-blocked">連封</span>');
   if (opts.charged) badges.push('<span class="s-badge charged">溜</span>');
   if (opts.sealed && opts.sealed > 0) badges.push('<span class="s-badge sealed">封</span>');
   if (opts.buffSealed && opts.buffSealed > 0) badges.push('<span class="s-badge buff-sealed">無</span>');
@@ -3871,6 +3931,10 @@ interface SelectedUnitHighlights {
 
 function getActiveButtonLabel(u: UnitState, st?: GameState): string {
   const chougou = st ? isChougouActive(st, u) : false;
+  const comboReady =
+    st && isComboCard(u.cardId)
+      ? aliveUnits(st, otherSide(u.side)).some((f) => isComboTriggered(st, u, f))
+      : false;
   switch (u.cardId) {
     case 'ham':
       return u.charged ? '発動(3)' : 'チャージ発動';
@@ -3879,17 +3943,21 @@ function getActiveButtonLabel(u: UnitState, st?: GameState): string {
       return '罠設置';
     case 'neko':
     case 'empty_retort':
+    case 'misunderstood_okizeme':
       return '突進';
     case 'doctor':
     case 'sweet_lassi':
+    case 'coin_stack_spectator':
       return chougou && u.cardId === 'sweet_lassi' ? '回復(調合)' : '回復';
     case 'nafuda':
+    case 'lever_mash_time':
       return '入替';
     case 'turmeric_rice':
       return u.isCurry ? '発動(3)' : chougou ? '変身(調合)' : '発動';
     case 'spicy_thali':
       return chougou ? '範囲(調合)' : '発動';
     default:
+      if (comboReady) return '発動(連繋)';
       return isChougouCard(u.cardId) && chougou ? '発動(調合)' : '発動';
   }
 }
@@ -3921,7 +3989,13 @@ function getActiveRangeAndReason(
     case 'dangan':
     case 'wrong_ratio':
     case 'big_naan':
-    case 'garam_masala': {
+    case 'garam_masala':
+    case 'onomatopoeia_gamer':
+    case 'crow_pigeon_turf':
+    case 'dead_button_stick':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech': {
       addCell(fc.x, fc.y);
       if (actives.length === 0) {
         if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
@@ -3961,7 +4035,10 @@ function getActiveRangeAndReason(
     case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
-    case 'spice_100': {
+    case 'spice_100':
+    case 'forgotten_combo_finger':
+    case 'crouching_mp':
+    case 'jab_spam_man': {
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -4012,10 +4089,23 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
+    case 'corner_freeze': {
+      for (const dy of [-2, -1, 1, 2]) {
+        addCell(u.x, u.y + dy);
+      }
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '同列2マス以内に敵なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
     case 'kisei':
     case 'fukujinzuke':
     case 'water_drinker':
-    case 'instant_coffee': {
+    case 'instant_coffee':
+    case 'yukkuri_fast':
+    case 'bgm_only_listener':
+    case 'chair_scrape_sound': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
           const d = manhattan(u, { x, y });
@@ -4029,7 +4119,8 @@ function getActiveRangeAndReason(
     }
 
     case 'neko':
-    case 'empty_retort': {
+    case 'empty_retort':
+    case 'misunderstood_okizeme': {
       for (const d of moveDestinations(st, u)) {
         addCell(d.x, d.y);
       }
@@ -4043,7 +4134,8 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'uyu': {
+    case 'uyu':
+    case 'bad_footsies': {
       for (const dx of [-2, 2]) {
         addCell(u.x + dx, u.y + 2 * frontDir(u.side));
       }
@@ -4064,6 +4156,15 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
+    case 'lever_mash_time': {
+      const otherAllies = allies.filter((a) => a.uid !== u.uid);
+      for (const a of otherAllies) addCell(a.x, a.y);
+      if (actives.length === 0) {
+        return { rangeCells, disabledReason: '入れ替える味方なし' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
     case 'ori':
     case 'school_corridor': {
       for (let y = 0; y < BOARD_H; y++) {
@@ -4080,7 +4181,8 @@ function getActiveRangeAndReason(
     }
 
     case 'doctor':
-    case 'sweet_lassi': {
+    case 'sweet_lassi':
+    case 'coin_stack_spectator': {
       const otherAllies = allies.filter((a) => a.uid !== u.uid);
       for (const a of otherAllies) addCell(a.x, a.y);
       if (actives.length === 0) {
@@ -4092,7 +4194,8 @@ function getActiveRangeAndReason(
 
     case 'ishi':
     case 'second_day_pot':
-    case 'burnt_onion': {
+    case 'burnt_onion':
+    case 'cabinet_ashtray': {
       for (const dist of [1, 2]) {
         addCell(u.x, u.y + dist * frontDir(u.side));
       }
@@ -4304,6 +4407,36 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         }
       }
     }
+  } else if (isLeverSwapCard(u.cardId)) {
+    if (canActivate) {
+      if (ui.nekoRushDest) {
+        const dest = ui.nekoRushDest;
+        for (const a of actives) {
+          if (a.type !== 'ACTIVE' || a.x !== dest.x || a.y !== dest.y || !a.secondaryTargetUid) continue;
+          const foe = st.units.find((t) => t.uid === a.secondaryTargetUid && t.hp > 0);
+          if (foe) {
+            activeCells.set(`${foe.x},${foe.y}`, a);
+            directActives.push(a);
+          }
+        }
+      } else {
+        const byAllyCell = new Map<string, BattleAction[]>();
+        for (const a of actives) {
+          if (a.type !== 'ACTIVE' || a.x === undefined || a.y === undefined) continue;
+          directActives.push(a);
+          const ak = `${a.x},${a.y}`;
+          if (!byAllyCell.has(ak)) byAllyCell.set(ak, []);
+          byAllyCell.get(ak)!.push(a);
+        }
+        for (const [ak, list] of byAllyCell.entries()) {
+          if (list.length === 1) {
+            healCells.set(ak, list[0]);
+          } else {
+            nekoMultiDestCells.set(ak, list);
+          }
+        }
+      }
+    }
   } else {
     for (const a of actives) {
       if (a.type !== 'ACTIVE') continue;
@@ -4354,10 +4487,14 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         : '光る突進先（または敵）をタップ';
     } else if (isTrapCard(u.cardId)) {
       activeGuideText = '罠を置く空きマスをタップ';
-    } else if (u.cardId === 'doctor' || u.cardId === 'sweet_lassi') {
+    } else if (u.cardId === 'doctor' || u.cardId === 'sweet_lassi' || u.cardId === 'coin_stack_spectator') {
       activeGuideText = '回復する味方をタップ';
     } else if (u.cardId === 'nafuda') {
       activeGuideText = '入れ替える駒をタップ';
+    } else if (u.cardId === 'lever_mash_time') {
+      activeGuideText = ui.nekoRushDest
+        ? '入替後に1ダメを与える敵をタップ'
+        : '位置を入れ替える味方をタップ';
     } else if (u.cardId === 'ham') {
       activeGuideText = '距離3〜4の敵をタップで3ダメ';
     } else if (u.cardId === 'spicy_thali' && isChougouActive(st, u)) {
@@ -4657,6 +4794,28 @@ function renderBoard(st: GameState): string {
       : undefined;
   const enemyThreat = inspectedEnemyUnit ? getEnemyThreatOverlay(st, inspectedEnemyUnit) : null;
 
+  // Complete-information 『連繋』 pressure analysis (marked targets, follow-up threat zones, escape cues)
+  const comboPressures: ComboTargetPressure[] =
+    st.phase === 'battle' && !isFixedTut ? getBoardComboPressures(st) : [];
+  const comboTargetByUid = new Map<string, ComboTargetPressure>();
+  const comboThreatZoneCells = new Set<string>();
+  for (const p of comboPressures) {
+    comboTargetByUid.set(p.target.uid, p);
+    if (!p.blockedByCrow && p.target.side === me && p.immediateChasers.length > 0) {
+      for (const ch of p.immediateChasers) {
+        const g = getUnitRangeGeometry(st, ch.unit);
+        for (const rk of g.rangeCells) comboThreatZoneCells.add(rk);
+      }
+    }
+  }
+  const selectedUnitComboDanger =
+    hl.unit && comboTargetByUid.has(hl.unit.uid)
+      ? (() => {
+          const p = comboTargetByUid.get(hl.unit!.uid)!;
+          return !p.blockedByCrow && p.target.side === me && p.immediateChasers.length > 0 ? p : null;
+        })()
+      : null;
+
   const deployCells = new Set<string>();
   if (ui.deployMode && st.phase === 'battle' && st.turnSide === me && st.reserve[me]) {
     if (isFixedTut) {
@@ -4674,7 +4833,11 @@ function renderBoard(st: GameState): string {
   const rowOrder = flipped ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
   const colOrder = flipped ? [2, 1, 0] : [0, 1, 2];
 
-  const renderPredBadgeHtml = (pred: CombatPrediction, fallbackTag: string): string => {
+  const renderPredBadgeHtml = (
+    pred: CombatPrediction,
+    fallbackTag: string,
+    mode: 'normal' | 'combo-warn' = 'normal',
+  ): string => {
     const reasonText =
       pred.reasons.length > 0
         ? pred.reasons.slice(0, 2).join('・')
@@ -4688,12 +4851,24 @@ function renderBoard(st: GameState): string {
       `;
     }
     const lethalHtml = pred.isLethal ? '<span class="pred-kill">撃破</span>' : '';
+    const comboPillHtml =
+      mode === 'combo-warn'
+        ? '<span class="pred-combo-pill">被連繋</span>'
+        : pred.isCombo
+          ? '<span class="pred-combo-pill">連繋</span>'
+          : '';
     const mainVal = pred.amount === 0 ? '無効' : `-${pred.amount}`;
     const zeroCls = pred.amount === 0 ? 'is-zero' : '';
     const lethalCls = pred.isLethal ? 'is-lethal' : '';
+    const comboCls =
+      mode === 'combo-warn'
+        ? 'is-combo-warn'
+        : pred.isCombo
+          ? 'is-combo-hit'
+          : '';
     return `
-      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls}" data-pred-kind="damage" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? '1' : '0'}">
-        <span class="pred-top-row"><span class="pred-main">${mainVal}</span>${lethalHtml}</span>
+      <div class="cell-pred-badge is-dmg ${lethalCls} ${zeroCls} ${comboCls}" data-pred-kind="${mode === 'combo-warn' ? 'combo-warn' : 'damage'}" data-pred-amount="${pred.amount}" data-pred-lethal="${pred.isLethal ? '1' : '0'}" data-pred-combo="${pred.isCombo ? '1' : '0'}">
+        <span class="pred-top-row">${comboPillHtml}<span class="pred-main">${mainVal}</span>${lethalHtml}</span>
         ${reasonText ? `<span class="pred-reason">${escapeHtml(reasonText)}</span>` : fallbackTag && !pred.isLethal ? '' : ''}
       </div>
     `;
@@ -4811,6 +4986,23 @@ function renderBoard(st: GameState): string {
           if (enemyThreat.passiveCells.has(key)) {
             classes.push('hl-passive-zone');
           }
+        } else if (comboThreatZoneCells.has(key)) {
+          classes.push('hl-combo-threat-zone');
+        }
+
+        const unitComboPressure = u ? comboTargetByUid.get(u.uid) : undefined;
+        let comboRoleForPiece: 'chance' | 'danger' | 'blocked' | undefined;
+        if (unitComboPressure) {
+          if (unitComboPressure.blockedByCrow) {
+            comboRoleForPiece = 'blocked';
+            classes.push('is-combo-target-blocked');
+          } else if (unitComboPressure.target.side === me) {
+            comboRoleForPiece = 'danger';
+            classes.push('is-combo-target-danger');
+          } else {
+            comboRoleForPiece = 'chance';
+            classes.push('is-combo-target-chance');
+          }
         }
 
         const isTutTargetBattleCell = Boolean(
@@ -4834,12 +5026,20 @@ function renderBoard(st: GameState): string {
           if (isInOwnRange) {
             classes.push('hl-both');
           }
+          const isComboSafeEscape =
+            Boolean(selectedUnitComboDanger) && !comboThreatZoneCells.has(key);
+          if (isComboSafeEscape) {
+            classes.push('hl-combo-escape');
+          }
           if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-move="${key}"`;
           if (isTutTargetBattleCell) {
             targetTagHtml = `<span class="cell-target-tag is-deploy">ここへ移動</span>`;
           } else {
             movePipHtml = `<span class="cell-move-pip ${isInOwnRange ? 'is-both' : ''}" aria-hidden="true"></span>`;
+            if (isComboSafeEscape) {
+              targetTagHtml = `<span class="cell-escape-tag">連繋回避</span>`;
+            }
           }
         } else if (hl.activeCells.has(key)) {
           classes.push('hl-active');
@@ -4853,7 +5053,7 @@ function renderBoard(st: GameState): string {
                 ? ui.nekoRushDest
                   ? '突進'
                   : '突進先'
-                : hl.unit?.cardId === 'nafuda'
+                : hl.unit?.cardId === 'nafuda' || hl.unit?.cardId === 'lever_mash_time'
                   ? '入替'
                   : '発動';
           targetTagHtml = cellPred && u
@@ -4863,7 +5063,7 @@ function renderBoard(st: GameState): string {
           classes.push('hl-active');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-neko-dest="${key}"`;
-          targetTagHtml = `<span class="cell-target-tag is-active">突進先</span>`;
+          targetTagHtml = `<span class="cell-target-tag is-active">${hl.unit && isLeverSwapCard(hl.unit.cardId) ? '入替先' : '突進先'}</span>`;
         } else if (hl.nekoDirectEnemyCells.has(key)) {
           classes.push('hl-active');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
@@ -4875,8 +5075,11 @@ function renderBoard(st: GameState): string {
           classes.push('hl-heal');
           if (ui.actionSubMode === 'active') classes.push('hl-active-focus');
           cellAction = `data-cell-heal="${key}"`;
-          const tagText = hl.unit?.cardId === 'nafuda' ? '入替' : '回復';
-          targetTagHtml = cellPred && u
+          const tagText =
+            hl.unit?.cardId === 'nafuda' || hl.unit?.cardId === 'lever_mash_time'
+              ? '入替'
+              : '回復';
+          targetTagHtml = cellPred && u && hl.unit?.cardId !== 'lever_mash_time'
             ? renderPredBadgeHtml(cellPred, tagText)
             : `<span class="cell-target-tag is-heal">${tagText}</span>`;
         } else if (
@@ -4889,6 +5092,20 @@ function renderBoard(st: GameState): string {
           if (!isActorCell) {
             classes.push('tut-masked-cell');
           }
+        }
+
+        // If no direct action prediction is shown on this cell, surface "what happens if you don't escape"
+        // combo threat prediction on threatened own units (complete-information combo pressure!)
+        let comboWarnPred: CombatPrediction | null = null;
+        if (
+          !targetTagHtml &&
+          unitComboPressure &&
+          !unitComboPressure.blockedByCrow &&
+          unitComboPressure.target.side === me &&
+          unitComboPressure.primaryChaser
+        ) {
+          comboWarnPred = unitComboPressure.primaryChaser.prediction;
+          targetTagHtml = renderPredBadgeHtml(comboWarnPred, '被連繋', 'combo-warn');
         }
 
         if (u) {
@@ -4918,8 +5135,14 @@ function renderBoard(st: GameState): string {
             centerCount: u.centerCount,
             isCurry: u.isCurry,
             chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
+            comboRole: comboRoleForPiece,
             animCls: tutPieceCls,
-            predictedDamage: cellPred?.kind === 'damage' ? cellPred.amount : undefined,
+            predictedDamage:
+              cellPred?.kind === 'damage'
+                ? cellPred.amount
+                : comboWarnPred?.kind === 'damage'
+                  ? comboWarnPred.amount
+                  : undefined,
             predictedHeal: cellPred?.kind === 'heal' ? cellPred.amount : undefined,
             isThreatInspected: Boolean(enemyThreat && enemyThreat.unit.uid === u.uid),
           });
@@ -5048,6 +5271,51 @@ function renderBoard(st: GameState): string {
        </div>`
     : '';
 
+  const comboOverlaySvg =
+    comboPressures.length > 0
+      ? renderComboPressureOverlaySVG({
+          pressures: comboPressures,
+          viewerSide: me,
+          flipped,
+        })
+      : '';
+
+  let comboPressureBannerHtml = '';
+  if (!enemyThreatBannerHtml && comboPressures.length > 0) {
+    const dangerP = comboPressures.find(
+      (p) => !p.blockedByCrow && p.target.side === me && p.primaryChaser !== null,
+    );
+    const chanceP = comboPressures.find(
+      (p) => !p.blockedByCrow && p.attackerSide === me && p.primaryChaser !== null,
+    );
+    const blockedP = comboPressures.find((p) => p.blockedByCrow);
+    if (dangerP && dangerP.primaryChaser) {
+      const ch = dangerP.primaryChaser;
+      const chName = unitDisplayTitle(ch.unit.cardId, ch.unit.isCurry);
+      const pred = ch.prediction;
+      const detail = `${pred.amount}ダメ${pred.isLethal ? '・撃破' : ''}${pred.comboBonusLabel ? `（${pred.comboBonusLabel}）` : ''}`;
+      comboPressureBannerHtml = `<div class="combo-pressure-banner is-danger" data-combo-banner="danger">
+        <span class="combo-pressure-pill">連繋警戒</span>
+        <span class="combo-pressure-text">逃げないと「${escapeHtml(chName)}」が${escapeHtml(detail)}</span>
+      </div>`;
+    } else if (chanceP && chanceP.primaryChaser) {
+      const ch = chanceP.primaryChaser;
+      const chName = unitDisplayTitle(ch.unit.cardId, ch.unit.isCurry);
+      const tgName = unitDisplayTitle(chanceP.target.cardId, chanceP.target.isCurry);
+      const pred = ch.prediction;
+      const detail = `${pred.amount}ダメ${pred.isLethal ? '・撃破' : ''}${pred.comboBonusLabel ? `・${pred.comboBonusLabel}` : ''}`;
+      comboPressureBannerHtml = `<div class="combo-pressure-banner is-chance" data-combo-banner="chance">
+        <span class="combo-pressure-pill">連繋好機</span>
+        <span class="combo-pressure-text">「${escapeHtml(chName)}」→「${escapeHtml(tgName)}」（${escapeHtml(detail)}）</span>
+      </div>`;
+    } else if (blockedP) {
+      comboPressureBannerHtml = `<div class="combo-pressure-banner is-blocked" data-combo-banner="blocked">
+        <span class="combo-pressure-pill">連繋封じ</span>
+        <span class="combo-pressure-text">カラスとハトの割り込みにより次手番の『連繋』は発動不可</span>
+      </div>`;
+    }
+  }
+
   const showSkipChip =
     (!isOnlineMode() && st.phase === 'battle' && st.turnSide === 'B') ||
     (st.phase === 'end' && !ui.resultOverlayReady);
@@ -5063,12 +5331,14 @@ function renderBoard(st: GameState): string {
         <div class="board-frame" id="board-frame">
           ${cellsHtml}
           ${rangeOverlaySvg}
+          ${comboOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
           ${pieceDockHtml}
         </div>
-        ${enemyThreatBannerHtml}
+        ${enemyThreatBannerHtml || comboPressureBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
+        <div class="combo-counter-host" id="combo-counter-host" aria-live="polite"></div>
         <div class="board-pop-layer" id="board-pop-layer" aria-live="polite"></div>
         ${
           showSkipChip
@@ -5124,6 +5394,17 @@ function renderCardInspector(st: GameState): string {
   if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
     if (isChougouActive(st, unit)) statusNotes.push('調合可');
     else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push('調合封じ中');
+  }
+  if (unit && st.phase === 'battle') {
+    const oppOfUnit = otherSide(unit.side);
+    if (isComboMarkedTarget(st, oppOfUnit, unit.uid)) {
+      statusNotes.push(
+        isComboBlockedForSide(st, oppOfUnit) ? '連繋対象（封じ中）' : '連繋対象',
+      );
+    }
+    if (isComboCard(unit.cardId) && isComboBlockedForSide(st, unit.side)) {
+      statusNotes.push('連繋封じ中');
+    }
   }
   if (unit?.charged) statusNotes.push('チャージ中');
   if (unit && unit.sealed > 0) statusNotes.push('効果封じ中');
@@ -6865,7 +7146,12 @@ function getCardCategory(c: ReturnType<typeof getCard>): 'threat' | 'counter' | 
 function renderDexCardItem(c: ReturnType<typeof getCard>): string {
   const cat = getCardCategory(c);
   const catLabel = cat === 'threat' ? '要注意' : cat === 'counter' ? '対策' : '標準';
-  const expTag = c.expansionId === 'exp02' ? 'カレー編・六角' : '第1弾・将棋';
+  const expTag =
+    c.expansionId === 'exp03'
+      ? '格ゲー編・木札'
+      : c.expansionId === 'exp02'
+        ? 'カレー編・六角'
+        : '第1弾・将棋';
   return `
     <button
       type="button"
