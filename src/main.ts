@@ -3821,18 +3821,17 @@ function renderPieceHtml(
     .filter(Boolean)
     .join(' ');
 
+  const sideCls = visualSideClass(side);
+
   return `
-    <div class="piece-wrap ${opts.selected ? 'selected' : ''} ${opts.isThreatInspected ? 'is-enemy-threat-focus' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
-      <div class="piece ${visualSideClass(side)} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''} hp-state-${hpState}" data-shape="${shape}">
-        <div class="piece-top-row">
-          <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
-          <div class="piece-stat-col">
-            <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">♥</span>${curHp}</span>
-            ${renderMoveDotsSVG(c.move, 'move-dots piece-dots')}
-          </div>
+    <div class="piece-wrap ${sideCls} ${opts.selected ? 'selected' : ''} ${opts.isThreatInspected ? 'is-enemy-threat-focus' : ''} ${opts.animCls || ''} ${opts.isDefeatedGhost ? 'is-defeated-ghost' : ''}" ${dataAttrs}>
+      <div class="piece ${sideCls} ${c.threat ? 'is-threat' : ''} ${opts.isCurry ? 'is-curry' : ''} hp-state-${hpState}" data-shape="${shape}" data-card-id="${cardId}" aria-label="${escapeHtml(displayName)} HP ${curHp}/${maxHp}">
+        <span class="piece-dir-tip" aria-hidden="true"></span>
+        <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
+        <div class="piece-hp-row">
+          <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">♥</span>${curHp}</span>
+          <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? 'has-pred-dmg' : ''}" aria-hidden="true">${hpSegmentsHtml}</div>
         </div>
-        <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? 'has-pred-dmg' : ''}" aria-hidden="true">${hpSegmentsHtml}</div>
-        <div class="piece-name">${escapeHtml(displayName)}</div>
       </div>
       ${badges.length ? `<div class="status-badges">${badges.join('')}</div>` : ''}
       ${opts.isDefeatedGhost ? '<div class="defeated-stamp"><span class="defeated-stamp-mark">破</span></div>' : ''}
@@ -5162,9 +5161,13 @@ function renderCardInspector(st: GameState): string {
     unit && st.phase === 'battle'
       ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>`
       : '';
+  const headDetailBtn =
+    st.phase !== 'draft'
+      ? `<button type="button" class="inspector-detail-btn" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''}>詳細</button>`
+      : '';
 
   return `
-    <div class="banzuke-card ${c.threat ? 'is-threat' : ''}">
+    <div class="banzuke-card phase-${st.phase} ${c.threat ? 'is-threat' : ''}">
       <div class="inspector-row">
         <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''} title="拡大して確認">
           <img src="${displayArt}" alt="${escapeHtml(displayName)}">
@@ -5174,12 +5177,13 @@ function renderCardInspector(st: GameState): string {
             <span class="inspector-name">${escapeHtml(displayName)}</span>
             ${sideTag}
             ${c.threat ? '<span class="inspector-tag tag-threat">要注意</span>' : ''}
+            ${headDetailBtn}
           </div>
           <div class="inspector-stats">
             <span class="inspector-hp-wrap is-${hpState}">♥ HP ${hpText}${liveHpBarHtml}</span>
             ${
               !showLargeMoveBox
-                ? `<span style="display:inline-flex;align-items:center;gap:3px;">
+                ? `<span class="inspector-move-inline">
                      ${renderMoveDotsSVG(c.move, 'move-dots')}
                      <span>${MOVE_LABEL[c.move]}</span>
                    </span>`
