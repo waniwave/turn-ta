@@ -4,14 +4,20 @@ import {
   aliveUnits,
   BOARD_H,
   BOARD_W,
+  canUnitActiveHitTarget,
   CENTER_ROW,
   frontCell,
   frontDir,
   getChougouDamageBonusAt,
+  getComboFollowUpUnits,
   hasAdjacentBurntOnion,
   inBoard,
   isChougouActive,
   isChougouActiveAt,
+  isComboBlockedByCrow,
+  isComboBlockedForSide,
+  isComboCard,
+  isComboTriggered,
   isPassiveDisabled,
   manhattan,
   moveDestinations,
@@ -81,7 +87,13 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     case 'dangan':
     case 'wrong_ratio':
     case 'big_naan':
-    case 'garam_masala': {
+    case 'garam_masala':
+    case 'onomatopoeia_gamer':
+    case 'crow_pigeon_turf':
+    case 'dead_button_stick':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech': {
       addCell(rangeCells, fc.x, fc.y);
       return {
         rangeCells,
@@ -129,7 +141,10 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
-    case 'spice_100': {
+    case 'spice_100':
+    case 'forgotten_combo_finger':
+    case 'crouching_mp':
+    case 'jab_spam_man': {
       for (const [dx, dy] of [
         [1, 0],
         [-1, 0],
@@ -187,10 +202,28 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
       };
     }
 
+    case 'corner_freeze': {
+      for (const dy of [-2, -1, 1, 2]) {
+        addCell(rangeCells, u.x, u.y + dy);
+      }
+      return {
+        rangeCells,
+        blindSpotCells,
+        passiveCells,
+        rushStrikeCells,
+        shapeKind: 'col_and_adj',
+        shapeLabel: '同列2マス以内',
+        isAoe: false,
+      };
+    }
+
     case 'kisei':
     case 'fukujinzuke':
     case 'water_drinker':
-    case 'instant_coffee': {
+    case 'instant_coffee':
+    case 'yukkuri_fast':
+    case 'bgm_only_listener':
+    case 'chair_scrape_sound': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
           const d = manhattan(u, { x, y });
@@ -209,7 +242,8 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     }
 
     case 'neko':
-    case 'empty_retort': {
+    case 'empty_retort':
+    case 'misunderstood_okizeme': {
       const dests = moveDestinations(st, u);
       for (const d of dests) {
         addCell(rangeCells, d.x, d.y);
@@ -237,11 +271,12 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
       };
     }
 
-    case 'uyu': {
+    case 'uyu':
+    case 'bad_footsies': {
       for (const dx of [-2, 2]) {
         addCell(rangeCells, u.x + dx, u.y + 2 * dir);
       }
-      // Show close front-diagonal skip cells as blind spots when uyu's forward diagonal is in-board
+      // Show close front-diagonal skip cells as blind spots when forward diagonal is in-board
       for (const dx of [-1, 0, 1]) {
         const bx = u.x + dx;
         const by = u.y + dir;
@@ -273,6 +308,33 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
       };
     }
 
+    case 'lever_mash_time': {
+      for (const ally of allies.filter((a) => a.uid !== u.uid)) {
+        addCell(rangeCells, ally.x, ally.y);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const sx = ally.x + dx;
+          const sy = ally.y + dy;
+          if (inBoard(sx, sy) && !(sx === u.x && sy === u.y)) {
+            addCell(rushStrikeCells, sx, sy);
+          }
+        }
+      }
+      return {
+        rangeCells,
+        blindSpotCells,
+        passiveCells,
+        rushStrikeCells,
+        shapeKind: 'swap',
+        shapeLabel: '味方と入替＋隣接1ダメ',
+        isAoe: false,
+      };
+    }
+
     case 'ori':
     case 'school_corridor': {
       for (let y = 0; y < BOARD_H; y++) {
@@ -294,7 +356,8 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
     }
 
     case 'doctor':
-    case 'sweet_lassi': {
+    case 'sweet_lassi':
+    case 'coin_stack_spectator': {
       for (const a of allies.filter((ally) => ally.uid !== u.uid)) {
         addCell(rangeCells, a.x, a.y);
       }
@@ -311,7 +374,8 @@ export function getUnitRangeGeometry(st: GameState, u: UnitState): UnitRangeGeom
 
     case 'ishi':
     case 'second_day_pot':
-    case 'burnt_onion': {
+    case 'burnt_onion':
+    case 'cabinet_ashtray': {
       for (const dist of [1, 2]) {
         addCell(rangeCells, u.x, u.y + dist * dir);
       }
@@ -375,10 +439,12 @@ export function getEnemyThreatOverlay(
   } else if (enemy.cardId === 'ham' && !enemy.charged) {
     statusNote = '未チャージ（次手番は溜めのみ・溜め後射程を表示）';
     for (const k of geom.rangeCells) attackCells.add(k);
-  } else if (enemy.cardId === 'neko' || enemy.cardId === 'empty_retort') {
+  } else if (enemy.cardId === 'neko' || enemy.cardId === 'empty_retort' || enemy.cardId === 'misunderstood_okizeme') {
     for (const k of geom.rushStrikeCells) attackCells.add(k);
-  } else if (enemy.cardId === 'doctor' || enemy.cardId === 'sweet_lassi') {
+  } else if (enemy.cardId === 'doctor' || enemy.cardId === 'sweet_lassi' || enemy.cardId === 'coin_stack_spectator') {
     statusNote = '回復役（攻撃アクティブなし）';
+  } else if (enemy.cardId === 'lever_mash_time') {
+    for (const k of geom.rushStrikeCells) attackCells.add(k);
   } else if (enemy.cardId === 'ori' || enemy.cardId === 'school_corridor') {
     statusNote = '空きマス全体へ罠設置可能';
     for (const k of geom.rangeCells) attackCells.add(k);
@@ -408,10 +474,16 @@ export interface CombatPrediction {
   targetHpAfter: number;
   targetMaxHp: number;
   isLethal: boolean;
-  /** Short modifier/bonus reasons (e.g., "HP6特効", "玉ねぎ-1", "結界無効", "調合+1") */
+  /** Short modifier/bonus reasons (e.g., "HP6特効", "玉ねぎ-1", "結界無効", "調合+1", "連繋+2") */
   reasons: string[];
-  /** Extra secondary tag (e.g., "押出", "引寄", "封じ", "変身", "入替") */
+  /** Extra secondary tag (e.g., "押出", "引寄", "封じ", "変身", "入替", "縛") */
   extraTag?: string;
+  /** True when 『連繋』 bonus activates on this target */
+  isCombo?: boolean;
+  /** Short combo bonus label for pressure / prediction displays */
+  comboBonusLabel?: string;
+  /** Self-damage from Crouching MP (#7) counter-passive if combo triggers */
+  counterDamage?: number;
 }
 
 /**
@@ -426,10 +498,13 @@ export function predictUnitTargetOutcome(
 ): CombatPrediction {
   const reasons: string[] = [];
   let extraTag: string | undefined;
+  let isCombo = false;
+  let comboBonusLabel: string | undefined;
+  let counterDamage: number | undefined;
 
   // Ally target (heal or swap-heal)
   if (target.side === actor.side) {
-    if (actor.cardId === 'doctor') {
+    if (actor.cardId === 'doctor' || actor.cardId === 'coin_stack_spectator') {
       const heal = Math.min(2, target.maxhp - target.hp);
       return {
         kind: 'heal',
@@ -651,8 +726,132 @@ export function predictUnitTargetOutcome(
       }
       break;
     }
+    // ===== EXP03 格ゲー編（18枚） =====
+    case 'onomatopoeia_gamer': {
+      if (isComboTriggered(st, actor, target)) {
+        rawDmg = 4;
+        isCombo = true;
+        comboBonusLabel = '連繋+2';
+        reasons.push('連繋+2');
+      } else {
+        rawDmg = 2;
+        if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
+      }
+      break;
+    }
+    case 'forgotten_combo_finger': {
+      if (isComboTriggered(st, actor, target)) {
+        rawDmg = 2;
+        isCombo = true;
+        comboBonusLabel = '連繋+1・縛';
+        reasons.push('連繋+1・縛');
+        extraTag = '押出+縛';
+      } else {
+        rawDmg = 1;
+        extraTag = '押出';
+        if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
+      }
+      break;
+    }
+    case 'yukkuri_fast': {
+      if (isComboTriggered(st, actor, target)) {
+        rawDmg = 3;
+        isCombo = true;
+        comboBonusLabel = '連繋+1・自回復';
+        reasons.push('連繋+1・自回復');
+        extraTag = '自回復';
+      } else {
+        rawDmg = 2;
+        if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
+      }
+      break;
+    }
+    case 'crow_pigeon_turf':
+    case 'crouching_mp':
+    case 'jab_spam_man':
+    case 'bad_footsies':
+      rawDmg = 2;
+      break;
+    case 'bgm_only_listener':
+      rawDmg = 1;
+      extraTag = st.comboState?.[otherSide(actor.side)] ? '連繋カット' : '履歴リセット';
+      if (st.comboState?.[otherSide(actor.side)]) reasons.push('連繋カット');
+      break;
+    case 'dead_button_stick':
+      if (isComboCard(target.cardId)) {
+        rawDmg = 4;
+        reasons.push('連繋特効');
+      } else {
+        rawDmg = 2;
+      }
+      break;
+    case 'corner_freeze': {
+      const isAdj = manhattan(actor, target) === 1;
+      if (isAdj) {
+        rawDmg = 2;
+        reasons.push('隣接強化');
+      } else {
+        rawDmg = 1;
+        extraTag = '引寄';
+      }
+      break;
+    }
+    case 'misunderstood_okizeme':
+      rawDmg = 1;
+      extraTag = '突進';
+      break;
+    case 'one_frame_chance': {
+      if (isComboTriggered(st, actor, target)) {
+        rawDmg = 3;
+        isCombo = true;
+        comboBonusLabel = '連繋+1';
+        reasons.push('連繋+1');
+      } else {
+        rawDmg = 2;
+        if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
+      }
+      break;
+    }
+    case 'unblockable_claim': {
+      rawDmg = 1;
+      if (isComboTriggered(st, actor, target)) {
+        isCombo = true;
+        comboBonusLabel = '連繋・2マス押出';
+        reasons.push('連繋2押出');
+        extraTag = '2マス押出';
+      } else {
+        extraTag = '押出';
+        if (isComboBlockedByCrow(st, actor, target)) reasons.push('連繋封じ');
+      }
+      break;
+    }
+    case 'failed_throw_tech':
+      if (target.moveLock > 0) {
+        rawDmg = 3;
+        reasons.push('移動不可特効');
+      } else {
+        rawDmg = 2;
+      }
+      break;
+    case 'cabinet_ashtray':
+      rawDmg = 1;
+      break;
+    case 'lever_mash_time':
+      rawDmg = 1;
+      extraTag = '入替打撃';
+      break;
+    case 'chair_scrape_sound':
+      rawDmg = 1;
+      extraTag = '押出';
+      break;
     default:
       rawDmg = 1;
+  }
+
+  // Warn about Crouching MP (#7) counter-damage on combo trigger
+  if (isCombo && target.cardId === 'crouching_mp' && !isPassiveDisabled(target)) {
+    counterDamage = 2;
+    reasons.push('反撃-2');
   }
 
   let finalDmg = rawDmg;
@@ -690,6 +889,9 @@ export function predictUnitTargetOutcome(
     isLethal: finalDmg > 0 && hpAfter <= 0,
     reasons,
     extraTag,
+    isCombo,
+    comboBonusLabel,
+    counterDamage,
   };
 }
 
@@ -704,10 +906,21 @@ export function predictActionOnCell(
   cellY: number,
 ): CombatPrediction | null {
   if (action.type !== 'ACTIVE') return null;
+  if (actor.cardId === 'lever_mash_time' && action.secondaryTargetUid) {
+    const secTarget = st.units.find((u) => u.uid === action.secondaryTargetUid && u.hp > 0);
+    if (secTarget && ((secTarget.x === cellX && secTarget.y === cellY) || (action.x === cellX && action.y === cellY))) {
+      return predictUnitTargetOutcome(st, actor, secTarget);
+    }
+  }
   const targetAtCell = unitAt(st, cellX, cellY);
   if (!targetAtCell || targetAtCell.uid === actor.uid) {
-    // For Neko / Empty Retort rush when tapping an empty rush square with a single adjacent target
-    if ((actor.cardId === 'neko' || actor.cardId === 'empty_retort') && action.targetUid) {
+    // For Rush cards when tapping an empty rush square with a single adjacent target
+    if (
+      (actor.cardId === 'neko' ||
+        actor.cardId === 'empty_retort' ||
+        actor.cardId === 'misunderstood_okizeme') &&
+      action.targetUid
+    ) {
       const rushTarget = st.units.find((u) => u.uid === action.targetUid && u.hp > 0);
       if (rushTarget && action.x !== undefined && action.y !== undefined) {
         return predictUnitTargetOutcome(st, actor, rushTarget, {
@@ -718,12 +931,142 @@ export function predictActionOnCell(
     return null;
   }
   const rushDest =
-    (actor.cardId === 'neko' || actor.cardId === 'empty_retort') &&
+    (actor.cardId === 'neko' ||
+      actor.cardId === 'empty_retort' ||
+      actor.cardId === 'misunderstood_okizeme') &&
     action.x !== undefined &&
     action.y !== undefined
       ? { x: action.x, y: action.y }
       : undefined;
   return predictUnitTargetOutcome(st, actor, targetAtCell, { rushDest });
+}
+
+export interface ComboChaserThreat {
+  unit: UnitState;
+  prediction: CombatPrediction;
+}
+
+export interface ComboTargetPressure {
+  target: UnitState;
+  attackerSide: Side;
+  initiatorCardId: string;
+  initiatorName: string;
+  blockedByCrow: boolean;
+  /** Alive combo units of attackerSide (other than initiator) that can hit target right now */
+  immediateChasers: ComboChaserThreat[];
+  /** All alive combo follow-up units of attackerSide (including out-of-range ones) */
+  allFollowUps: UnitState[];
+  /** Highest-severity immediate combo follow-up threat */
+  primaryChaser: ComboChaserThreat | null;
+}
+
+/**
+ * Complete-information 『連繋』 pressure analyzer for the live board.
+ * Returns every currently marked combo target (both sides), whether blocked by Crow,
+ * and exact follow-up threat predictions ("what happens if this unit doesn't escape").
+ */
+export function getBoardComboPressures(st: GameState): ComboTargetPressure[] {
+  if (st.phase !== 'battle') return [];
+  const results: ComboTargetPressure[] = [];
+  for (const attackerSide of ['A', 'B'] as const) {
+    const link = st.comboState?.[attackerSide];
+    if (!link) continue;
+    const blockedByCrow = isComboBlockedForSide(st, attackerSide);
+    const allFollowUps = getComboFollowUpUnits(st, attackerSide);
+    // Also check if attackerSide even has any combo cards on board or in reserve
+    const oppSide = otherSide(attackerSide);
+    const initiatorName = getCard(link.initiatorCardId).name;
+
+    for (const targetUid of link.targetUids) {
+      const target = aliveUnits(st, oppSide).find((u) => u.uid === targetUid);
+      if (!target) continue;
+
+      const immediateChasers: ComboChaserThreat[] = [];
+      if (!blockedByCrow) {
+        for (const chaser of allFollowUps) {
+          if (canUnitActiveHitTarget(st, chaser, target)) {
+            const pred = predictUnitTargetOutcome(st, chaser, target);
+            immediateChasers.push({ unit: chaser, prediction: pred });
+          }
+        }
+      }
+      immediateChasers.sort((a, b) => {
+        const lethalDiff = Number(b.prediction.isLethal) - Number(a.prediction.isLethal);
+        if (lethalDiff !== 0) return lethalDiff;
+        return b.prediction.amount - a.prediction.amount;
+      });
+
+      results.push({
+        target,
+        attackerSide,
+        initiatorCardId: link.initiatorCardId,
+        initiatorName,
+        blockedByCrow,
+        immediateChasers,
+        allFollowUps,
+        primaryChaser: immediateChasers[0] ?? null,
+      });
+    }
+  }
+  return results;
+}
+
+/**
+ * Renders SVG sightline arrows linking combo follow-up chasers to their marked target,
+ * visualizing the 『連繋』 pressure ("escape or eat this combo").
+ */
+export function renderComboPressureOverlaySVG(opts: {
+  pressures: ComboTargetPressure[];
+  viewerSide: Side;
+  flipped: boolean;
+}): string {
+  const { pressures, viewerSide, flipped } = opts;
+  const activeLines: string[] = [];
+  const toVis = (x: number, y: number) => ({
+    vx: flipped ? BOARD_W - 1 - x : x,
+    vy: flipped ? BOARD_H - 1 - y : y,
+  });
+  const cellW = 100;
+  const cellH = 100;
+
+  for (const p of pressures) {
+    if (p.blockedByCrow || p.immediateChasers.length === 0) continue;
+    const tVis = toVis(p.target.x, p.target.y);
+    const tx = tVis.vx * cellW + cellW / 2;
+    const ty = tVis.vy * cellH + cellH / 2;
+    const isDangerToViewer = p.target.side === viewerSide;
+    const cls = isDangerToViewer ? 'combo-pressure-line is-danger' : 'combo-pressure-line is-chance';
+
+    for (const ch of p.immediateChasers) {
+      const cVis = toVis(ch.unit.x, ch.unit.y);
+      const cx = cVis.vx * cellW + cellW / 2;
+      const cy = cVis.vy * cellH + cellH / 2;
+      // Shorten endpoint slightly so arrowhead sits cleanly at the target piece edge
+      const dx = tx - cx;
+      const dy = ty - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      const sx = cx + (dx / len) * 26;
+      const sy = cy + (dy / len) * 26;
+      const ex = tx - (dx / len) * 28;
+      const ey = ty - (dy / len) * 28;
+      activeLines.push(
+        `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" class="${cls}" marker-end="url(#${isDangerToViewer ? 'comboArrowDanger' : 'comboArrowChance'})"/>`,
+      );
+    }
+  }
+
+  if (activeLines.length === 0) return '';
+  return `<svg class="board-combo-svg" viewBox="0 0 ${BOARD_W * cellW} ${BOARD_H * cellH}" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <marker id="comboArrowDanger" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e2553f"/>
+      </marker>
+      <marker id="comboArrowChance" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#f2b648"/>
+      </marker>
+    </defs>
+    ${activeLines.join('')}
+  </svg>`;
 }
 
 /**
@@ -764,10 +1107,26 @@ export function classifyActiveVfx(
   if (kind === 'passive') return 'passive';
 
   // Shot cards (ranged projectiles)
-  if (cardId === 'ham' || cardId === 'uyu' || cardId === 'ishi' || cardId === 'burnt_onion' || cardId === 'second_day_pot') {
+  if (
+    cardId === 'ham' ||
+    cardId === 'uyu' ||
+    cardId === 'ishi' ||
+    cardId === 'burnt_onion' ||
+    cardId === 'second_day_pot' ||
+    cardId === 'bad_footsies' ||
+    cardId === 'cabinet_ashtray' ||
+    cardId === 'yukkuri_fast'
+  ) {
     return 'shot';
   }
-  if (cardId === 'instant_coffee' || cardId === 'water_drinker' || cardId === 'fukujinzuke' || cardId === 'kisei') {
+  if (
+    cardId === 'instant_coffee' ||
+    cardId === 'water_drinker' ||
+    cardId === 'fukujinzuke' ||
+    cardId === 'kisei' ||
+    cardId === 'bgm_only_listener' ||
+    cardId === 'chair_scrape_sound'
+  ) {
     if (toX !== undefined && toY !== undefined && Math.abs(toX - fromX) + Math.abs(toY - fromY) >= 2) {
       return kind === 'seal' ? 'seal' : 'shot';
     }
@@ -931,6 +1290,12 @@ export function renderCardRangePreviewSVG(cardId: string): string {
     case 'wrong_ratio':
     case 'big_naan':
     case 'garam_masala':
+    case 'onomatopoeia_gamer':
+    case 'crow_pigeon_turf':
+    case 'dead_button_stick':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech':
       add(rangeSet, ux, uy - 1);
       break;
     case 'spicy_thali':
@@ -946,6 +1311,9 @@ export function renderCardRangePreviewSVG(cardId: string): string {
     case 'hard_rice':
     case 'turmeric':
     case 'spice_100':
+    case 'forgotten_combo_finger':
+    case 'crouching_mp':
+    case 'jab_spam_man':
       add(rangeSet, ux, uy - 1);
       add(rangeSet, ux, uy + 1);
       add(rangeSet, ux - 1, uy);
@@ -966,10 +1334,18 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       add(rangeSet, ux - 1, uy);
       add(rangeSet, ux + 1, uy);
       break;
+    case 'corner_freeze':
+      add(rangeSet, ux, uy - 2);
+      add(rangeSet, ux, uy - 1);
+      add(rangeSet, ux, uy + 1);
+      break;
     case 'kisei':
     case 'fukujinzuke':
     case 'water_drinker':
     case 'instant_coffee':
+    case 'yukkuri_fast':
+    case 'bgm_only_listener':
+    case 'chair_scrape_sound':
       for (let y = 0; y < 5; y++) {
         for (let x = 0; x < 3; x++) {
           const d = Math.abs(x - ux) + Math.abs(y - uy);
@@ -978,6 +1354,7 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       }
       break;
     case 'uyu':
+    case 'bad_footsies':
       // Show from (0, 3) -> (2, 1) so diagonal-front-2 is clearly visible in 3x5!
       add(rangeSet, 2, 1);
       add(blindSet, 0, 2);
@@ -986,11 +1363,13 @@ export function renderCardRangePreviewSVG(cardId: string): string {
     case 'ishi':
     case 'second_day_pot':
     case 'burnt_onion':
+    case 'cabinet_ashtray':
       add(rangeSet, ux, uy - 1);
       add(rangeSet, ux, uy - 2);
       break;
     case 'neko':
     case 'empty_retort':
+    case 'misunderstood_okizeme':
       add(rangeSet, ux, uy - 1);
       add(rangeSet, ux - 1, uy);
       add(rangeSet, ux + 1, uy);
@@ -1008,7 +1387,7 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       break;
   }
 
-  const originX = cardId === 'uyu' ? 0 : ux;
+  const originX = cardId === 'uyu' || cardId === 'bad_footsies' ? 0 : ux;
   const originY = uy;
   const cw = 15;
   const ch = 13;
@@ -1026,7 +1405,7 @@ export function renderCardRangePreviewSVG(cardId: string): string {
       const cls = isOrigin
         ? 'rp-cell is-origin'
         : rangeSet.has(k)
-          ? cardId === 'doctor' || cardId === 'sweet_lassi'
+          ? cardId === 'doctor' || cardId === 'sweet_lassi' || cardId === 'coin_stack_spectator'
             ? 'rp-cell is-heal'
             : 'rp-cell is-range'
           : blindSet.has(k)
