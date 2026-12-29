@@ -55,6 +55,41 @@ export interface ArcadeBestRecord {
 
 export type Phase = 'draft' | 'place' | 'battle' | 'end';
 
+export interface ErosionStage {
+  /** 1-indexed round number when this stage starts (fires at end of this round = 2 * startRound turns) */
+  startRound: number;
+  /** Depth from both back edges (`y < depth || y >= boardH - depth`), or `'all'` for every cell */
+  scope: number | 'all';
+  /** Erosion damage dealt at end of each round */
+  damage: 1 | 2;
+}
+
+export interface MatchFormatConfig {
+  id: string;
+  boardW: number;
+  boardH: number;
+  poolSize: number;
+  picksPerSide: number;
+  initialPlaced: number;
+  reserveCount: number;
+  killsToWin: number;
+  /** Competitive lottery: max threat cards allowed in pool */
+  maxThreatsInPool: number;
+  /** Competitive lottery: counter guarantee swap budget indexed by threat count in pool */
+  counterBudgetByThreats: readonly number[];
+  /** Competitive lottery: target counters per threat (up to budget) */
+  countersPerThreat: number;
+  /** Erosion stages in ascending order of startRound */
+  erosionSchedule: readonly ErosionStage[];
+  /** Turn limit safeguard before draw */
+  maxTurnCount: number;
+  /**
+   * Optional per-expansion version tags for simulator historical-version runs
+   * (e.g. { exp02: 'v0.2', exp03: 'v0.1' }). Omitted in standard production play (uses current rules).
+   */
+  expansionVersions?: Readonly<Record<string, string>>;
+}
+
 export interface Coord {
   x: number;
   y: number;
@@ -147,6 +182,7 @@ export type GameEvent =
       side: Side;
       placements: Array<{ cardId: string; x: number; y: number }>;
       reserveCardId: string | null;
+      reserveCardIds?: string[];
     }
   | {
       type: 'deploy';
@@ -230,9 +266,11 @@ export interface GameState {
   phase: Phase;
   mode: GameMode;
   lottery: LotteryMode;
-  killsToWin: 3 | 2;
+  killsToWin: number;
+  /** Parameterized match format (defaults to standard 3x5 / 9-pool / 3-pick / 1-reserve) */
+  format?: MatchFormatConfig;
   expansionIds: string[];
-  /** All 9 cards in their fixed 3x3 draft grid positions */
+  /** All pool cards in their fixed draft grid positions */
   initialPool: string[];
   /** Remaining unpicked card IDs */
   pool: string[];
@@ -242,8 +280,10 @@ export interface GameState {
   battleFirst: Side;
   /** Whose turn it is to commit placement during 'place' phase */
   placeTurn: Side | null;
-  /** Open reserve card ID (1 per side after 2-unit initial placement; null once deployed) */
+  /** Open reserve card ID (first reserve slot mirror; null once all reserves deployed) */
   reserve: Record<Side, string | null>;
+  /** All currently undeployed open reserve card IDs (supports 1+ reserve formats) */
+  reserves?: Record<Side, string[]>;
   units: UnitState[];
   traps: TrapState[];
   turnSide: Side | null;
@@ -310,13 +350,14 @@ export type BattleAction =
 
 export type GameAction =
   | { type: 'DRAFT_PICK'; cardId: string }
-  | { type: 'COMMIT_PLACEMENT'; side: Side; slots: [string | null, string | null, string | null] }
+  | { type: 'COMMIT_PLACEMENT'; side: Side; slots: Array<string | null> }
   | BattleAction;
 
 export interface NewGameOptions {
   mode?: GameMode;
   lottery?: LotteryMode;
-  killsToWin?: 3 | 2;
+  killsToWin?: number;
+  format?: MatchFormatConfig;
   expansionIds?: string[];
   seed?: number;
   /** Story mode: fixed 9-card guided draft pool (does not alter standard lottery rules) */
