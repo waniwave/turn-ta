@@ -45,10 +45,10 @@ export function erosionDamageAt(round: number, _x: number, y: number): 0 | 1 | 2
 }
 
 export function erosionPhaseLabel(round: number): string {
-  if (round >= 18) return '滅・全マス2';
-  if (round >= 16) return '焦・全マス1';
-  if (round >= 14) return '焦・2列目1';
-  if (round >= 12) return '焦・最後列1';
+  if (round >= 18) return '侵食-2・全マス';
+  if (round >= 16) return '侵食-1・全マス';
+  if (round >= 14) return '侵食-1・2列目';
+  if (round >= 12) return '侵食-1・最後列';
   return '侵食なし';
 }
 
@@ -72,11 +72,11 @@ export function getErosionCountdown(round: number): ErosionCountdown {
       currentScope: '安全',
       nextRound: 12,
       roundsRemaining: rem,
-      nextSummary: '第12巡で最後列に焦げ目(1ダメ)',
+      nextSummary: '第12巡で最後列に侵食-1(1ダメ)',
       shortText:
         rem === 1
-          ? '次巡から侵食開始！（第12巡・最後列1）'
-          : `侵食開始まであと${rem}巡（第12巡・最後列1）`,
+          ? '次巡から侵食開始！（第12巡・最後列 侵食-1）'
+          : `侵食開始まであと${rem}巡（第12巡・最後列 侵食-1）`,
       urgent: rem === 1,
     };
   }
@@ -84,15 +84,15 @@ export function getErosionCountdown(round: number): ErosionCountdown {
     const rem = 14 - round;
     return {
       currentLevel: 1,
-      currentLabel: '焦・最後列1',
+      currentLabel: '侵食-1・最後列',
       currentScope: '最後列1ダメ',
       nextRound: 14,
       roundsRemaining: rem,
-      nextSummary: '第14巡で2列目まで焦げ目(1ダメ)',
+      nextSummary: '第14巡で2列目まで侵食-1(1ダメ)',
       shortText:
         rem === 1
-          ? '次は第14巡で2列目まで焦げ目（あと1巡）'
-          : `次は第14巡で2列目まで焦げ目（あと${rem}巡）`,
+          ? '次は第14巡で2列目まで侵食拡大（あと1巡）'
+          : `次は第14巡で2列目まで侵食拡大（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
@@ -100,15 +100,15 @@ export function getErosionCountdown(round: number): ErosionCountdown {
     const rem = 16 - round;
     return {
       currentLevel: 1,
-      currentLabel: '焦・2列目1',
+      currentLabel: '侵食-1・2列目',
       currentScope: '2列目まで1ダメ',
       nextRound: 16,
       roundsRemaining: rem,
-      nextSummary: '第16巡で全15マス焦げ目(1ダメ)',
+      nextSummary: '第16巡で全15マス侵食-1(1ダメ)',
       shortText:
         rem === 1
-          ? '次は第16巡で全マス焦げ目（あと1巡）'
-          : `次は第16巡で全マス焦げ目（あと${rem}巡）`,
+          ? '次は第16巡で全マス侵食拡大（あと1巡）'
+          : `次は第16巡で全マス侵食拡大（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
@@ -116,26 +116,26 @@ export function getErosionCountdown(round: number): ErosionCountdown {
     const rem = 18 - round;
     return {
       currentLevel: 1,
-      currentLabel: '焦・全マス1',
+      currentLabel: '侵食-1・全マス',
       currentScope: '全マス1ダメ',
       nextRound: 18,
       roundsRemaining: rem,
-      nextSummary: '第18巡で全マス「滅」(2ダメ加速)',
+      nextSummary: '第18巡で全マス侵食-2(2ダメ加速)',
       shortText:
         rem === 1
-          ? '次は第18巡「滅」全マス2ダメ（あと1巡）'
-          : `次は第18巡「滅」全マス2ダメ（あと${rem}巡）`,
+          ? '次は第18巡で全マス侵食-2（あと1巡）'
+          : `次は第18巡で全マス侵食-2（あと${rem}巡）`,
       urgent: rem === 1,
     };
   }
   return {
     currentLevel: 2,
-    currentLabel: '滅・全マス2',
+    currentLabel: '侵食-2・全マス',
     currentScope: '全マス2ダメ',
     nextRound: null,
     roundsRemaining: null,
-    nextSummary: '最大侵食（毎巡終了時・全マス2ダメ）',
-    shortText: '最大侵食「滅」発動中（毎巡全マス2ダメ）',
+    nextSummary: '最大侵食（毎巡終了時・全マス侵食-2）',
+    shortText: '最大侵食（侵食-2）発動中（毎巡全マス2ダメ）',
     urgent: true,
   };
 }
@@ -335,6 +335,145 @@ export function hasAdjacentBurntOnion(state: GameState, u: UnitState): boolean {
       !isPassiveDisabled(a) &&
       manhattan(u, a) === 1,
   );
+}
+
+/** Cards that have a 『連繋』 (combo follow-up) active effect */
+export const COMBO_CARD_IDS = new Set<string>([
+  'onomatopoeia_gamer',
+  'forgotten_combo_finger',
+  'yukkuri_fast',
+  'one_frame_chance',
+  'unblockable_claim',
+]);
+
+export function isComboCard(cardId: string): boolean {
+  return COMBO_CARD_IDS.has(cardId);
+}
+
+/**
+ * True if `side`'s 『連繋』 is blocked for its current (or immediately upcoming) turn
+ * due to an enemy Crow & Pigeon passive trigger.
+ */
+export function isComboBlockedForSide(state: GameState, side: Side): boolean {
+  if (state.turnSide === side) {
+    return Boolean(state.comboBlockedActive?.[side]);
+  }
+  return Boolean(state.comboBlockedNext?.[side]);
+}
+
+/**
+ * True if `attacker` targeting `target` satisfies 『連繋』:
+ * - `attacker` has the 『連繋』 keyword and is not sealed / buff-sealed
+ * - `attacker.side` is not currently combo-blocked
+ * - `attacker.side` damaged or pushed `target` on its previous own turn with a DIFFERENT unit
+ */
+export function isComboTriggered(
+  state: GameState,
+  attacker: UnitState,
+  target: UnitState,
+): boolean {
+  if (attacker.hp <= 0 || target.hp <= 0) return false;
+  if (attacker.side === target.side) return false;
+  if (!isComboCard(attacker.cardId)) return false;
+  if (attacker.sealed > 0 || (attacker.buffSealed ?? 0) > 0) return false;
+  if (isComboBlockedForSide(state, attacker.side)) return false;
+  const link = state.comboState?.[attacker.side];
+  if (!link) return false;
+  if (link.initiatorUid === attacker.uid) return false;
+  return link.targetUids.includes(target.uid);
+}
+
+/**
+ * True if `attacker` WOULD have triggered 『連繋』 on `target` except for `comboBlockedForSide`.
+ * Used for telemetry (Crow block tracking) and UI explanations.
+ */
+export function isComboBlockedByCrow(
+  state: GameState,
+  attacker: UnitState,
+  target: UnitState,
+): boolean {
+  if (attacker.hp <= 0 || target.hp <= 0) return false;
+  if (attacker.side === target.side) return false;
+  if (!isComboCard(attacker.cardId)) return false;
+  if (attacker.sealed > 0 || (attacker.buffSealed ?? 0) > 0) return false;
+  if (!isComboBlockedForSide(state, attacker.side)) return false;
+  const link = state.comboState?.[attacker.side];
+  if (!link) return false;
+  if (link.initiatorUid === attacker.uid) return false;
+  return link.targetUids.includes(target.uid);
+}
+
+/**
+ * True if `targetUid` is currently an alive enemy unit marked by `bySide`'s previous-turn hit/push.
+ */
+export function isComboMarkedTarget(
+  state: GameState,
+  bySide: Side,
+  targetUid: string,
+): boolean {
+  const link = state.comboState?.[bySide];
+  if (!link) return false;
+  if (!link.targetUids.includes(targetUid)) return false;
+  return aliveUnits(state, otherSide(bySide)).some((u) => u.uid === targetUid);
+}
+
+/**
+ * Returns alive units belonging to `side` that can follow up on `side`'s current combo mark
+ * (different unit from initiator, has 『連繋』, not sealed/buff-sealed, and side not combo-blocked).
+ */
+export function getComboFollowUpUnits(state: GameState, side: Side): UnitState[] {
+  const link = state.comboState?.[side];
+  if (!link || isComboBlockedForSide(state, side)) return [];
+  return aliveUnits(state, side).filter(
+    (u) =>
+      u.uid !== link.initiatorUid &&
+      isComboCard(u.cardId) &&
+      u.sealed === 0 &&
+      (u.buffSealed ?? 0) === 0,
+  );
+}
+
+/**
+ * Checks if `attacker` can strike `target` directly with its active from its current position.
+ */
+export function canUnitActiveHitTarget(
+  state: GameState,
+  attacker: UnitState,
+  target: UnitState,
+): boolean {
+  if (attacker.hp <= 0 || target.hp <= 0 || attacker.side === target.side || attacker.sealed > 0) {
+    return false;
+  }
+  const fc = frontCell(attacker);
+  switch (attacker.cardId) {
+    case 'onomatopoeia_gamer':
+    case 'crow_pigeon_turf':
+    case 'dead_button_stick':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech':
+      return target.x === fc.x && target.y === fc.y;
+    case 'forgotten_combo_finger':
+    case 'crouching_mp':
+    case 'jab_spam_man':
+      return manhattan(attacker, target) === 1;
+    case 'yukkuri_fast':
+    case 'bgm_only_listener':
+    case 'chair_scrape_sound':
+      return manhattan(attacker, target) <= 2;
+    case 'corner_freeze':
+      return target.x === attacker.x && Math.abs(target.y - attacker.y) >= 1 && Math.abs(target.y - attacker.y) <= 2;
+    case 'bad_footsies':
+      return Math.abs(target.x - attacker.x) === 2 && target.y === attacker.y + 2 * frontDir(attacker.side);
+    case 'cabinet_ashtray': {
+      const dy = (target.y - attacker.y) * frontDir(attacker.side);
+      return target.x === attacker.x && dy >= 1 && dy <= 2;
+    }
+    default:
+      return getUnitActions(state, attacker).some(
+        (a) => a.type === 'ACTIVE' && (a.targetUid === target.uid || a.secondaryTargetUid === target.uid),
+      );
+  }
 }
 
 export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
@@ -969,6 +1108,294 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       }
       break;
     }
+
+    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+    case 'onomatopoeia_gamer':
+      if (isFrontFoe) {
+        const combo = isComboTriggered(state, u, isFrontFoe);
+        const dmg = combo ? 4 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: combo
+            ? `擬音格ゲーマー【連繋】: 前に${dmg}ダメージ`
+            : `擬音格ゲーマー: 前に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'forgotten_combo_finger':
+      for (const f of adjFoes) {
+        const combo = isComboTriggered(state, u, f);
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: combo
+            ? `昔のコンボ指【連繋】: 「${getCard(f.cardId).name}」に2ダメージ＋押し出し＋移動不可`
+            : `昔のコンボ指: 「${getCard(f.cardId).name}」に1ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'yukkuri_fast':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const combo = isComboTriggered(state, u, f);
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: combo
+            ? `ゆっくり（早口）【連繋】: 「${getCard(f.cardId).name}」に3ダメージ＋自HP1回復`
+            : `ゆっくり（早口）: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'crow_pigeon_turf':
+      if (isFrontFoe) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `カラスとハト: 前に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'bgm_only_listener':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `BGMだけ聴く人: 「${getCard(f.cardId).name}」に1ダメージ＋攻撃履歴リセット`,
+        });
+      }
+      break;
+
+    case 'dead_button_stick':
+      if (isFrontFoe) {
+        const dmg = isComboCard(isFrontFoe.cardId) ? 4 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `ボタン死アケコン: 前に${dmg}ダメージ`,
+        });
+      }
+      break;
+
+    case 'crouching_mp':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `しゃがみ中P: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'corner_freeze':
+      for (const f of foes.filter(
+        (foe) => foe.x === u.x && Math.abs(foe.y - u.y) >= 1 && Math.abs(foe.y - u.y) <= 2,
+      )) {
+        const isAdj = manhattan(u, f) === 1;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: isAdj
+            ? `画面端固まり: 隣接する「${getCard(f.cardId).name}」に2ダメージ`
+            : `画面端固まり: 「${getCard(f.cardId).name}」を引き寄せ1ダメージ`,
+        });
+      }
+      break;
+
+    case 'misunderstood_okizeme':
+      for (const d of moveDestinations(state, u)) {
+        for (const f of foes) {
+          if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: d.x,
+              y: d.y,
+              label: `起き攻め誤解客突進: (${d.x + 1},${d.y + 1})から「${getCard(f.cardId).name}」に1ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'one_frame_chance':
+      if (isFrontFoe) {
+        const combo = isComboTriggered(state, u, isFrontFoe);
+        const dmg = combo ? 3 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: combo
+            ? `1フレの勝機【連繋】: 前に${dmg}ダメージ`
+            : `1フレの勝機: 前に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'jab_spam_man':
+      for (const f of adjFoes) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `弱パンチ連打: 「${getCard(f.cardId).name}」に2ダメージ`,
+        });
+      }
+      break;
+
+    case 'unblockable_claim':
+      if (isFrontFoe) {
+        const combo = isComboTriggered(state, u, isFrontFoe);
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: combo
+            ? `ガード不能連携【連繋】: 前に1ダメージ＋2マス押し出し`
+            : `ガード不能連携: 前に1ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'bad_footsies':
+      for (const dx of [-2, 2]) {
+        const x = u.x + dx;
+        const y = u.y + 2 * frontDir(u.side);
+        if (inBoard(x, y)) {
+          const f = unitAt(state, x, y);
+          if (f && f.side !== u.side) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: f.uid,
+              x: f.x,
+              y: f.y,
+              label: `距離感バグ: 「${getCard(f.cardId).name}」に2ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'failed_throw_tech':
+      if (isFrontFoe) {
+        const dmg = isFrontFoe.moveLock > 0 ? 3 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: isFrontFoe.uid,
+          x: isFrontFoe.x,
+          y: isFrontFoe.y,
+          label: `投げ抜け失敗右手: 前に${dmg}ダメージ`,
+        });
+      }
+      break;
+
+    case 'cabinet_ashtray':
+      for (const f of foes.filter((foe) => {
+        const dy = (foe.y - u.y) * frontDir(u.side);
+        return foe.x === u.x && dy >= 1 && dy <= 2;
+      })) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `対戦台の灰皿: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+
+    case 'lever_mash_time':
+      for (const ally of allies.filter((a) => a.uid !== u.uid)) {
+        const adjAfterSwap = foes.filter((f) => manhattan(ally, f) === 1);
+        if (adjAfterSwap.length === 0) {
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: ally.uid,
+            x: ally.x,
+            y: ally.y,
+            label: `レバーガチャ: 「${getCard(ally.cardId).name}」と位置入替`,
+          });
+        } else {
+          for (const foe of adjAfterSwap) {
+            acts.push({
+              type: 'ACTIVE',
+              uid: u.uid,
+              targetUid: ally.uid,
+              secondaryTargetUid: foe.uid,
+              x: ally.x,
+              y: ally.y,
+              label: `レバーガチャ: 「${getCard(ally.cardId).name}」と入替→「${getCard(foe.cardId).name}」に1ダメージ`,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'chair_scrape_sound':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `椅子を引く音: 「${getCard(f.cardId).name}」に1ダメージ＋押し出し`,
+        });
+      }
+      break;
+
+    case 'coin_stack_spectator':
+      for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: a.uid,
+          x: a.x,
+          y: a.y,
+          label: `100円玉見学勢: 「${getCard(a.cardId).name}」を2回復`,
+        });
+      }
+      break;
   }
 
   return acts;
