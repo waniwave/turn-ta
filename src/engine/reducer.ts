@@ -9,7 +9,7 @@ import type {
   UnitState,
   WinDetail,
 } from '../types.ts';
-import { getCard, getCardsForExpansions } from '../expansions/registry.ts';
+import { getCard, getCardsForExpansions, normalizeExpansionIds } from '../expansions/registry.ts';
 import { makeSeed, nextRandom } from './rng.ts';
 import {
   aliveUnits,
@@ -19,15 +19,27 @@ import {
   frontDir,
   getAllActions,
   getChougouDamageBonusAt,
+  getUnitActions,
   hasAdjacentBurntOnion,
   hasAdjacentTurmericAt,
   inBoard,
   isChougouActive,
+  isComboBlockedByCrow,
+  isComboCard,
+  isComboTriggered,
   isPassiveDisabled,
   manhattan,
+  moveDestinations,
   otherSide,
   unitAt,
 } from './rules.ts';
+
+interface TurnComboTracker {
+  initiatorUid: string;
+  initiatorCardId: string;
+  targetUids: Set<string>;
+  triggeredCombo: boolean;
+}
 
 function cloneState(state: GameState): GameState {
   return {
@@ -43,7 +55,36 @@ function cloneState(state: GameState): GameState {
     kills: { ...state.kills },
     log: [...state.log],
     lastEvents: [],
-    stats: { ...state.stats },
+    comboState: {
+      A: state.comboState?.A
+        ? { ...state.comboState.A, targetUids: [...state.comboState.A.targetUids] }
+        : null,
+      B: state.comboState?.B
+        ? { ...state.comboState.B, targetUids: [...state.comboState.B.targetUids] }
+        : null,
+    },
+    comboBlockedActive: {
+      A: Boolean(state.comboBlockedActive?.A),
+      B: Boolean(state.comboBlockedActive?.B),
+    },
+    comboBlockedNext: {
+      A: Boolean(state.comboBlockedNext?.A),
+      B: Boolean(state.comboBlockedNext?.B),
+    },
+    comboChain: {
+      A: state.comboChain?.A ?? 0,
+      B: state.comboChain?.B ?? 0,
+    },
+    stats: {
+      karaageHits: state.stats?.karaageHits ?? 0,
+      nekoHits: state.stats?.nekoHits ?? 0,
+      chougouCount: state.stats?.chougouCount ?? 0,
+      curryTransformCount: state.stats?.curryTransformCount ?? 0,
+      comboCount: state.stats?.comboCount ?? 0,
+      comboResetCount: state.stats?.comboResetCount ?? 0,
+      comboCrowBlocks: state.stats?.comboCrowBlocks ?? 0,
+      comboCounterHits: state.stats?.comboCounterHits ?? 0,
+    },
   };
 }
 
@@ -113,7 +154,7 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
   const mode = opts.mode ?? 'cpu';
   const lottery = opts.lottery ?? 'competitive';
   const killsToWin = opts.killsToWin ?? 3;
-  const expansionIds = opts.expansionIds ?? ['exp01'];
+  const expansionIds = normalizeExpansionIds(opts.expansionIds);
   let rngState = opts.seed ?? makeSeed();
 
   const [coin, nextSeed] = nextRandom(rngState);
@@ -134,8 +175,13 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
   const picksB = hasFixedCpu ? [...opts.fixedCpuPicks!] : [];
   const pickTurn: Side = hasFixedCpu ? 'A' : draftFirst;
 
-  const firstLabel = draftFirst === 'A' ? 'あなた' : 'CPU';
-  const battleFirstLabel = battleFirst === 'A' ? 'あなた' : 'CPU';
+  const labelOf = (s: Side): string => {
+    if (mode === 'online') return s === 'A' ? 'ホスト' : 'ゲスト';
+    if (mode === 'cpu') return s === 'A' ? 'あなた' : 'CPU';
+    return s;
+  };
+  const firstLabel = labelOf(draftFirst);
+  const battleFirstLabel = labelOf(battleFirst);
 
   return {
     phase: 'draft',
@@ -167,13 +213,27 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
     lastEvents: [],
     rngState,
     nextUid: 1,
-    stats: { karaageHits: 0, nekoHits: 0, chougouCount: 0, curryTransformCount: 0 },
+    comboState: { A: null, B: null },
+    comboBlockedActive: { A: false, B: false },
+    comboBlockedNext: { A: false, B: false },
+    comboChain: { A: 0, B: 0 },
+    stats: {
+      karaageHits: 0,
+      nekoHits: 0,
+      chougouCount: 0,
+      curryTransformCount: 0,
+      comboCount: 0,
+      comboResetCount: 0,
+      comboCrowBlocks: 0,
+      comboCounterHits: 0,
+    },
   };
 }
 
 // ===== Internal helpers operating on a fresh cloned nextState =====
 
 function sideName(state: GameState, side: Side): string {
+  if (state.mode === 'online') return side === 'A' ? 'ホスト' : 'ゲスト';
   if (state.mode === 'cpu') return side === 'A' ? 'あなた' : 'CPU';
   return side;
 }
@@ -192,7 +252,13 @@ function applyDamage(
   u: UnitState,
   amount: number,
   source: string,
-  opts: { passive?: boolean; aoe?: boolean; bySide?: Side; isErosion?: boolean } = {},
+  opts: {
+    passive?: boolean;
+    aoe?: boolean;
+    bySide?: Side;
+    isErosion?: boolean;
+    comboTracker?: TurnComboTracker | null;
+  } = {},
 ): number {
   if (u.hp <= 0 || amount <= 0) return 0;
   if (opts.passive || opts.aoe) {
@@ -230,6 +296,7 @@ function applyDamage(
       return 0;
     }
   }
+  const crowPassiveReady = u.cardId === 'crow_pigeon_turf' && !isPassiveDisabled(u);
   u.hp -= finalAmount;
   const destroyed = u.hp <= 0;
   st.log.push(
@@ -245,6 +312,22 @@ function applyDamage(
     x: u.x,
     y: u.y,
   });
+  if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
+    opts.comboTracker.targetUids.add(u.uid);
+  }
+  if (crowPassiveReady) {
+    const enemySide = otherSide(u.side);
+    st.comboBlockedNext[enemySide] = true;
+    st.log.push(`「カラスとハトの縄張り争い」割り込み！次の相手手番、敵の『連繋』は発動しない`);
+    st.lastEvents.push({
+      type: 'passive_trigger',
+      uid: u.uid,
+      side: u.side,
+      cardId: u.cardId,
+      cardName: getCard(u.cardId).name,
+      effectName: '連繋割り込み（次手番封じ）',
+    });
+  }
   if (destroyed) {
     st.log.push(`「${unitDisplayName(u)}」破壊`);
     if (opts.bySide) {
@@ -314,6 +397,8 @@ function pushUnit(
   dx: number,
   dy: number,
   kind: 'push' | 'pull' = 'push',
+  comboTracker?: TurnComboTracker | null,
+  bySide?: Side,
 ): boolean {
   const nx = u.x + dx;
   const ny = u.y + dy;
@@ -336,6 +421,9 @@ function pushUnit(
       toY: ny,
       kind,
     });
+    if (kind === 'push' && comboTracker && bySide && u.side !== bySide) {
+      comboTracker.targetUids.add(u.uid);
+    }
     return true;
   }
   return false;
@@ -439,7 +527,14 @@ function emitActiveUse(
   u: UnitState,
   effectName: string,
   kind: ActiveEffectKind,
-  opts: { targetUid?: string; toX?: number; toY?: number; chougou?: boolean } = {},
+  opts: {
+    targetUid?: string;
+    toX?: number;
+    toY?: number;
+    chougou?: boolean;
+    combo?: boolean;
+    comboCount?: number;
+  } = {},
 ): void {
   const card = getCard(u.cardId);
   st.lastEvents.push({
@@ -457,13 +552,92 @@ function emitActiveUse(
     isThreat: !!card.threat,
     kind,
     chougou: opts.chougou,
+    combo: opts.combo,
+    comboCount: opts.comboCount,
   });
 }
 
-function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACTIVE' }>): void {
+/**
+ * Resolves 『連繋』 trigger telemetry, hit counter, combo_trigger event, and
+ * Crouching Medium Punch (#7) counter-passive check (before damage is applied,
+ * so trade-KO counters fire reliably as long as #7 is not sealed/buff-sealed).
+ */
+function resolveComboActivation(
+  st: GameState,
+  u: UnitState,
+  target: UnitState,
+  bonusText: string,
+  tracker: TurnComboTracker,
+): { triggered: boolean; comboCount: number; counterUnit: UnitState | null } {
+  if (isComboBlockedByCrow(st, u, target)) {
+    st.stats.comboCrowBlocks++;
+    st.log.push(`カラスとハトの割り込みにより「${unitDisplayName(u)}」の『連繋』が不発！`);
+    return { triggered: false, comboCount: 0, counterUnit: null };
+  }
+  if (!isComboTriggered(st, u, target)) {
+    return { triggered: false, comboCount: 0, counterUnit: null };
+  }
+  st.stats.comboCount++;
+  const nextCount = Math.max(2, (st.comboChain[u.side] || 1) + 1);
+  st.comboChain[u.side] = nextCount;
+  tracker.triggeredCombo = true;
+  st.log.push(`【連繋 ${nextCount}HIT!】「${unitDisplayName(u)}」の追撃（${bonusText}）`);
+  st.lastEvents.push({
+    type: 'combo_trigger',
+    uid: u.uid,
+    side: u.side,
+    cardId: u.cardId,
+    cardName: unitDisplayName(u),
+    targetUid: target.uid,
+    targetX: target.x,
+    targetY: target.y,
+    comboCount: nextCount,
+    bonusText,
+  });
+  const counterUnit =
+    target.cardId === 'crouching_mp' && !isPassiveDisabled(target) ? target : null;
+  return { triggered: true, comboCount: nextCount, counterUnit };
+}
+
+function applyCrouchingMpCounter(
+  st: GameState,
+  attacker: UnitState,
+  counterUnit: UnitState | null,
+): void {
+  if (!counterUnit || attacker.hp <= 0) return;
+  st.stats.comboCounterHits++;
+  st.log.push(
+    `「昇竜拳を出そうとしてしゃがみ中P」が『連繋』に暴れ反撃！「${unitDisplayName(attacker)}」に2ダメージ返し`,
+  );
+  st.lastEvents.push({
+    type: 'passive_trigger',
+    uid: counterUnit.uid,
+    side: counterUnit.side,
+    cardId: counterUnit.cardId,
+    cardName: getCard(counterUnit.cardId).name,
+    effectName: '連繋反撃（2ダメ返し）',
+  });
+  applyDamage(st, attacker, 2, '昇竜拳を出そうとしてしゃがみ中P（反撃）', {
+    passive: true,
+    bySide: counterUnit.side,
+  });
+}
+
+function executeActive(
+  st: GameState,
+  action: Extract<BattleAction, { type: 'ACTIVE' }>,
+): TurnComboTracker | null {
   const u = findUnit(st, action.uid);
-  if (!u || u.sealed > 0) return;
+  if (!u || u.sealed > 0) return null;
   const target = findUnit(st, action.targetUid);
+  const secondaryTarget = findUnit(st, action.secondaryTargetUid);
+  const eventStartIdx = st.lastEvents.length;
+  const tracker: TurnComboTracker = {
+    initiatorUid: u.uid,
+    initiatorCardId: u.cardId,
+    targetUids: new Set<string>(),
+    triggeredCombo: false,
+  };
 
   switch (u.cardId) {
     case 'maap':
@@ -1238,7 +1412,416 @@ function executeActive(st: GameState, action: Extract<BattleAction, { type: 'ACT
         applyDamage(st, target, dmg, '辛さレベル100を頼んで無言になる男', { bySide: u.side });
       }
       break;
+
+    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+    case 'onomatopoeia_gamer':
+      if (target && target.side !== u.side) {
+        const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計4）', tracker);
+        const dmg = comboRes.triggered ? 4 : 2;
+        emitActiveUse(
+          st,
+          u,
+          comboRes.triggered ? `連繋・擬音フィニッシュ（${dmg}ダメ）` : '擬音強打（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            combo: comboRes.triggered,
+            comboCount: comboRes.comboCount || undefined,
+          },
+        );
+        applyDamage(st, target, dmg, '擬音しか言わない格ゲーマー', { bySide: u.side });
+        if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+      }
+      break;
+
+    case 'forgotten_combo_finger':
+      if (target && target.side !== u.side) {
+        const comboRes = resolveComboActivation(st, u, target, '+1ダメ＋移動不可', tracker);
+        const dmg = comboRes.triggered ? 2 : 1;
+        emitActiveUse(
+          st,
+          u,
+          comboRes.triggered
+            ? '連繋・記憶違いコンボ（2ダメ＋押出＋縛）'
+            : '手癖突き（1ダメ＋押出）',
+          'push',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            combo: comboRes.triggered,
+            comboCount: comboRes.comboCount || undefined,
+          },
+        );
+        applyDamage(st, target, dmg, '昔のコンボを覚えていない指', { bySide: u.side });
+        if (target.hp > 0) {
+          const dx = Math.sign(target.x - u.x);
+          const dy = Math.sign(target.y - u.y);
+          pushUnit(st, target, dx, dy, 'push');
+          if (comboRes.triggered && target.hp > 0) {
+            target.moveLock = 2;
+            st.lastEvents.push({ type: 'status', uid: target.uid, status: 'moveLock' });
+          }
+        }
+        if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+      }
+      break;
+
+    case 'yukkuri_fast':
+      if (target && target.side !== u.side) {
+        const comboRes = resolveComboActivation(st, u, target, '+1ダメ＋自HP1回復', tracker);
+        const dmg = comboRes.triggered ? 3 : 2;
+        emitActiveUse(
+          st,
+          u,
+          comboRes.triggered ? '連繋・早口解説（3ダメ＋自1回復）' : '早口弾幕（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            combo: comboRes.triggered,
+            comboCount: comboRes.comboCount || undefined,
+          },
+        );
+        applyDamage(st, target, dmg, 'ゆっくりしていってね（早口）', { bySide: u.side });
+        if (comboRes.triggered) {
+          applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+          if (u.hp > 0) {
+            const before = u.hp;
+            u.hp = Math.min(u.maxhp, u.hp + 1);
+            const healed = u.hp - before;
+            if (healed > 0) {
+              st.log.push(`「${unitDisplayName(u)}」回復 残HP${u.hp}`);
+              st.lastEvents.push({
+                type: 'heal',
+                uid: u.uid,
+                cardId: u.cardId,
+                amount: healed,
+                x: u.x,
+                y: u.y,
+              });
+            }
+          }
+        }
+      }
+      break;
+
+    case 'crow_pigeon_turf':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '縄張り一撃（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, 'カラスとハトの縄張り争い', { bySide: u.side });
+      }
+      break;
+
+    case 'bgm_only_listener':
+      if (target && target.side !== u.side) {
+        const opp = otherSide(u.side);
+        const hadHistory = st.comboState[opp] !== null;
+        emitActiveUse(
+          st,
+          u,
+          hadHistory ? 'BGMカット（1ダメ＋連繋履歴リセット）' : 'BGM鑑賞（1ダメ＋履歴リセット）',
+          'seal',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, 1, '格ゲーのBGMだけ聴く人', { bySide: u.side });
+        st.comboState[opp] = null;
+        st.comboChain[opp] = 0;
+        if (hadHistory) {
+          st.stats.comboResetCount++;
+          st.log.push(`「格ゲーのBGMだけ聴く人」が相手の攻撃履歴をリセット！（連繋不発）`);
+        }
+        st.lastEvents.push({
+          type: 'combo_reset',
+          uid: u.uid,
+          side: u.side,
+          clearedSide: opp,
+          hadHistory,
+        });
+      }
+      break;
+
+    case 'dead_button_stick':
+      if (target && target.side !== u.side) {
+        const isSpecial = isComboCard(target.cardId);
+        const dmg = isSpecial ? 4 : 2;
+        emitActiveUse(
+          st,
+          u,
+          isSpecial ? '連繋持ち特効（4ダメ）' : '不発ボタン打ち（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, 'アケコンのボタンが1個死んでる', { bySide: u.side });
+      }
+      break;
+
+    case 'crouching_mp':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, 'しゃがみ中P（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, '昇竜拳を出そうとしてしゃがみ中P', { bySide: u.side });
+      }
+      break;
+
+    case 'corner_freeze':
+      if (target && target.side !== u.side) {
+        const isAdj = manhattan(u, target) === 1;
+        const dmg = isAdj ? 2 : 1;
+        emitActiveUse(
+          st,
+          u,
+          isAdj ? '画面端固め（隣接2ダメ）' : '画面端引き寄せ（引寄＋1ダメ）',
+          isAdj ? 'attack' : 'pull',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, '画面端で固まるだけの時間', { bySide: u.side });
+        if (target.hp > 0 && !isAdj) {
+          pushUnit(st, target, 0, target.y < u.y ? 1 : -1, 'pull');
+        }
+      }
+      break;
+
+    case 'misunderstood_okizeme':
+      if (action.x !== undefined && action.y !== undefined && target && target.side !== u.side) {
+        emitActiveUse(st, u, '誤解起き攻め突進（移動＋1ダメ）', 'rush', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        moveUnitTo(st, u, action.x, action.y);
+        if (u.hp > 0) {
+          applyDamage(st, target, 1, '起き攻めの概念を誤解している客', { bySide: u.side });
+        }
+      }
+      break;
+
+    case 'one_frame_chance':
+      if (target && target.side !== u.side) {
+        const comboRes = resolveComboActivation(st, u, target, '+1ダメ（計3）', tracker);
+        const dmg = comboRes.triggered ? 3 : 2;
+        emitActiveUse(
+          st,
+          u,
+          comboRes.triggered ? '連繋・1フレ確定反撃（3ダメ）' : '1フレの一撃（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            combo: comboRes.triggered,
+            comboCount: comboRes.comboCount || undefined,
+          },
+        );
+        applyDamage(st, target, dmg, '1フレームだけ見えた勝機', { bySide: u.side });
+        if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+      }
+      break;
+
+    case 'jab_spam_man':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '弱パンチ連打（2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, '弱パンチ連打で勝つ男', { bySide: u.side });
+      }
+      break;
+
+    case 'unblockable_claim':
+      if (target && target.side !== u.side) {
+        const comboRes = resolveComboActivation(st, u, target, '追加1マス押出（計2マス）', tracker);
+        emitActiveUse(
+          st,
+          u,
+          comboRes.triggered
+            ? '連繋・ガード不能（自称）（1ダメ＋2マス押出）'
+            : 'ガード不能（自称）（1ダメ＋押出）',
+          'push',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+            combo: comboRes.triggered,
+            comboCount: comboRes.comboCount || undefined,
+          },
+        );
+        applyDamage(st, target, 1, 'ガード不能連携（自称）', { bySide: u.side });
+        if (target.hp > 0) {
+          const moved1 = pushUnit(st, target, 0, frontDir(u.side), 'push');
+          if (comboRes.triggered && moved1 && target.hp > 0) {
+            pushUnit(st, target, 0, frontDir(u.side), 'push');
+          }
+        }
+        if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
+      }
+      break;
+
+    case 'bad_footsies':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, 'バグ差し合い（斜め前2マス2ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 2, '差し合いの距離感がバグってる人', { bySide: u.side });
+      }
+      break;
+
+    case 'failed_throw_tech':
+      if (target && target.side !== u.side) {
+        const isSpecial = target.moveLock > 0;
+        const dmg = isSpecial ? 3 : 2;
+        emitActiveUse(
+          st,
+          u,
+          isSpecial ? '拘束特効（3ダメ）' : '投げ抜け右手（2ダメ）',
+          'attack',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        applyDamage(st, target, dmg, '投げ抜けに失敗した右手', { bySide: u.side });
+      }
+      break;
+
+    case 'cabinet_ashtray':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '灰皿越し牽制（1ダメ）', 'attack', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 1, '対戦台の灰皿', { bySide: u.side });
+      }
+      break;
+
+    case 'lever_mash_time':
+      if (target && target.side === u.side && target.uid !== u.uid) {
+        emitActiveUse(
+          st,
+          u,
+          secondaryTarget ? 'レバーガチャ入替（位置入替＋隣接1ダメ）' : 'レバーガチャ入替（味方位置入替）',
+          'swap',
+          {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          },
+        );
+        const ux = u.x;
+        const uy = u.y;
+        const tx = target.x;
+        const ty = target.y;
+        u.x = tx;
+        u.y = ty;
+        target.x = ux;
+        target.y = uy;
+        st.lastEvents.push({
+          type: 'swap',
+          uidA: u.uid,
+          uidB: target.uid,
+          ax: u.x,
+          ay: u.y,
+          bx: target.x,
+          by: target.y,
+        });
+        checkTrap(st, u);
+        checkTrap(st, target);
+        if (u.hp > 0 && secondaryTarget && secondaryTarget.hp > 0 && secondaryTarget.side !== u.side) {
+          if (manhattan(u, secondaryTarget) === 1) {
+            applyDamage(st, secondaryTarget, 1, 'レバーをガチャガチャするだけの時間', {
+              bySide: u.side,
+            });
+          }
+        }
+      }
+      break;
+
+    case 'chair_scrape_sound':
+      if (target && target.side !== u.side) {
+        emitActiveUse(st, u, '椅子引き衝撃（1ダメ＋押出）', 'push', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        applyDamage(st, target, 1, '負けたあとに椅子を引く音', { bySide: u.side });
+        if (target.hp > 0) {
+          const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+          const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+          pushUnit(st, target, dx, dy, 'push');
+        }
+      }
+      break;
+
+    case 'coin_stack_spectator':
+      if (target && target.side === u.side && target.uid !== u.uid) {
+        emitActiveUse(st, u, '100円玉応援（味方2回復）', 'heal', {
+          targetUid: target.uid,
+          toX: target.x,
+          toY: target.y,
+        });
+        const before = target.hp;
+        target.hp = Math.min(target.maxhp, target.hp + 2);
+        const healed = target.hp - before;
+        st.log.push(`「${unitDisplayName(target)}」回復 残HP${target.hp}`);
+        if (healed > 0) {
+          st.lastEvents.push({
+            type: 'heal',
+            uid: target.uid,
+            cardId: target.cardId,
+            amount: healed,
+            x: target.x,
+            y: target.y,
+          });
+        }
+      }
+      break;
   }
+
+  // Record every enemy unit damaged or pushed by this unit's active for 『連繋』
+  const enemySide = otherSide(u.side);
+  for (let i = eventStartIdx; i < st.lastEvents.length; i++) {
+    const ev = st.lastEvents[i];
+    if (ev.type === 'damage' && ev.amount > 0) {
+      if (ev.source === 'ゆ虐の檻' || ev.source === '給食のカレーのにおいがする廊下') continue;
+      const victim = st.units.find((x) => x.uid === ev.uid);
+      if (victim && victim.side === enemySide) {
+        tracker.targetUids.add(victim.uid);
+      }
+    } else if (ev.type === 'push' && ev.kind === 'push') {
+      const victim = st.units.find((x) => x.uid === ev.uid);
+      if (victim && victim.side === enemySide) {
+        tracker.targetUids.add(victim.uid);
+      }
+    }
+  }
+  return tracker;
 }
 
 /**
@@ -1347,10 +1930,64 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   // Battle actions
   if (state.phase !== 'battle' || state.winner || !state.turnSide) return state;
 
+  const currentSide = state.turnSide;
+
+  // Validate battle action legality before mutating cloned state
+  if (action.type === 'MOVE') {
+    const origUnit = findUnit(state, action.uid);
+    if (!origUnit || origUnit.side !== currentSide) return state;
+    const legalMoves = moveDestinations(state, origUnit);
+    if (!legalMoves.some((d) => d.x === action.x && d.y === action.y)) {
+      return state;
+    }
+  } else if (action.type === 'ACTIVE') {
+    const origUnit = findUnit(state, action.uid);
+    if (!origUnit || origUnit.side !== currentSide) return state;
+    const legalActives = getUnitActions(state, origUnit).filter(
+      (a): a is Extract<BattleAction, { type: 'ACTIVE' }> => a.type === 'ACTIVE',
+    );
+    const matchesLegal = legalActives.some((a) => {
+      if (a.uid !== action.uid) return false;
+      if ((a.targetUid ?? undefined) !== (action.targetUid ?? undefined)) return false;
+      if ((a.secondaryTargetUid ?? undefined) !== (action.secondaryTargetUid ?? undefined)) return false;
+      if (a.targetUid === undefined) {
+        // Cell-targeted or self-targeted active (e.g. traps, charge, turmeric_rice self-transform)
+        if (action.x !== undefined && a.x !== action.x) return false;
+        if (action.y !== undefined && a.y !== action.y) return false;
+        if (a.x !== undefined && action.x === undefined && origUnit.cardId !== 'ham' && origUnit.cardId !== 'turmeric_rice') {
+          return false;
+        }
+      } else {
+        // Rush cards (neko, empty_retort, misunderstood_okizeme) require exact move destination (x, y)
+        if (
+          origUnit.cardId === 'neko' ||
+          origUnit.cardId === 'empty_retort' ||
+          origUnit.cardId === 'misunderstood_okizeme'
+        ) {
+          if (a.x !== action.x || a.y !== action.y) return false;
+        } else {
+          if (action.x !== undefined && a.x !== undefined && a.x !== action.x) return false;
+          if (action.y !== undefined && a.y !== undefined && a.y !== action.y) return false;
+        }
+      }
+      return true;
+    });
+    if (!matchesLegal) return state;
+  } else if (action.type === 'PASS') {
+    if (action.forced) {
+      const allActs = getAllActions(state, currentSide);
+      const isTrulyForced =
+        allActs.length === 1 && allActs[0].type === 'PASS' && Boolean(allActs[0].forced);
+      if (!isTrulyForced) return state;
+    } else if (state.passes[currentSide] >= 2) {
+      return state;
+    }
+  }
+
   const st = cloneState(state);
-  const currentSide = st.turnSide!;
   st.log.push(`[R${st.round} ${sideName(st, currentSide)}] ${action.label}`);
 
+  let turnComboTracker: TurnComboTracker | null = null;
   if (action.type === 'MOVE') {
     const u = findUnit(st, action.uid);
     if (!u || u.side !== currentSide) return state;
@@ -1358,7 +1995,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   } else if (action.type === 'ACTIVE') {
     const u = findUnit(st, action.uid);
     if (!u || u.side !== currentSide) return state;
-    executeActive(st, action);
+    turnComboTracker = executeActive(st, action);
   } else if (action.type === 'DEPLOY') {
     const reserveId = st.reserve[currentSide];
     const expectedY = backRow(currentSide);
@@ -1382,8 +2019,10 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       maxhp: card.hp,
       charged: false,
       sealed: 0,
+      buffSealed: 0,
       moveLock: 0,
       centerCount: 0,
+      isCurry: false,
     };
     st.units.push(deployedUnit);
     st.reserve[currentSide] = null;
@@ -1411,6 +2050,29 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   }
 
   st.turnCount++;
+
+  // Update complete-information 『連繋』 state for the side that just acted
+  const survivingTargets = turnComboTracker
+    ? [...turnComboTracker.targetUids].filter((uid) =>
+        st.units.some((u) => u.uid === uid && u.hp > 0),
+      )
+    : [];
+  if (turnComboTracker && survivingTargets.length > 0) {
+    st.comboState[currentSide] = {
+      initiatorUid: turnComboTracker.initiatorUid,
+      initiatorCardId: turnComboTracker.initiatorCardId,
+      targetUids: survivingTargets,
+      turnCount: st.turnCount,
+    };
+    if (!turnComboTracker.triggeredCombo) {
+      st.comboChain[currentSide] = 1;
+    }
+  } else {
+    st.comboState[currentSide] = null;
+    st.comboChain[currentSide] = 0;
+  }
+  st.comboBlockedActive[currentSide] = false;
+
   if (checkWin(st)) return st;
 
   // 佐々木強さ議論スレ: count at end of OWN turn (symmetric for 1st/2nd player)
@@ -1462,6 +2124,8 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
 
   // Switch turn and tick down status effects for the incoming player
   st.turnSide = otherSide(currentSide);
+  st.comboBlockedActive[st.turnSide] = st.comboBlockedNext[st.turnSide];
+  st.comboBlockedNext[st.turnSide] = false;
   for (const u of aliveUnits(st, st.turnSide)) {
     if (u.sealed > 0) u.sealed--;
     if (u.buffSealed && u.buffSealed > 0) u.buffSealed--;
@@ -1479,6 +2143,42 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   }
 
   return st;
+}
+
+/**
+ * Turn-owner-checked reducer for online / multiplayer action validation.
+ * Rejects any action submitted out of turn or for the wrong side.
+ */
+export function reduceGameForSide(
+  state: GameState,
+  action: GameAction,
+  actorSide: Side,
+): GameState {
+  if (state.phase === 'draft') {
+    if (action.type !== 'DRAFT_PICK' || state.pickTurn !== actorSide) return state;
+    return reduceGame(state, action);
+  }
+  if (state.phase === 'place') {
+    if (
+      action.type !== 'COMMIT_PLACEMENT' ||
+      state.placeTurn !== actorSide ||
+      action.side !== actorSide
+    ) {
+      return state;
+    }
+    return reduceGame(state, action);
+  }
+  if (state.phase === 'battle') {
+    if (
+      state.turnSide !== actorSide ||
+      action.type === 'DRAFT_PICK' ||
+      action.type === 'COMMIT_PLACEMENT'
+    ) {
+      return state;
+    }
+    return reduceGame(state, action);
+  }
+  return state;
 }
 
 export { getAllActions };
