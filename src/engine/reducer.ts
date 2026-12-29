@@ -4,6 +4,7 @@ import type {
   GameAction,
   GameState,
   LotteryMode,
+  MatchFormatConfig,
   NewGameOptions,
   Side,
   UnitState,
@@ -14,24 +15,33 @@ import { makeSeed, nextRandom } from './rng.ts';
 import {
   aliveUnits,
   backRow,
-  CENTER_ROW,
   erosionDamageAt,
+  erosionLevelAt,
   frontDir,
   getAllActions,
+  getCenterRow,
   getChougouDamageBonusAt,
+  getExp02RulesVersion,
+  getExp03RulesVersion,
+  getMatchFormat,
+  getReserveCards,
   getUnitActions,
   hasAdjacentBurntOnion,
   hasAdjacentTurmericAt,
   inBoard,
   isChougouActive,
+  isChougouActiveAt,
   isChougouCard,
   isComboBlockedByCrow,
   isComboCard,
+  isComboMarkedTarget,
   isComboTriggered,
+  isErosionMilestoneRound,
   isPassiveDisabled,
   manhattan,
   moveDestinations,
   otherSide,
+  STANDARD_FORMAT,
   unitAt,
 } from './rules.ts';
 
@@ -51,6 +61,9 @@ function cloneState(state: GameState): GameState {
     pool: [...state.pool],
     picks: { A: [...state.picks.A], B: [...state.picks.B] },
     reserve: { ...state.reserve },
+    reserves: state.reserves
+      ? { A: [...state.reserves.A], B: [...state.reserves.B] }
+      : undefined,
     units: state.units.map((u) => ({ ...u })),
     traps: state.traps.map((t) => ({ ...t })),
     passes: { ...state.passes },
@@ -94,6 +107,7 @@ function makePool(
   expansionIds: string[],
   lottery: LotteryMode,
   seed: number,
+  format: MatchFormatConfig = STANDARD_FORMAT,
 ): { pool: string[]; rngState: number } {
   const cards = getCardsForExpansions(expansionIds);
   let rngState = seed;
@@ -104,6 +118,7 @@ function makePool(
   };
 
   let pool: string[] = [];
+  let attempts = 0;
   do {
     // Fisher-Yates shuffle for uniform unbiased draw
     const copy = cards.map((c) => c.id);
@@ -113,12 +128,19 @@ function makePool(
       copy[i] = copy[j];
       copy[j] = tmp;
     }
-    pool = copy.slice(0, 9);
-  } while (lottery === 'competitive' && pool.filter((id) => getCard(id).threat).length > 2);
+    pool = copy.slice(0, Math.min(format.poolSize, copy.length));
+    attempts++;
+  } while (
+    attempts < 200 &&
+    lottery === 'competitive' &&
+    pool.filter((id) => getCard(id).threat).length > format.maxThreatsInPool
+  );
 
   if (lottery === 'competitive') {
     const threats = cards.filter((c) => c.threat && pool.includes(c.id));
-    let budget = threats.length === 0 ? 0 : threats.length === 1 ? 2 : 3;
+    const budgets = format.counterBudgetByThreats;
+    let budget =
+      budgets[threats.length] ?? budgets[budgets.length - 1] ?? 0;
     const isExp01Only = expansionIds.length === 1 && expansionIds[0] === 'exp01';
     for (const t of threats) {
       if (budget <= 0) break;
@@ -135,7 +157,7 @@ function makePool(
       }
       let have = counters.filter((id) => pool.includes(id)).length;
       for (const cid of counters) {
-        if (have >= 2 || budget <= 0) break;
+        if (have >= format.countersPerThreat || budget <= 0) break;
         if (pool.includes(cid)) continue;
         const removable = pool.filter(
           (id) => !getCard(id).threat && !(getCard(id).counters || []).length,
@@ -155,7 +177,8 @@ function makePool(
 export function createInitialState(opts: NewGameOptions = {}): GameState {
   const mode = opts.mode ?? 'cpu';
   const lottery = opts.lottery ?? 'competitive';
-  const killsToWin = opts.killsToWin ?? 3;
+  const format = opts.format ?? STANDARD_FORMAT;
+  const killsToWin = opts.killsToWin ?? format.killsToWin;
   const expansionIds = normalizeExpansionIds(opts.expansionIds);
   let rngState = opts.seed ?? makeSeed();
 
@@ -165,15 +188,17 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
   const draftFirst: Side = otherSide(battleFirst);
 
   let pool: string[];
-  if (opts.fixedPool && opts.fixedPool.length === 9) {
+  if (opts.fixedPool && opts.fixedPool.length === format.poolSize) {
     pool = [...opts.fixedPool];
   } else {
-    const poolRes = makePool(expansionIds, lottery, rngState);
+    const poolRes = makePool(expansionIds, lottery, rngState, format);
     pool = poolRes.pool;
     rngState = poolRes.rngState;
   }
 
-  const hasFixedCpu = Boolean(opts.fixedCpuPicks && opts.fixedCpuPicks.length === 3);
+  const hasFixedCpu = Boolean(
+    opts.fixedCpuPicks && opts.fixedCpuPicks.length === format.picksPerSide,
+  );
   const picksB = hasFixedCpu ? [...opts.fixedCpuPicks!] : [];
   const pickTurn: Side = hasFixedCpu ? 'A' : draftFirst;
 
@@ -190,6 +215,7 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
     mode,
     lottery,
     killsToWin,
+    format,
     expansionIds,
     initialPool: [...pool],
     pool: [...pool],
@@ -199,6 +225,7 @@ export function createInitialState(opts: NewGameOptions = {}): GameState {
     battleFirst,
     placeTurn: null,
     reserve: { A: null, B: null },
+    reserves: { A: [], B: [] },
     units: [],
     traps: [],
     turnSide: null,
@@ -275,10 +302,20 @@ function applyDamage(
       return 0;
     }
   }
-  const finalAmount = amount;
-  // v0.3: 鍋の底で焦げた玉ねぎ reflect passive (adjacent ally hit by non-erosion reflects 1 dmg to attacker)
+  const exp02Ver = getExp02RulesVersion(st);
+  const exp03Ver = getExp03RulesVersion(st);
+  // exp02 v0.2: 鍋の底で焦げた玉ねぎ reduces adjacent ally non-erosion damage by 1 (no reflect)
+  let finalAmount = amount;
+  if (exp02Ver === 'v0.2' && !opts.isErosion && hasAdjacentBurntOnion(st, u)) {
+    finalAmount = Math.max(0, finalAmount - 1);
+    if (finalAmount === 0) {
+      st.log.push(`「鍋の底で焦げた玉ねぎ」が「${unitDisplayName(u)}」のダメージを軽減した`);
+      return 0;
+    }
+  }
+  // v0.3+: 鍋の底で焦げた玉ねぎ reflect passive (adjacent ally hit by non-erosion reflects 1 dmg to attacker)
   const reflectOnion =
-    !opts.isErosion && !opts.isReflect && opts.attackerUid
+    exp02Ver !== 'v0.2' && !opts.isErosion && !opts.isReflect && opts.attackerUid
       ? aliveUnits(st, u.side).find(
           (a) =>
             a.uid !== u.uid &&
@@ -303,6 +340,18 @@ function applyDamage(
     x: u.x,
     y: u.y,
   });
+  // exp03 v0.1: Crow & Pigeon Turf passive blocks enemy combo on their next turn when damaged
+  if (
+    exp03Ver === 'v0.1' &&
+    u.cardId === 'crow_pigeon_turf' &&
+    !isPassiveDisabled(u) &&
+    !opts.isErosion &&
+    opts.bySide &&
+    opts.bySide !== u.side
+  ) {
+    st.comboBlockedNext[opts.bySide] = true;
+    st.stats.comboCrowBlocks++;
+  }
   if (opts.comboTracker && opts.bySide && u.side !== opts.bySide) {
     opts.comboTracker.targetUids.add(u.uid);
   }
@@ -403,7 +452,7 @@ function pushUnit(
 ): boolean {
   const nx = u.x + dx;
   const ny = u.y + dy;
-  if (inBoard(nx, ny) && !unitAt(st, nx, ny)) {
+  if (inBoard(nx, ny, getMatchFormat(st)) && !unitAt(st, nx, ny)) {
     const fromX = u.x;
     const fromY = u.y;
     moveUnitTo(st, u, nx, ny, false);
@@ -480,12 +529,14 @@ function checkWin(st: GameState, causeHint?: 'erosion'): boolean {
 }
 
 function executeEndRound(st: GameState): void {
+  const fmt = getMatchFormat(st);
+  const centerRow = getCenterRow(st);
   // ター角 passive
   for (const u of aliveUnits(st).filter(
     (a) => a.cardId === 'taakaku' && !isPassiveDisabled(a),
   )) {
     const centerFoes = aliveUnits(st, otherSide(u.side)).filter(
-      (foe) => foe.y === CENTER_ROW,
+      (foe) => foe.y === centerRow,
     );
     if (centerFoes.length > 0) {
       st.lastEvents.push({
@@ -504,7 +555,7 @@ function executeEndRound(st: GameState): void {
 
   // 侵食（両者同時裁定）
   const targets = aliveUnits(st)
-    .map((u) => ({ u, d: erosionDamageAt(st.round, u.x, u.y) }))
+    .map((u) => ({ u, d: erosionDamageAt(st.round, u.x, u.y, fmt) }))
     .filter((t) => t.d > 0);
 
   if (targets.length > 0) {
@@ -517,7 +568,7 @@ function executeEndRound(st: GameState): void {
     st.lastEvents.push({
       type: 'erosion_tick',
       round: st.round,
-      level: st.round >= 18 ? 2 : 1,
+      level: erosionLevelAt(st.round, fmt) === 2 ? 2 : 1,
       damagedUids,
     });
   }
@@ -899,7 +950,7 @@ function executeActive(
     case 'ori':
       if (action.x !== undefined && action.y !== undefined) {
         if (
-          inBoard(action.x, action.y) &&
+          inBoard(action.x, action.y, getMatchFormat(st)) &&
           !unitAt(st, action.x, action.y) &&
           !st.traps.some((t) => t.x === action.x && t.y === action.y)
         ) {
@@ -1077,18 +1128,49 @@ function executeActive(
       break;
 
     case 'spicy_thali': {
-      if (target && target.side !== u.side) {
-        const chougou = isChougouActive(st, u);
-        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+      const exp02Ver = getExp02RulesVersion(st);
+      const chougou = isChougouActive(st, u);
+      const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+      if (exp02Ver === 'v0.2') {
+        if (chougou) {
+          const fcY = u.y + frontDir(u.side);
+          const hits = aliveUnits(st, otherSide(u.side)).filter(
+            (f) => f.y === fcY && Math.abs(f.x - u.x) <= 1,
+          );
+          if (hits.length > 0) {
+            st.stats.chougouCount++;
+            const dmg = 3 + bonus;
+            emitActiveUse(st, u, `調合・前横3マス焼き（${dmg}ダメ）`, 'aoe', {
+              targetUid: target?.uid ?? hits[0].uid,
+              toX: u.x,
+              toY: fcY,
+              chougou: true,
+            });
+            for (const f of hits) {
+              dealActiveDamage(f, dmg, '激辛ターリー（調合前横3マス）', { aoe: true });
+            }
+          }
+        } else if (target && target.side !== u.side) {
+          emitActiveUse(st, u, '激辛スパイス撃（2ダメ）', 'attack', {
+            targetUid: target.uid,
+            toX: target.x,
+            toY: target.y,
+          });
+          dealActiveDamage(target, 2, '激辛ターリー');
+        }
+      } else if (target && target.side !== u.side) {
         if (chougou) {
           const targetRow = target.y;
           const hits = aliveUnits(st, otherSide(u.side)).filter((f) => f.y === targetRow);
           st.stats.chougouCount++;
-          const dmg = 2 + bonus;
+          const mainDmg = (exp02Ver === 'v0.3' ? 3 : 2) + bonus;
+          const subDmg = 2 + bonus;
           emitActiveUse(
             st,
             u,
-            `調合・横列焼き（一律${dmg}ダメ）`,
+            exp02Ver === 'v0.3'
+              ? `調合・横列焼き（主${mainDmg}/他${subDmg}ダメ）`
+              : `調合・横列焼き（一律${subDmg}ダメ）`,
             'aoe',
             {
               targetUid: target.uid,
@@ -1098,7 +1180,8 @@ function executeActive(
             },
           );
           for (const f of hits) {
-            dealActiveDamage(f, dmg, '激辛ターリー（調合横列焼き）', { aoe: true });
+            const d = f.uid === target.uid ? mainDmg : subDmg;
+            dealActiveDamage(f, d, '激辛ターリー（調合横列焼き）', { aoe: true });
           }
         } else {
           emitActiveUse(st, u, '激辛スパイス撃（2ダメ）', 'attack', {
@@ -1139,10 +1222,14 @@ function executeActive(
 
     case 'fukujinzuke':
       if (target && target.side !== u.side) {
-        const hasAdjAlly = aliveUnits(st, target.side).some(
-          (a) => a.uid !== target.uid && manhattan(target, a) === 1,
-        );
-        const dmg = hasAdjAlly || isChougouCard(target.cardId) ? 2 : 1;
+        const exp02Ver = getExp02RulesVersion(st);
+        const bonusCond =
+          exp02Ver === 'v0.2'
+            ? manhattan(u, target) === 1 || isChougouCard(target.cardId)
+            : aliveUnits(st, target.side).some(
+                (a) => a.uid !== target.uid && manhattan(target, a) === 1,
+              ) || isChougouCard(target.cardId);
+        const dmg = bonusCond ? 2 : 1;
         emitActiveUse(
           st,
           u,
@@ -1245,11 +1332,18 @@ function executeActive(
 
     case 'empty_retort':
       if (action.x !== undefined && action.y !== undefined && target && target.side !== u.side) {
-        // v0.3: Chougou is evaluated at START position BEFORE moving!
-        const chougou = isChougouActive(st, u);
-        const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
+        const exp02Ver = getExp02RulesVersion(st);
+        const startChougou = isChougouActive(st, u);
+        const startBonus = startChougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
         moveUnitTo(st, u, action.x, action.y);
         if (u.hp > 0) {
+          const chougou =
+            exp02Ver === 'v0.2' ? isChougouActiveAt(st, u, u.x, u.y) : startChougou;
+          const bonus = chougou
+            ? exp02Ver === 'v0.2'
+              ? getChougouDamageBonusAt(st, u, u.x, u.y)
+              : startBonus
+            : 0;
           const dmg = (chougou ? 3 : 1) + bonus;
           if (chougou) st.stats.chougouCount++;
           emitActiveUse(
@@ -1315,21 +1409,28 @@ function executeActive(
         );
         dealActiveDamage(target, dmg, 'ルーとご飯の配分を間違えた皿');
         if (chougou && target.hp > 0) {
-          pushUnit(st, target, 0, frontDir(u.side), 'push');
+          if (getExp02RulesVersion(st) === 'v0.2') {
+            const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
+            const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
+            pushUnit(st, target, dx, dy, 'push');
+          } else {
+            pushUnit(st, target, 0, frontDir(u.side), 'push');
+          }
         }
       }
       break;
 
     case 'big_naan':
       if (target && target.side !== u.side) {
+        const exp02Ver = getExp02RulesVersion(st);
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 2 : 1) + bonus;
+        const dmg = (exp02Ver === 'v0.2' ? 2 : chougou ? 2 : 1) + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・焼きたて大ナン（${dmg}ダメ＋自1回復）` : 'ナン打ち（1ダメ）',
+          chougou ? `調合・焼きたて大ナン（${dmg}ダメ＋自1回復）` : `ナン打ち（${dmg}ダメ）`,
           'attack',
           {
             targetUid: target.uid,
@@ -1360,14 +1461,16 @@ function executeActive(
 
     case 'garam_masala':
       if (target && target.side !== u.side) {
+        const exp02Ver = getExp02RulesVersion(st);
         const chougou = isChougouActive(st, u);
         const bonus = chougou ? getChougouDamageBonusAt(st, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 3 : 2) + bonus;
+        const base = exp02Ver === 'v0.2' ? (chougou ? 4 : 3) : chougou ? 3 : 2;
+        const dmg = base + bonus;
         if (chougou) st.stats.chougouCount++;
         emitActiveUse(
           st,
           u,
-          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : 'スパイス打ち（2ダメ）',
+          chougou ? `調合・ガラムマサラ爆散（${dmg}ダメ）` : `スパイス打ち（${dmg}ダメ）`,
           'attack',
           {
             targetUid: target.uid,
@@ -1383,7 +1486,7 @@ function executeActive(
     case 'school_corridor':
       if (action.x !== undefined && action.y !== undefined) {
         if (
-          inBoard(action.x, action.y) &&
+          inBoard(action.x, action.y, getMatchFormat(st)) &&
           !unitAt(st, action.x, action.y) &&
           !st.traps.some((t) => t.x === action.x && t.y === action.y)
         ) {
@@ -1412,39 +1515,70 @@ function executeActive(
 
     case 'sweet_lassi':
       if (target && target.side === u.side && target.uid !== u.uid) {
+        const exp02Ver = getExp02RulesVersion(st);
         const chougou = isChougouActive(st, u);
-        const atkBuff = chougou ? 2 : 1;
         if (chougou) st.stats.chougouCount++;
-        emitActiveUse(
-          st,
-          u,
-          chougou ? '調合・極甘ラッシー（1回復＋次攻撃+2）' : 'ラッシー（1回復＋次攻撃+1）',
-          'heal',
-          {
-            targetUid: target.uid,
-            toX: target.x,
-            toY: target.y,
-            chougou,
-          },
-        );
-        const before = target.hp;
-        target.hp = Math.min(target.maxhp, target.hp + 1);
-        const healed = target.hp - before;
-        target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
-        st.log.push(
-          `「${unitDisplayName(target)}」HP${target.hp}/${target.maxhp}・次の攻撃ダメージ+${target.nextAtkBonus}`,
-        );
-        if (healed > 0) {
-          st.lastEvents.push({
-            type: 'heal',
-            uid: target.uid,
-            cardId: target.cardId,
-            amount: healed,
-            x: target.x,
-            y: target.y,
-          });
+        if (exp02Ver === 'v0.2') {
+          const healAmt = chougou ? 3 : 2;
+          emitActiveUse(
+            st,
+            u,
+            chougou ? `調合・極甘ラッシー（${healAmt}回復）` : `ラッシー（${healAmt}回復）`,
+            'heal',
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              chougou,
+            },
+          );
+          const before = target.hp;
+          target.hp = Math.min(target.maxhp, target.hp + healAmt);
+          const healed = target.hp - before;
+          st.log.push(`「${unitDisplayName(target)}」HP${target.hp}/${target.maxhp}`);
+          if (healed > 0) {
+            st.lastEvents.push({
+              type: 'heal',
+              uid: target.uid,
+              cardId: target.cardId,
+              amount: healed,
+              x: target.x,
+              y: target.y,
+            });
+          }
+        } else {
+          const atkBuff = chougou ? 2 : 1;
+          emitActiveUse(
+            st,
+            u,
+            chougou ? '調合・極甘ラッシー（1回復＋次攻撃+2）' : 'ラッシー（1回復＋次攻撃+1）',
+            'heal',
+            {
+              targetUid: target.uid,
+              toX: target.x,
+              toY: target.y,
+              chougou,
+            },
+          );
+          const before = target.hp;
+          target.hp = Math.min(target.maxhp, target.hp + 1);
+          const healed = target.hp - before;
+          target.nextAtkBonus = Math.max(target.nextAtkBonus ?? 0, atkBuff);
+          st.log.push(
+            `「${unitDisplayName(target)}」HP${target.hp}/${target.maxhp}・次の攻撃ダメージ+${target.nextAtkBonus}`,
+          );
+          if (healed > 0) {
+            st.lastEvents.push({
+              type: 'heal',
+              uid: target.uid,
+              cardId: target.cardId,
+              amount: healed,
+              x: target.x,
+              y: target.y,
+            });
+          }
+          st.lastEvents.push({ type: 'status', uid: target.uid, status: 'atkBuff' });
         }
-        st.lastEvents.push({ type: 'status', uid: target.uid, status: 'atkBuff' });
       }
       break;
 
@@ -1502,13 +1636,16 @@ function executeActive(
 
     case 'forgotten_combo_finger':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計3）＋移動不可', tracker);
-        const dmg = comboRes.triggered ? 3 : 1;
+        const exp03Ver = getExp03RulesVersion(st);
+        const comboBonusText =
+          exp03Ver === 'v0.1' ? '+1ダメ（計2）＋移動不可' : '+2ダメ（計3）＋移動不可';
+        const comboRes = resolveComboActivation(st, u, target, comboBonusText, tracker);
+        const dmg = comboRes.triggered ? (exp03Ver === 'v0.1' ? 2 : 3) : 1;
         emitActiveUse(
           st,
           u,
           comboRes.triggered
-            ? '連繋・記憶違いコンボ（3ダメ＋押出＋縛）'
+            ? `連繋・記憶違いコンボ（${dmg}ダメ＋押出＋縛）`
             : '手癖突き（1ダメ＋押出）',
           'push',
           {
@@ -1535,7 +1672,14 @@ function executeActive(
 
     case 'yukkuri_fast':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+1ダメ（計3）', tracker);
+        const exp03Ver = getExp03RulesVersion(st);
+        const comboRes = resolveComboActivation(
+          st,
+          u,
+          target,
+          exp03Ver === 'v0.1' ? '+1ダメ（計3）＋自1回復' : '+1ダメ（計3）',
+          tracker,
+        );
         const dmg = comboRes.triggered ? 3 : 2;
         emitActiveUse(
           st,
@@ -1551,6 +1695,20 @@ function executeActive(
           },
         );
         dealActiveDamage(target, dmg, 'ゆっくりしていってね（早口）');
+        if (comboRes.triggered && exp03Ver === 'v0.1' && u.hp > 0) {
+          const before = u.hp;
+          u.hp = Math.min(u.maxhp, u.hp + 1);
+          if (u.hp > before) {
+            st.lastEvents.push({
+              type: 'heal',
+              uid: u.uid,
+              cardId: u.cardId,
+              amount: u.hp - before,
+              x: u.x,
+              y: u.y,
+            });
+          }
+        }
         if (comboRes.triggered) applyCrouchingMpCounter(st, u, comboRes.counterUnit);
       }
       break;
@@ -1568,17 +1726,18 @@ function executeActive(
 
     case 'bgm_only_listener':
       if (target && target.side !== u.side) {
+        const exp03Ver = getExp03RulesVersion(st);
         const opp = otherSide(u.side);
         const oppLink = st.comboState[opp];
         const hadMark = Boolean(
           oppLink &&
             oppLink.targetUids.some((uid) => aliveUnits(st, u.side).some((a) => a.uid === uid)),
         );
-        const dmg = hadMark ? 2 : 1;
+        const dmg = exp03Ver === 'v0.1' ? 1 : hadMark ? 2 : 1;
         emitActiveUse(
           st,
           u,
-          hadMark ? 'BGMカット（2ダメ＋自軍マーク解除）' : 'BGM鑑賞（1ダメ）',
+          hadMark ? `BGMカット（${dmg}ダメ＋自軍マーク解除）` : 'BGM鑑賞（1ダメ）',
           'seal',
           {
             targetUid: target.uid,
@@ -1591,7 +1750,7 @@ function executeActive(
           st.comboState[opp] = null;
           st.comboChain[opp] = 0;
           st.stats.comboResetCount++;
-          st.log.push(`「格ゲーのBGMだけ聴く人」が自軍の『連繋マーク』を解除！（+1ダメ・計2）`);
+          st.log.push(`「格ゲーのBGMだけ聴く人」が自軍の『連繋マーク』を解除！`);
         }
         st.lastEvents.push({
           type: 'combo_reset',
@@ -1605,12 +1764,14 @@ function executeActive(
 
     case 'dead_button_stick':
       if (target && target.side !== u.side) {
+        const exp03Ver = getExp03RulesVersion(st);
         const isSpecial = isComboCard(target.cardId);
-        const dmg = isSpecial ? 3 : 2;
+        const specialDmg = exp03Ver === 'v0.1' || exp03Ver === 'v0.3' ? 4 : 3;
+        const dmg = isSpecial ? specialDmg : 2;
         emitActiveUse(
           st,
           u,
-          isSpecial ? '連繋持ち特効（3ダメ）' : '不発ボタン打ち（2ダメ）',
+          isSpecial ? `連繋持ち特効（${dmg}ダメ）` : '不発ボタン打ち（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1671,12 +1832,14 @@ function executeActive(
 
     case 'one_frame_chance':
       if (target && target.side !== u.side) {
-        const comboRes = resolveComboActivation(st, u, target, '+2ダメ（計4）', tracker);
-        const dmg = comboRes.triggered ? 4 : 2;
+        const exp03Ver = getExp03RulesVersion(st);
+        const comboBonusText = exp03Ver === 'v0.1' ? '+1ダメ（計3）' : '+2ダメ（計4）';
+        const comboRes = resolveComboActivation(st, u, target, comboBonusText, tracker);
+        const dmg = comboRes.triggered ? (exp03Ver === 'v0.1' ? 3 : 4) : 2;
         emitActiveUse(
           st,
           u,
-          comboRes.triggered ? '連繋・1フレ確定反撃（4ダメ）' : '1フレの一撃（2ダメ）',
+          comboRes.triggered ? `連繋・1フレ確定反撃（${dmg}ダメ）` : '1フレの一撃（2ダメ）',
           'attack',
           {
             targetUid: target.uid,
@@ -1704,13 +1867,15 @@ function executeActive(
 
     case 'unblockable_claim':
       if (target && target.side !== u.side) {
+        const exp03Ver = getExp03RulesVersion(st);
+        const baseDmg = exp03Ver === 'v0.1' ? 1 : 2;
         const comboRes = resolveComboActivation(st, u, target, '追加1マス押出（計2マス）', tracker);
         emitActiveUse(
           st,
           u,
           comboRes.triggered
-            ? '連繋・ガード不能（自称）（2ダメ＋2マス押出）'
-            : 'ガード不能（自称）（2ダメ＋押出）',
+            ? `連繋・ガード不能（自称）（${baseDmg}ダメ＋2マス押出）`
+            : `ガード不能（自称）（${baseDmg}ダメ＋押出）`,
           'push',
           {
             targetUid: target.uid,
@@ -1720,7 +1885,7 @@ function executeActive(
             comboCount: comboRes.comboCount || undefined,
           },
         );
-        dealActiveDamage(target, 2, 'ガード不能連携（自称）');
+        dealActiveDamage(target, baseDmg, 'ガード不能連携（自称）');
         if (target.hp > 0) {
           const dx = target.y === u.y ? Math.sign(target.x - u.x) : 0;
           const dy = target.y === u.y ? 0 : Math.sign(target.y - u.y);
@@ -1746,7 +1911,10 @@ function executeActive(
 
     case 'failed_throw_tech':
       if (target && target.side !== u.side) {
-        const isSpecial = target.moveLock > 0;
+        const exp03Ver = getExp03RulesVersion(st);
+        const isSpecial =
+          target.moveLock > 0 ||
+          (exp03Ver === 'v0.3' && isComboMarkedTarget(st, u.side, target.uid));
         const dmg = isSpecial ? 3 : 2;
         emitActiveUse(
           st,
@@ -1910,7 +2078,8 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       isThreat: !!card.threat,
     });
 
-    if (st.picks.A.length === 3 && st.picks.B.length === 3) {
+    const fmt = getMatchFormat(st);
+    if (st.picks.A.length === fmt.picksPerSide && st.picks.B.length === fmt.picksPerSide) {
       st.phase = 'place';
       // Placement order rule: battle-second (draftFirst) places first; battle-first places second seeing opponent's board
       st.placeTurn = otherSide(st.battleFirst);
@@ -1919,35 +2088,34 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       );
     } else {
       const nextSide = otherSide(picker);
-      st.pickTurn = st.picks[nextSide].length < 3 ? nextSide : picker;
+      st.pickTurn = st.picks[nextSide].length < fmt.picksPerSide ? nextSide : picker;
     }
     return st;
   }
 
   if (action.type === 'COMMIT_PLACEMENT') {
     if (state.phase !== 'place' || state.placeTurn !== action.side) return state;
+    const fmt = getMatchFormat(state);
     const expected = state.picks[action.side];
-    if (expected.length !== 3 || action.slots.length !== 3) return state;
+    if (expected.length !== fmt.picksPerSide || action.slots.length !== fmt.boardW) return state;
 
     const placedEntries = action.slots
       .map((cardId, x) => ({ cardId, x }))
       .filter((entry): entry is { cardId: string; x: number } => entry.cardId !== null);
 
-    // v0.9 Reserve rule: place exactly 2 of the 3 drafted cards; the remaining 1 becomes open reserve
-    if (placedEntries.length !== 2) return state;
-    const placedIds = placedEntries.map((e) => e.cardId);
-    if (
-      placedIds[0] === placedIds[1] ||
-      !expected.includes(placedIds[0]) ||
-      !expected.includes(placedIds[1])
-    ) {
-      return state;
+    // Reserve rule: place exactly initialPlaced of the drafted cards; remaining reserveCount become open reserve(s)
+    if (placedEntries.length !== fmt.initialPlaced) return state;
+    const placedSet = new Set<string>();
+    for (const e of placedEntries) {
+      if (placedSet.has(e.cardId) || !expected.includes(e.cardId)) return state;
+      placedSet.add(e.cardId);
     }
-    const reserveCardId = expected.find((id) => !placedIds.includes(id)) ?? null;
-    if (!reserveCardId) return state;
+    const reserveCardIds = expected.filter((id) => !placedSet.has(id));
+    if (reserveCardIds.length !== fmt.reserveCount) return state;
+    const reserveCardId = reserveCardIds[0] ?? null;
 
     const st = cloneState(state);
-    const y = backRow(action.side);
+    const y = backRow(action.side, fmt);
     const placements: Array<{ cardId: string; x: number; y: number }> = [];
     for (const { cardId, x } of placedEntries) {
       const card = getCard(cardId);
@@ -1969,18 +2137,27 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       });
       placements.push({ cardId, x, y });
     }
+    if (!st.reserves) {
+      st.reserves = { A: [], B: [] };
+    }
+    st.reserves[action.side] = reserveCardIds;
     st.reserve[action.side] = reserveCardId;
     st.lastEvents.push({
       type: 'place_commit',
       side: action.side,
       placements,
       reserveCardId,
+      reserveCardIds,
     });
+    const reserveNames = reserveCardIds.map((id) => getCard(id).name).join('・');
     st.log.push(
-      `${sideName(st, action.side)}の初期配置が完了（控え：${getCard(reserveCardId).name}）`,
+      `${sideName(st, action.side)}の初期配置が完了（控え：${reserveNames || 'なし'}）`,
     );
 
-    if (aliveUnits(st, 'A').length === 2 && aliveUnits(st, 'B').length === 2) {
+    if (
+      aliveUnits(st, 'A').length === fmt.initialPlaced &&
+      aliveUnits(st, 'B').length === fmt.initialPlaced
+    ) {
       st.phase = 'battle';
       st.placeTurn = null;
       st.turnSide = st.battleFirst;
@@ -2061,17 +2238,19 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
     if (!u || u.side !== currentSide) return state;
     turnComboTracker = executeActive(st, action);
   } else if (action.type === 'DEPLOY') {
-    const reserveId = st.reserve[currentSide];
-    const expectedY = backRow(currentSide);
+    const fmt = getMatchFormat(st);
+    const currentReserves = getReserveCards(st, currentSide);
+    const resIdx = currentReserves.indexOf(action.cardId);
+    const expectedY = backRow(currentSide, fmt);
     if (
-      !reserveId ||
-      reserveId !== action.cardId ||
+      resIdx < 0 ||
       action.y !== expectedY ||
-      !inBoard(action.x, action.y) ||
+      !inBoard(action.x, action.y, fmt) ||
       unitAt(st, action.x, action.y)
     ) {
       return state;
     }
+    const reserveId = action.cardId;
     const card = getCard(reserveId);
     const deployedUnit: UnitState = {
       uid: `u_${st.nextUid++}`,
@@ -2090,7 +2269,15 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
       nextAtkBonus: 0,
     };
     st.units.push(deployedUnit);
-    st.reserve[currentSide] = null;
+    const nextReserves = currentReserves.filter((_, idx) => idx !== resIdx);
+    if (!st.reserves) {
+      st.reserves = {
+        A: getReserveCards(st, 'A'),
+        B: getReserveCards(st, 'B'),
+      };
+    }
+    st.reserves[currentSide] = nextReserves;
+    st.reserve[currentSide] = nextReserves[0] ?? null;
     st.lastEvents.push({
       type: 'deploy',
       uid: deployedUnit.uid,
@@ -2116,12 +2303,34 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
 
   st.turnCount++;
 
-  // Update complete-information 『連繋マーク』 state (v0.3: persistent mark consumption model)
-  // - If 『連繋』 triggered on this turn, the mark is CONSUMED (cleared).
-  // - If this unit damaged or pushed an enemy (without triggering 『連繋』), place/overwrite mark on max 1 enemy.
-  //   If that enemy is an unsealed Crow & Pigeon Turf, it immediately erases the mark!
-  // - On MOVE / DEPLOY / PASS / non-enemy-hitting ACTIVE, existing mark PERSISTS!
-  if (turnComboTracker) {
+  // Update complete-information 『連繋』 state
+  // - exp03 v0.1: 1-turn volatile history (clears if currentSide didn't hit/push an enemy this turn)
+  // - exp03 v0.3+: persistent mark consumption model (default)
+  const exp03Ver = getExp03RulesVersion(st);
+  if (exp03Ver === 'v0.1') {
+    if (turnComboTracker && turnComboTracker.targetUids.size > 0) {
+      const aliveHitUids = [...turnComboTracker.targetUids].filter((uid) =>
+        st.units.some((u) => u.uid === uid && u.hp > 0),
+      );
+      if (aliveHitUids.length > 0) {
+        st.comboState[currentSide] = {
+          initiatorUid: turnComboTracker.initiatorUid,
+          initiatorCardId: turnComboTracker.initiatorCardId,
+          targetUids: aliveHitUids,
+          turnCount: st.turnCount,
+        };
+        if (!turnComboTracker.triggeredCombo) {
+          st.comboChain[currentSide] = 1;
+        }
+      } else {
+        st.comboState[currentSide] = null;
+        st.comboChain[currentSide] = 0;
+      }
+    } else {
+      st.comboState[currentSide] = null;
+      st.comboChain[currentSide] = 0;
+    }
+  } else if (turnComboTracker) {
     if (turnComboTracker.triggeredCombo) {
       st.comboState[currentSide] = null;
       st.comboChain[currentSide] = 0;
@@ -2166,9 +2375,12 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
 
   if (checkWin(st)) return st;
 
+  const fmt = getMatchFormat(st);
+  const centerRow = getCenterRow(st);
+
   // 佐々木強さ議論スレ: count at end of OWN turn (symmetric for 1st/2nd player)
   for (const u of aliveUnits(st, currentSide).filter((a) => a.cardId === 'sasaki')) {
-    if (u.y === CENTER_ROW) {
+    if (u.y === centerRow) {
       u.centerCount++;
       st.log.push(`佐々木強さ議論スレ 中央列カウント${u.centerCount}/3`);
       st.lastEvents.push({
@@ -2203,12 +2415,12 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
     const prevRound = st.round;
     st.round++;
     st.lastEvents.push({ type: 'round_start', round: st.round });
-    if (st.round === 12 || st.round === 14 || st.round === 16 || st.round === 18) {
+    if (isErosionMilestoneRound(st.round, fmt)) {
       if (prevRound < st.round) {
         st.lastEvents.push({
           type: 'erosion_expand',
           round: st.round,
-          level: st.round >= 18 ? 2 : 1,
+          level: erosionLevelAt(st.round, fmt) === 2 ? 2 : 1,
         });
       }
     }
@@ -2225,7 +2437,7 @@ export function reduceGame(state: GameState, action: GameAction): GameState {
   }
 
   // Permanent forced-pass / extreme turn safeguard
-  if (st.turnCount >= 200 && !st.winner) {
+  if (st.turnCount >= fmt.maxTurnCount && !st.winner) {
     st.winner = 'draw';
     st.winReason = 'draw';
     st.winDetail = 'turn_limit';
