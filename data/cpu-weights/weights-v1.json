@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "name": "weights-v1",
+  "createdAt": "2026-12-29T19:45:53.966Z",
+  "parentVersion": 0,
+  "description": "自己対戦学習 v1（v0比 決着勝率59.31%で採用）",
+  "weights": {
+    "unitCountDiff": 2.0959,
+    "hpDiff": 3.3672,
+    "killDiff": 2.2931,
+    "reserveValue": 2.92,
+    "soloRisk": 2.9126,
+    "erosionExposure": 1.9007,
+    "rangeThreat": 2.015,
+    "centerControl": 2.1832,
+    "chougouReady": 0.6256,
+    "comboMarkValue": 0.9176,
+    "sasakiProgress": 2.692,
+    "curryChargeBuff": 1.1067,
+    "statusControl": 0.8386,
+    "threatAlive": 0.5689,
+    "lowHpVulnerability": 1.9092,
+    "counterMatchup": 0.5961
+  },
+  "training": {
+    "algorithm": "TD(lambda) + L2-regularized Logistic Regression (Adam, Node-only)",
+    "selfPlayGames": 6000,
+    "totalSamples": 170728,
+    "environments": [
+      "exp01",
+      "exp02",
+      "exp03",
+      "exp01+exp02+exp03"
+    ],
+    "epochs": 360,
+    "learningRate": 0.04,
+    "l2Reg": 0.015,
+    "tdLambda": 0.75,
+    "durationSec": 30.85,
+    "trainLossStart": 0.53893,
+    "trainLossEnd": 0.52231
+  },
+  "validation": {
+    "gamesPerEnv": 10000,
+    "totalGames": 20000,
+    "environments": [
+      "combo_only",
+      "all_1_2_3"
+    ],
+    "wins": 10727,
+    "losses": 7359,
+    "draws": 1914,
+    "winRateDecided": 59.31,
+    "winRateAll": 53.64,
+    "adopted": true,
+    "perEnv": {
+      "combo_only": {
+        "games": 10000,
+        "wins": 5386,
+        "losses": 3566,
+        "draws": 1048,
+        "winRateDecided": 60.17,
+        "winRateAll": 53.86
+      },
+      "all_1_2_3": {
+        "games": 10000,
+        "wins": 5341,
+        "losses": 3793,
+        "draws": 866,
+        "winRateDecided": 58.47,
+        "winRateAll": 53.41
+      }
+    }
+  }
+}
