@@ -1491,6 +1491,7 @@ html, body {
   pointer-events: none;
   width: 78px;
   height: 78px;
+  container-type: size;
   transform: translate(-50%, -50%) scale(1.08);
   filter: drop-shadow(0 6px 10px rgba(23, 26, 46, 0.7));
 }
@@ -9395,5 +9396,532 @@ html, body {
   }
   .pred-reason {
     font-size: 9px;
+  }
+}
+
+
+/* ==========================================================================
+   MOBILE LAYOUT & PIECE READABILITY OVERHAUL (2026-12-29)
+   - Enemy pieces clearly point downward (side-B) while keeping upright, crisp names
+     in the widest zone (never inverted or clipped by the pointed tip).
+   - Board uses full mobile width on short/tall real device viewports (390x664..412x915).
+   - Generous breathing room between board and bottom panel; high-contrast readable
+     placement tray cards (no faint 0.34/0.42 washout).
+   - Zero-scroll strictly preserved across all screens and viewports.
+   ========================================================================== */
+
+/* ==========================================================================
+   SIMPLIFIED BOARD PIECES (ILLUSTRATION + HP / HP BAR) & MOBILE LAYOUT
+   - Board pieces focus cleanly on Art + upright HP + segmented HP bar.
+   - Name, full effect, and movement range are shown in Inspector / Detail view.
+   - Enemy orientation uses faction color + downward silhouette + tip marker
+     without ever inverting text.
+   ========================================================================== */
+
+/* Container-aware cell & piece sizing so Art + HP + HP Bar scale cleanly at any viewport */
+.cell {
+  container-type: size;
+  padding: 2px;
+}
+
+.piece-wrap {
+  width: 96%;
+  height: 96%;
+}
+
+.piece {
+  justify-content: center;
+  gap: clamp(2px, 4cqh, 5px);
+}
+
+/* Faction background tints strictly derived from the 6-color palette */
+.piece.side-A:not(.is-threat) {
+  background: linear-gradient(0deg, rgba(108, 200, 189, 0.22) 0%, transparent 38%), var(--surface-wood);
+}
+
+.piece.side-B:not(.is-threat) {
+  background: linear-gradient(180deg, rgba(226, 85, 63, 0.20) 0%, transparent 38%), var(--surface-wood);
+}
+
+.piece.side-A.is-threat {
+  background: linear-gradient(0deg, rgba(108, 200, 189, 0.28) 0%, transparent 32%), var(--accent-vermilion);
+}
+
+.piece.side-B.is-threat {
+  background: linear-gradient(180deg, rgba(23, 26, 46, 0.20) 0%, transparent 36%), var(--accent-vermilion);
+}
+
+/* Shogi pentagon: upward for Ally (side-A), downward for Enemy (side-B) */
+.piece[data-shape="shogi"].side-A {
+  clip-path: polygon(50% 1%, 96% 18%, 93% 99%, 7% 99%, 4% 18%);
+  padding: 12% 6% 8%;
+  box-shadow: inset 0 -5px 0 var(--accent-teal);
+}
+
+.piece[data-shape="shogi"].side-B {
+  clip-path: polygon(7% 1%, 93% 1%, 96% 80%, 50% 99%, 4% 80%);
+  padding: 8% 6% 12%;
+  box-shadow: inset 0 5px 0 var(--accent-vermilion);
+}
+
+.piece[data-shape="shogi"].side-A.is-threat {
+  box-shadow: inset 0 -6px 0 var(--accent-teal);
+}
+
+.piece[data-shape="shogi"].side-B.is-threat {
+  box-shadow: inset 0 5px 0 var(--accent-amber);
+}
+
+/* Kikko hexagon (EXP02): directional crown/prow silhouette for clear A vs B orientation */
+.piece[data-shape="kikko"].side-A {
+  clip-path: polygon(50% 1%, 96% 20%, 94% 87%, 50% 99%, 6% 87%, 4% 20%);
+  padding: 12% 7% 12%;
+  box-shadow: inset 0 -6px 0 var(--accent-teal);
+}
+
+.piece[data-shape="kikko"].side-B {
+  clip-path: polygon(50% 1%, 94% 13%, 96% 80%, 50% 99%, 4% 80%, 6% 13%);
+  padding: 12% 7% 12%;
+  box-shadow: inset 0 6px 0 var(--accent-vermilion);
+}
+
+.piece[data-shape="kikko"].side-A.is-threat {
+  box-shadow: inset 0 -7px 0 var(--accent-teal);
+}
+
+.piece[data-shape="kikko"].side-B.is-threat {
+  box-shadow: inset 0 6px 0 var(--accent-amber);
+}
+
+/* Ally piece (side-A): prominent centered Art above upright HP + HP Bar in the wide base */
+.piece.side-A .piece-art {
+  order: 1;
+}
+
+.piece.side-A .piece-hp-row {
+  order: 2;
+}
+
+/* Enemy piece (side-B): upright HP + HP Bar in the widest top zone, Art centered below,
+   leaving the downward-pointing tip completely clear for the directional cue (no text flip!) */
+.piece.side-B .piece-hp-row {
+  order: 1;
+}
+
+.piece.side-B .piece-art {
+  order: 2;
+}
+
+/* Explicit directional tip marker (A points up, B points down) */
+.piece-dir-tip {
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.piece.side-A .piece-dir-tip {
+  top: 2.5px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 5px solid var(--accent-teal);
+}
+
+.piece.side-A.is-threat .piece-dir-tip {
+  border-bottom-color: var(--accent-teal);
+}
+
+.piece.side-B .piece-dir-tip {
+  bottom: 2.5px;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-top: 5.5px solid var(--accent-vermilion);
+}
+
+.piece.side-B.is-threat .piece-dir-tip {
+  border-top-color: var(--accent-amber);
+}
+
+/* Simplified piece internals: large illustration + crisp upright HP & segmented HP bar */
+.piece-art {
+  width: clamp(28px, min(54cqh, 52cqw), 56px);
+  height: clamp(28px, min(54cqh, 52cqw), 56px);
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgba(23, 26, 46, 0.25);
+}
+
+.piece-hp-row {
+  width: 84%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(3px, 3cqw, 5px);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.piece-hp {
+  font-size: clamp(11px, min(3.2vw, 19cqh), 15px);
+  line-height: 1;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.piece-hp-heart {
+  font-size: clamp(9.5px, min(2.6vw, 15cqh), 12px);
+}
+
+.piece-hp-bar {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 28px;
+  max-width: 68px;
+  height: clamp(5px, 7.5cqh, 7px);
+}
+
+/* Status badges sit in the empty outer corner opposite the HP row (never overlap HP or pred badge) */
+.status-badges {
+  top: 2px;
+  left: 2px;
+  right: auto;
+  bottom: auto;
+  align-items: flex-start;
+}
+
+.piece-wrap.side-B .status-badges {
+  top: auto;
+  bottom: 2px;
+  left: 2px;
+  right: auto;
+}
+
+/* Inspector inline movement pill & one-tap Detail button */
+.inspector-head {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.inspector-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banzuke-card.phase-place .inspector-name {
+  font-size: 11.5px;
+}
+
+.inspector-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.inspector-detail-btn {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border: 1px solid var(--bg-night);
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.banzuke-card.is-threat .inspector-detail-btn {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border-color: var(--surface-wood);
+}
+
+.inspector-move-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--night-12);
+  border: 1px solid var(--night-25);
+}
+
+.inspector-move-inline .move-dots {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.banzuke-card.is-threat .inspector-move-inline {
+  background: var(--night-55);
+  border-color: var(--wood-60);
+  color: var(--surface-wood);
+}
+
+/* Keep action deck buttons on a single clean row (never wrap Detail button onto a second line) */
+.action-deck {
+  flex-wrap: nowrap;
+}
+
+.action-deck .btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* High-contrast readable placement tray cards (eliminates faint 0.42 / 0.34 washout) */
+.place-tray {
+  gap: 5px;
+}
+
+.tray-card {
+  opacity: 1;
+  padding: 4px 5px;
+  gap: 4px;
+  min-height: 38px;
+  box-shadow: 0 1px 0 rgba(23, 26, 46, 0.4);
+}
+
+.tray-card.placed {
+  opacity: 1;
+  background: #dfd5be;
+  color: var(--bg-night);
+  border: 2px dashed var(--accent-teal);
+}
+
+.tray-card.is-threat.placed {
+  opacity: 1;
+  background: #b93d2b;
+  color: var(--surface-wood);
+  border: 2px dashed var(--accent-amber);
+}
+
+.tray-card.tut-masked {
+  opacity: 0.92 !important;
+  filter: none !important;
+  background: #e5dcc6;
+  color: var(--bg-night);
+  border: 1.5px solid var(--ink-muted);
+}
+
+.tray-card.is-threat.tut-masked {
+  opacity: 0.94 !important;
+  filter: none !important;
+  background: #c74734;
+  color: var(--surface-wood);
+  border: 1.5px solid var(--surface-wood);
+}
+
+.place-tray.tut-reading-lock {
+  opacity: 0.94;
+}
+
+.banzuke-card.is-threat .tray-card {
+  box-shadow: 0 1px 0 var(--bg-night), 0 0 0 1px rgba(23, 26, 46, 0.35);
+}
+
+.banzuke-card.is-threat .tray-card.placed:not(.is-threat) {
+  background: #efe6d0;
+  color: var(--bg-night);
+  border-color: var(--bg-night);
+}
+
+.banzuke-card.is-threat .tray-card.tut-masked:not(.is-threat) {
+  background: #efe6d0;
+  color: var(--bg-night);
+  border-color: var(--bg-night);
+}
+
+.tray-card-art {
+  width: 26px;
+  height: 26px;
+}
+
+.tray-card-name {
+  font-size: 10px;
+  line-height: 1.15;
+}
+
+.tray-card-sub {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 1;
+  line-height: 1.15;
+}
+
+/* Mobile portrait layout (<= 859px): full-width board + clear breathing room to bottom panel */
+@media (max-width: 859px) {
+  .top-header {
+    padding: 4px 8px;
+    gap: 3px 6px;
+  }
+
+  .main-workspace {
+    padding: 5px 8px 6px;
+    gap: 7px;
+  }
+
+  .stage-col {
+    gap: 4px;
+  }
+
+  .board-wrap {
+    gap: 4px;
+  }
+
+  .reserve-bar {
+    max-width: min(100%, 408px);
+  }
+
+  /* Let board use available width cleanly even when real mobile browser bars shrink height */
+  .board-frame {
+    width: 100%;
+    max-width: min(100%, 408px);
+    height: 100%;
+    max-height: min(100%, 148vw);
+    aspect-ratio: auto;
+  }
+
+  .side-panel {
+    padding-top: 2px;
+  }
+
+  .banzuke-card {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .banzuke-card.phase-place {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .banzuke-card.phase-place .inspector-art {
+    width: 42px;
+    height: 42px;
+  }
+
+  .banzuke-card.phase-place .inspector-move-svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .banzuke-card.phase-place .inspector-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* Short mobile viewport tuning (iPhone Safari bars ~390x664, iPhone SE 375x667) */
+@media (max-height: 700px) and (max-width: 859px) {
+  .top-header {
+    padding: 3px 8px;
+    gap: 2px 6px;
+    min-height: 0;
+  }
+
+  .main-workspace {
+    padding: 4px 6px 5px;
+    gap: 6px;
+  }
+
+  .stage-col {
+    gap: 3px;
+  }
+
+  .board-wrap {
+    gap: 3px;
+  }
+
+  .log-ticker {
+    padding: 2px 7px;
+    min-height: 22px;
+    font-size: 10px;
+  }
+
+  .banzuke-card {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+
+  .banzuke-card.phase-place {
+    padding: 5px 7px;
+    gap: 5px;
+  }
+
+  .banzuke-card.phase-place .inspector-art {
+    width: 36px;
+    height: 36px;
+  }
+
+  .banzuke-card.phase-place .inspector-move-svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .banzuke-card.phase-place .inspector-text {
+    -webkit-line-clamp: 1;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
+  .tray-card {
+    min-height: 34px;
+    padding: 3px 4px;
+  }
+
+  .tray-card-art {
+    width: 24px;
+    height: 24px;
+  }
+
+  .tray-card-name {
+    font-size: 9.5px;
+  }
+
+  .tray-card-sub {
+    font-size: 8.5px;
+  }
+
+  /* With single-row action deck, restore concise 2-line card text in short draft viewports */
+  .draft-card-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 8.5px;
+    line-height: 1.18;
+  }
+}
+
+/* Preserve crisp desktop proportions (>= 860px) */
+@media (min-width: 860px) {
+  .board-frame {
+    width: auto;
+    height: 100%;
+    max-height: 100%;
+    max-width: 100%;
+    aspect-ratio: 3 / 4.45;
+  }
+
+  .piece-art {
+    width: clamp(44px, min(56cqh, 52cqw), 62px);
+    height: clamp(44px, min(56cqh, 52cqw), 62px);
+  }
+
+  .piece-hp {
+    font-size: clamp(13px, 19cqh, 15.5px);
+  }
+
+  .piece-hp-bar {
+    height: clamp(6px, 8cqh, 7.5px);
   }
 }
