@@ -444,23 +444,21 @@ export function canUnitActiveHitTarget(
   if (attacker.hp <= 0 || target.hp <= 0 || attacker.side === target.side || attacker.sealed > 0) {
     return false;
   }
-  const fc = frontCell(attacker);
   switch (attacker.cardId) {
     case 'onomatopoeia_gamer':
+    case 'forgotten_combo_finger':
+    case 'yukkuri_fast':
     case 'crow_pigeon_turf':
+    case 'bgm_only_listener':
     case 'dead_button_stick':
+    case 'crouching_mp':
     case 'one_frame_chance':
     case 'unblockable_claim':
     case 'failed_throw_tech':
-      return target.x === fc.x && target.y === fc.y;
-    case 'forgotten_combo_finger':
-    case 'crouching_mp':
-    case 'jab_spam_man':
-      return manhattan(attacker, target) === 1;
-    case 'yukkuri_fast':
-    case 'bgm_only_listener':
     case 'chair_scrape_sound':
       return manhattan(attacker, target) <= 2;
+    case 'jab_spam_man':
+      return manhattan(attacker, target) === 1;
     case 'corner_freeze':
       return target.x === attacker.x && Math.abs(target.y - attacker.y) >= 1 && Math.abs(target.y - attacker.y) <= 2;
     case 'bad_footsies':
@@ -771,17 +769,18 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       }
       break;
 
-    // ===== EXP02 カレー編（18枚） =====
+    // ===== EXP02 カレー編（18枚・v0.3） =====
     case 'turmeric_rice': {
       if (u.isCurry) {
-        for (const f of adjFoes) {
+        for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+          const dmg = manhattan(u, f) === 1 ? 3 : 2;
           acts.push({
             type: 'ACTIVE',
             uid: u.uid,
             targetUid: f.uid,
             x: f.x,
             y: f.y,
-            label: `カレー: 「${getCard(f.cardId).name}」に3ダメージ`,
+            label: `カレー: 「${getCard(f.cardId).name}」に${dmg}ダメージ`,
           });
         }
       } else {
@@ -816,31 +815,27 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
     case 'spicy_thali': {
       const chougou = isChougouActive(state, u);
       const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-      if (chougou) {
-        const fy = fc.y;
-        if (inBoard(u.x, fy)) {
-          const targets = foes.filter((f) => f.y === fy && Math.abs(f.x - u.x) <= 1);
-          if (targets.length > 0) {
-            const primary = isFrontFoe ?? targets[0];
-            acts.push({
-              type: 'ACTIVE',
-              uid: u.uid,
-              targetUid: primary.uid,
-              x: primary.x,
-              y: primary.y,
-              label: `激辛ターリー【調合】: 横3マス範囲に${3 + bonus}ダメージ（${targets.length}体）`,
-            });
-          }
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        if (chougou) {
+          const rowCount = foes.filter((other) => other.y === f.y).length;
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `激辛ターリー【調合】: 「${getCard(f.cardId).name}」の横列全員に一律${2 + bonus}ダメ（${rowCount}体）`,
+          });
+        } else {
+          acts.push({
+            type: 'ACTIVE',
+            uid: u.uid,
+            targetUid: f.uid,
+            x: f.x,
+            y: f.y,
+            label: `激辛ターリー: 「${getCard(f.cardId).name}」に2ダメージ`,
+          });
         }
-      } else if (isFrontFoe) {
-        acts.push({
-          type: 'ACTIVE',
-          uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
-          label: `激辛ターリー: 前に2ダメージ`,
-        });
       }
       break;
     }
@@ -869,19 +864,23 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
 
     case 'fukujinzuke':
       for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const hasAdjAlly = aliveUnits(state, f.side).some(
+          (a) => a.uid !== f.uid && manhattan(f, a) === 1,
+        );
+        const dmg = hasAdjAlly || isChougouCard(f.cardId) ? 2 : 1;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
           targetUid: f.uid,
           x: f.x,
           y: f.y,
-          label: `福神漬けの赤すぎる汁: 「${getCard(f.cardId).name}」に1ダメージ＋押し出し`,
+          label: `福神漬けの赤すぎる汁: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋押し出し`,
         });
       }
       break;
 
     case 'rakkyo':
-      for (const f of adjFoes) {
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         const dmg = f.isCurry || f.hp >= 6 ? 4 : 2;
         acts.push({
           type: 'ACTIVE',
@@ -949,11 +948,12 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       }
       break;
 
-    case 'empty_retort':
+    case 'empty_retort': {
+      // v0.3: Chougou is evaluated at START position before moving
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = (chougou ? 3 : 1) + bonus;
       for (const d of moveDestinations(state, u)) {
-        const chougou = isChougouActiveAt(state, u, d.x, d.y);
-        const bonus = chougou ? getChougouDamageBonusAt(state, u, d.x, d.y) : 0;
-        const dmg = (chougou ? 2 : 1) + bonus;
         for (const f of foes) {
           if (Math.abs(f.x - d.x) + Math.abs(f.y - d.y) === 1) {
             acts.push({
@@ -970,6 +970,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
         }
       }
       break;
+    }
 
     case 'instant_coffee': {
       const chougou = isChougouActive(state, u);
@@ -990,59 +991,65 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
     }
 
-    case 'wrong_ratio':
-      if (isFrontFoe) {
-        const chougou = isChougouActive(state, u);
-        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = 2 + bonus;
+    case 'wrong_ratio': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = 2 + bonus;
+      for (const f of foes.filter((foe) => {
+        const dy = (foe.y - u.y) * frontDir(u.side);
+        return foe.x === u.x && dy >= 1 && dy <= 2;
+      })) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: chougou
-            ? `配分を間違えた皿【調合】: 前に${dmg}ダメージ＋押し出し`
-            : `配分を間違えた皿: 前に2ダメージ`,
+            ? `配分を間違えた皿【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋押し出し`
+            : `配分を間違えた皿: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
+    }
 
-    case 'big_naan':
-      if (isFrontFoe) {
-        const chougou = isChougouActive(state, u);
-        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = 1 + bonus;
+    case 'big_naan': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = (chougou ? 2 : 1) + bonus;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: chougou
-            ? `焼きたてのナン【調合】: 前に${dmg}ダメージ＋自HP1回復`
-            : `焼きたてのナン: 前に1ダメージ`,
+            ? `焼きたてのナン【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋自HP1回復`
+            : `焼きたてのナン: 「${getCard(f.cardId).name}」に1ダメージ`,
         });
       }
       break;
+    }
 
-    case 'garam_masala':
-      if (isFrontFoe) {
-        const chougou = isChougouActive(state, u);
-        const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
-        const dmg = (chougou ? 4 : 3) + bonus;
+    case 'garam_masala': {
+      const chougou = isChougouActive(state, u);
+      const bonus = chougou ? getChougouDamageBonusAt(state, u, u.x, u.y) : 0;
+      const dmg = (chougou ? 3 : 2) + bonus;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: chougou
-            ? `ガラムマサラ【調合】: 前に${dmg}ダメージ`
-            : `ガラムマサラ: 前に3ダメージ`,
+            ? `ガラムマサラ【調合】: 「${getCard(f.cardId).name}」に${dmg}ダメージ`
+            : `ガラムマサラ: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
+    }
 
     case 'school_corridor':
       for (let y = 0; y < BOARD_H; y++) {
@@ -1062,8 +1069,10 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
 
     case 'sweet_lassi': {
       const chougou = isChougouActive(state, u);
-      const healAmt = chougou ? 3 : 2;
-      for (const a of allies.filter((ally) => ally.uid !== u.uid && ally.hp < ally.maxhp)) {
+      const atkBuff = chougou ? 2 : 1;
+      for (const a of allies.filter(
+        (ally) => ally.uid !== u.uid && (ally.hp < ally.maxhp || (ally.nextAtkBonus ?? 0) < atkBuff),
+      )) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
@@ -1071,8 +1080,8 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           x: a.x,
           y: a.y,
           label: chougou
-            ? `ラッシー【調合】: 「${getCard(a.cardId).name}」を${healAmt}回復`
-            : `ラッシー: 「${getCard(a.cardId).name}」を2回復`,
+            ? `ラッシー【調合】: 「${getCard(a.cardId).name}」を1回復＋次攻撃+2`
+            : `ラッシー: 「${getCard(a.cardId).name}」を1回復＋次攻撃+1`,
         });
       }
       break;
@@ -1089,14 +1098,14 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           targetUid: f.uid,
           x: f.x,
           y: f.y,
-          label: `焦げた玉ねぎ: 「${getCard(f.cardId).name}」に1ダメージ`,
+          label: `焦げた玉ねぎ: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
 
     case 'spice_100': {
       const dmg = u.hp <= 2 ? 3 : 2;
-      for (const f of adjFoes) {
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
@@ -1109,26 +1118,26 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
     }
 
-    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1（18枚） =====
+    // ===== EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.3（18枚） =====
     case 'onomatopoeia_gamer':
-      if (isFrontFoe) {
-        const combo = isComboTriggered(state, u, isFrontFoe);
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const combo = isComboTriggered(state, u, f);
         const dmg = combo ? 4 : 2;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: combo
-            ? `擬音格ゲーマー【連繋】: 前に${dmg}ダメージ`
-            : `擬音格ゲーマー: 前に2ダメージ`,
+            ? `擬音格ゲーマー【連繋】: 「${getCard(f.cardId).name}」に${dmg}ダメージ`
+            : `擬音格ゲーマー: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
 
     case 'forgotten_combo_finger':
-      for (const f of adjFoes) {
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         const combo = isComboTriggered(state, u, f);
         acts.push({
           type: 'ACTIVE',
@@ -1137,7 +1146,7 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           x: f.x,
           y: f.y,
           label: combo
-            ? `昔のコンボ指【連繋】: 「${getCard(f.cardId).name}」に2ダメージ＋押し出し＋移動不可`
+            ? `昔のコンボ指【連繋】: 「${getCard(f.cardId).name}」に3ダメージ＋押し出し＋移動不可`
             : `昔のコンボ指: 「${getCard(f.cardId).name}」に1ダメージ＋押し出し`,
         });
       }
@@ -1153,26 +1162,13 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           x: f.x,
           y: f.y,
           label: combo
-            ? `ゆっくり（早口）【連繋】: 「${getCard(f.cardId).name}」に3ダメージ＋自HP1回復`
+            ? `ゆっくり（早口）【連繋】: 「${getCard(f.cardId).name}」に3ダメージ`
             : `ゆっくり（早口）: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
 
     case 'crow_pigeon_turf':
-      if (isFrontFoe) {
-        acts.push({
-          type: 'ACTIVE',
-          uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
-          label: `カラスとハト: 前に2ダメージ`,
-        });
-      }
-      break;
-
-    case 'bgm_only_listener':
       for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
@@ -1180,27 +1176,48 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
           targetUid: f.uid,
           x: f.x,
           y: f.y,
-          label: `BGMだけ聴く人: 「${getCard(f.cardId).name}」に1ダメージ＋攻撃履歴リセット`,
+          label: `カラスとハト: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
 
-    case 'dead_button_stick':
-      if (isFrontFoe) {
-        const dmg = isComboCard(isFrontFoe.cardId) ? 4 : 2;
+    case 'bgm_only_listener': {
+      const oppLink = state.comboState?.[otherSide(u.side)];
+      const hasOwnMark = Boolean(
+        oppLink && oppLink.targetUids.some((uid) => allies.some((a) => a.uid === uid)),
+      );
+      const dmg = hasOwnMark ? 2 : 1;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
-          label: `ボタン死アケコン: 前に${dmg}ダメージ`,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: hasOwnMark
+            ? `BGMだけ聴く人: 「${getCard(f.cardId).name}」に${dmg}ダメージ＋自軍マーク解除`
+            : `BGMだけ聴く人: 「${getCard(f.cardId).name}」に1ダメージ`,
+        });
+      }
+      break;
+    }
+
+    case 'dead_button_stick':
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const dmg = isComboCard(f.cardId) ? 3 : 2;
+        acts.push({
+          type: 'ACTIVE',
+          uid: u.uid,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `ボタン死アケコン: 「${getCard(f.cardId).name}」に${dmg}ダメージ`,
         });
       }
       break;
 
     case 'crouching_mp':
-      for (const f of adjFoes) {
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
@@ -1248,18 +1265,18 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
 
     case 'one_frame_chance':
-      if (isFrontFoe) {
-        const combo = isComboTriggered(state, u, isFrontFoe);
-        const dmg = combo ? 3 : 2;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const combo = isComboTriggered(state, u, f);
+        const dmg = combo ? 4 : 2;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: combo
-            ? `1フレの勝機【連繋】: 前に${dmg}ダメージ`
-            : `1フレの勝機: 前に2ダメージ`,
+            ? `1フレの勝機【連繋】: 「${getCard(f.cardId).name}」に${dmg}ダメージ`
+            : `1フレの勝機: 「${getCard(f.cardId).name}」に2ダメージ`,
         });
       }
       break;
@@ -1278,17 +1295,17 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
 
     case 'unblockable_claim':
-      if (isFrontFoe) {
-        const combo = isComboTriggered(state, u, isFrontFoe);
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const combo = isComboTriggered(state, u, f);
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
           label: combo
-            ? `ガード不能連携【連繋】: 前に1ダメージ＋2マス押し出し`
-            : `ガード不能連携: 前に1ダメージ＋押し出し`,
+            ? `ガード不能連携【連繋】: 「${getCard(f.cardId).name}」に2ダメージ＋2マス押し出し`
+            : `ガード不能連携: 「${getCard(f.cardId).name}」に2ダメージ＋押し出し`,
         });
       }
       break;
@@ -1314,15 +1331,15 @@ export function getUnitActions(state: GameState, u: UnitState): BattleAction[] {
       break;
 
     case 'failed_throw_tech':
-      if (isFrontFoe) {
-        const dmg = isFrontFoe.moveLock > 0 ? 3 : 2;
+      for (const f of foes.filter((foe) => manhattan(u, foe) <= 2)) {
+        const dmg = f.moveLock > 0 ? 3 : 2;
         acts.push({
           type: 'ACTIVE',
           uid: u.uid,
-          targetUid: isFrontFoe.uid,
-          x: isFrontFoe.x,
-          y: isFrontFoe.y,
-          label: `投げ抜け失敗右手: 前に${dmg}ダメージ`,
+          targetUid: f.uid,
+          x: f.x,
+          y: f.y,
+          label: `投げ抜け失敗右手: 「${getCard(f.cardId).name}」に${dmg}ダメージ`,
         });
       }
       break;
