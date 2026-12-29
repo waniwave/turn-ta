@@ -2719,15 +2719,13 @@ function runActionPresentation(events: GameEvent[], prevUnits: UnitState[]): voi
 
       scheduleAnimTimer(() => {
         if (activeVfx === 'aoe') {
-          // Wide explosion across the entire front 3 cells for spicy_thali chougou
+          // Wide explosion across the entire target horizontal row (x=0..2) for spicy_thali chougou
           const fy = activeEv.toY!;
-          for (const dx of [-1, 0, 1]) {
-            const cxCell = activeEv.fromX + dx;
-            if (!inBoard(cxCell, fy)) continue;
+          for (let cxCell = 0; cxCell < BOARD_W; cxCell++) {
             const cPos = getCellCenter(boardEl, cxCell, fy);
             if (cPos) spawnAoeBurstAt(cPos.cx, cPos.cy, Math.min(cPos.w, cPos.h));
           }
-          spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, '範囲爆発', 'push');
+          spawnFxTag(fxLayer, tPos.cx, tPos.cy - 12, '横列焼き', 'push');
         } else if (activeVfx === 'shot' || activeVfx === 'pull') {
           spawnShotFx(aPos.cx, aPos.cy, tPos.cx, tPos.cy, cellSize, activeVfx === 'pull');
         } else {
@@ -3822,6 +3820,7 @@ function renderPieceHtml(
     centerCount?: number;
     isCurry?: boolean;
     chougouReady?: boolean;
+    nextAtkBonus?: number;
     comboRole?: 'chance' | 'danger' | 'blocked';
     draggableSlot?: number;
     animCls?: string;
@@ -3862,6 +3861,7 @@ function renderPieceHtml(
   const badges: string[] = [];
   if (opts.isCurry) badges.push('<span class="s-badge curry-badge">カレー</span>');
   if (opts.chougouReady && !opts.isCurry) badges.push('<span class="s-badge chougou-ready">調</span>');
+  if (opts.nextAtkBonus && opts.nextAtkBonus > 0) badges.push(`<span class="s-badge atk-buff">攻+${opts.nextAtkBonus}</span>`);
   if (opts.comboRole === 'chance') badges.push('<span class="s-badge combo-target-chance">連標的</span>');
   else if (opts.comboRole === 'danger') badges.push('<span class="s-badge combo-target-danger">連警戒</span>');
   else if (opts.comboRole === 'blocked') badges.push('<span class="s-badge combo-target-blocked">連封</span>');
@@ -3946,16 +3946,17 @@ function getActiveButtonLabel(u: UnitState, st?: GameState): string {
     case 'misunderstood_okizeme':
       return '突進';
     case 'doctor':
-    case 'sweet_lassi':
     case 'coin_stack_spectator':
-      return chougou && u.cardId === 'sweet_lassi' ? '回復(調合)' : '回復';
+      return '回復';
+    case 'sweet_lassi':
+      return chougou ? '支援(調合)' : '支援';
     case 'nafuda':
     case 'lever_mash_time':
       return '入替';
     case 'turmeric_rice':
-      return u.isCurry ? '発動(3)' : chougou ? '変身(調合)' : '発動';
+      return u.isCurry ? '発動' : chougou ? '変身(調合)' : '発動';
     case 'spicy_thali':
-      return chougou ? '範囲(調合)' : '発動';
+      return chougou ? '横列(調合)' : '発動';
     default:
       if (comboReady) return '発動(連繋)';
       return isChougouCard(u.cardId) && chougou ? '発動(調合)' : '発動';
@@ -3986,16 +3987,7 @@ function getActiveRangeAndReason(
     case 'kekkai':
     case 'celebu':
     case 'taakaku':
-    case 'dangan':
-    case 'wrong_ratio':
-    case 'big_naan':
-    case 'garam_masala':
-    case 'onomatopoeia_gamer':
-    case 'crow_pigeon_turf':
-    case 'dead_button_stick':
-    case 'one_frame_chance':
-    case 'unblockable_claim':
-    case 'failed_throw_tech': {
+    case 'dangan': {
       addCell(fc.x, fc.y);
       if (actives.length === 0) {
         if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
@@ -4006,24 +3998,29 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
-    case 'spicy_thali': {
-      const chougou = isChougouActive(st, u);
-      if (chougou) {
-        for (const dx of [-1, 0, 1]) {
-          addCell(u.x + dx, fc.y);
+    case 'turmeric_rice': {
+      if (u.isCurry) {
+        for (let y = 0; y < BOARD_H; y++) {
+          for (let x = 0; x < BOARD_W; x++) {
+            const d = manhattan(u, { x, y });
+            if (d >= 1 && d <= 2) addCell(x, y);
+          }
         }
         if (actives.length === 0) {
-          if (!inBoard(u.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
-          return { rangeCells, disabledReason: '前横3マスに敵なし' };
+          return { rangeCells, disabledReason: '2マス以内に敵なし' };
         }
         return { rangeCells, disabledReason: null };
       }
-      addCell(fc.x, fc.y);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        addCell(u.x + dx, u.y + dy);
+      }
       if (actives.length === 0) {
-        if (!inBoard(fc.x, fc.y)) return { rangeCells, disabledReason: '盤端のため前マスなし' };
-        const frontU = unitAt(st, fc.x, fc.y);
-        if (frontU && frontU.side === u.side) return { rangeCells, disabledReason: '前に味方がいる（敵なし）' };
-        return { rangeCells, disabledReason: '前1マスに敵なし' };
+        return { rangeCells, disabledReason: '隣接マスに敵なし' };
       }
       return { rangeCells, disabledReason: null };
     }
@@ -4031,13 +4028,8 @@ function getActiveRangeAndReason(
     case 'sasaki':
     case 'sokudo':
     case 'karaage':
-    case 'turmeric_rice':
-    case 'rakkyo':
     case 'hard_rice':
     case 'turmeric':
-    case 'spice_100':
-    case 'forgotten_combo_finger':
-    case 'crouching_mp':
     case 'jab_spam_man': {
       for (const [dx, dy] of [
         [1, 0],
@@ -4100,11 +4092,24 @@ function getActiveRangeAndReason(
     }
 
     case 'kisei':
+    case 'spicy_thali':
     case 'fukujinzuke':
+    case 'rakkyo':
     case 'water_drinker':
     case 'instant_coffee':
+    case 'big_naan':
+    case 'garam_masala':
+    case 'spice_100':
+    case 'onomatopoeia_gamer':
+    case 'forgotten_combo_finger':
     case 'yukkuri_fast':
+    case 'crow_pigeon_turf':
     case 'bgm_only_listener':
+    case 'dead_button_stick':
+    case 'crouching_mp':
+    case 'one_frame_chance':
+    case 'unblockable_claim':
+    case 'failed_throw_tech':
     case 'chair_scrape_sound': {
       for (let y = 0; y < BOARD_H; y++) {
         for (let x = 0; x < BOARD_W; x++) {
@@ -4181,7 +4186,6 @@ function getActiveRangeAndReason(
     }
 
     case 'doctor':
-    case 'sweet_lassi':
     case 'coin_stack_spectator': {
       const otherAllies = allies.filter((a) => a.uid !== u.uid);
       for (const a of otherAllies) addCell(a.x, a.y);
@@ -4192,8 +4196,19 @@ function getActiveRangeAndReason(
       return { rangeCells, disabledReason: null };
     }
 
+    case 'sweet_lassi': {
+      const otherAllies = allies.filter((a) => a.uid !== u.uid);
+      for (const a of otherAllies) addCell(a.x, a.y);
+      if (actives.length === 0) {
+        if (otherAllies.length === 0) return { rangeCells, disabledReason: '他に支援できる味方なし' };
+        return { rangeCells, disabledReason: '味方は全員HP満タン・強化済' };
+      }
+      return { rangeCells, disabledReason: null };
+    }
+
     case 'ishi':
     case 'second_day_pot':
+    case 'wrong_ratio':
     case 'burnt_onion':
     case 'cabinet_ashtray': {
       for (const dist of [1, 2]) {
@@ -4451,16 +4466,6 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         }
         continue;
       }
-      if (u.cardId === 'spicy_thali' && isChougouActive(st, u)) {
-        const fy = u.y + frontDir(u.side);
-        for (const f of aliveUnits(st, otherSide(u.side))) {
-          if (f.y === fy && Math.abs(f.x - u.x) <= 1) {
-            activeCells.set(`${f.x},${f.y}`, a);
-          }
-        }
-        directActives.push(a);
-        continue;
-      }
       if (a.x !== undefined && a.y !== undefined) {
         const targetUnit = a.targetUid ? st.units.find((t) => t.uid === a.targetUid) : undefined;
         if (targetUnit && targetUnit.side === u.side) {
@@ -4479,7 +4484,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
   } else if (u.cardId === 'ham' && !u.charged) {
     activeGuideText = '未チャージ：押して溜め（次手番3ダメ）';
   } else if (selfActive && u.cardId === 'turmeric_rice') {
-    activeGuideText = '調合可能：押して即『カレー』変身（HP+2・隣接3ダメ）';
+    activeGuideText = '調合可能：押して即『カレー』変身（HP+2・2マス2/隣接3ダメ）';
   } else if (ui.actionSubMode === 'active') {
     if (isRushCard(u.cardId)) {
       activeGuideText = ui.nekoRushDest
@@ -4487,7 +4492,9 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
         : '光る突進先（または敵）をタップ';
     } else if (isTrapCard(u.cardId)) {
       activeGuideText = '罠を置く空きマスをタップ';
-    } else if (u.cardId === 'doctor' || u.cardId === 'sweet_lassi' || u.cardId === 'coin_stack_spectator') {
+    } else if (u.cardId === 'sweet_lassi') {
+      activeGuideText = '回復・攻撃強化する味方をタップ';
+    } else if (u.cardId === 'doctor' || u.cardId === 'coin_stack_spectator') {
       activeGuideText = '回復する味方をタップ';
     } else if (u.cardId === 'nafuda') {
       activeGuideText = '入れ替える駒をタップ';
@@ -4498,7 +4505,7 @@ function getSelectedUnitHighlights(st: GameState): SelectedUnitHighlights {
     } else if (u.cardId === 'ham') {
       activeGuideText = '距離3〜4の敵をタップで3ダメ';
     } else if (u.cardId === 'spicy_thali' && isChougouActive(st, u)) {
-      activeGuideText = '前横3マスの敵をタップで調合範囲発動';
+      activeGuideText = '2マス以内の敵をタップで横列焼き発動';
     } else if (u.cardId === 'turmeric_rice' && !u.isCurry && isChougouActive(st, u)) {
       activeGuideText = '隣接する敵をタップで『カレー』変身';
     } else {
@@ -5135,6 +5142,7 @@ function renderBoard(st: GameState): string {
             centerCount: u.centerCount,
             isCurry: u.isCurry,
             chougouReady: isChougouCard(u.cardId) && !u.isCurry && isChougouActive(st, u),
+            nextAtkBonus: u.nextAtkBonus,
             comboRole: comboRoleForPiece,
             animCls: tutPieceCls,
             predictedDamage:
@@ -5382,7 +5390,7 @@ function renderCardInspector(st: GameState): string {
   const displayName = unitDisplayTitle(cardId, unit?.isCurry);
   const displayArt = unitArtPath(cardId, unit?.isCurry);
   const displayText = unit?.isCurry
-    ? '『カレー』に変身済み（最大HP6／隣接する敵1体に3ダメージ）'
+    ? '『カレー』に変身済み（最大HP6／2マス以内の敵1体に2ダメージ、隣接なら3ダメージ）'
     : c.text;
   const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
 
@@ -5391,6 +5399,7 @@ function renderCardInspector(st: GameState): string {
     statusNotes.push('控え（未出撃）');
   }
   if (unit?.isCurry) statusNotes.push('変身済');
+  if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`次の攻撃 +${unit.nextAtkBonus}`);
   if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
     if (isChougouActive(st, unit)) statusNotes.push('調合可');
     else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push('調合封じ中');
@@ -7160,7 +7169,7 @@ function renderDexCardItem(c: ReturnType<typeof getCard>): string {
       data-card-id="${c.id}"
     >
       <div class="dex-card-art">
-        <img src="${c.artPath}" alt="${escapeHtml(c.name)}" loading="lazy">
+        <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
       </div>
       <div class="dex-card-body">
         <div class="dex-card-head">
