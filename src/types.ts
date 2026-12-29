@@ -95,6 +95,8 @@ export interface UnitState {
   moveLock: number;
   centerCount: number;
   isCurry?: boolean;
+  /** Next active attack damage bonus granted by Sweet Lassi (+1 or +2) */
+  nextAtkBonus?: number;
 }
 
 export interface TrapState {
@@ -115,13 +117,13 @@ export type WinDetail =
   | 'draw';
 
 export interface ComboLinkState {
-  /** Unit UID that initiated the combo on the owner's previous turn */
+  /** Unit UID that placed the 『連繋マーク』 */
   initiatorUid: string;
   /** Card ID of the initiator unit */
   initiatorCardId: string;
-  /** Enemy unit UIDs damaged or pushed during that previous turn */
+  /** Marked enemy unit UID (v0.3: max 1 per side; persists until consumed, overwritten, or cleared) */
   targetUids: string[];
-  /** Turn count when the initiation occurred */
+  /** Turn count when the mark was placed */
   turnCount: number;
 }
 
@@ -215,7 +217,7 @@ export type GameEvent =
   | { type: 'swap'; uidA: string; uidB: string; ax: number; ay: number; bx: number; by: number }
   | { type: 'trap_set'; x: number; y: number; side: Side; kind?: 'ori' | 'corridor' }
   | { type: 'trap_trigger'; uid: string; cardId: string; x: number; y: number; kind?: 'ori' | 'corridor' }
-  | { type: 'status'; uid: string; status: 'charged' | 'sealed' | 'buffSealed' | 'moveLock' }
+  | { type: 'status'; uid: string; status: 'charged' | 'sealed' | 'buffSealed' | 'moveLock' | 'atkBuff' }
   | { type: 'kekkai_block'; uid: string; cardId: string }
   | { type: 'sasaki_count'; uid: string; count: number }
   | { type: 'round_start'; round: number }
