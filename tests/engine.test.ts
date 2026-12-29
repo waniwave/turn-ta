@@ -92,6 +92,7 @@ function makeBattleState(
         moveLock: u.moveLock ?? 0,
         centerCount: u.centerCount ?? 0,
         isCurry: u.isCurry ?? false,
+        nextAtkBonus: u.nextAtkBonus ?? 0,
       };
     }),
     ...overrides,
@@ -721,7 +722,7 @@ test('EXP02 has exactly 18 cards with exact v0.2 stats and kikko piece shape', (
   assert.equal(getPieceShapeForCard('turmeric_rice'), 'kikko');
   assert.equal(getPieceShapeForCard('second_day_pot'), 'kikko');
   assert.equal(getCard('turmeric_rice').hp, 4);
-  assert.equal(getCard('spicy_thali').hp, 5);
+  assert.equal(getCard('spicy_thali').hp, 4);
   assert.equal(getCard('second_day_pot').hp, 5);
   assert.equal(getCard('second_day_pot').move, 'none');
   assert.equal(getCard('big_naan').hp, 5);
@@ -825,63 +826,98 @@ test('調合封じ & 二日目の鍋 (v0.2): 硬い米 blocks adjacent enemy Cho
   assert.equal(afterUnblocked.stats.chougouCount, 1);
 });
 
-test('激辛ターリー調合 (v0.2: 横3マス3ダメ) & 混合相互作用: 宿の結界 blocks AoE in same column', () => {
+test('激辛ターリー調合 (v0.3.1: 射程2・横列焼き 一律2ダメ) & 混合相互作用: 宿の結界 blocks AoE in same column', () => {
   const st = makeBattleState([
-    { uid: 'thali', cardId: 'spicy_thali', side: 'A', x: 1, y: 2 },
-    { uid: 'ally', cardId: 'turmeric', side: 'A', x: 1, y: 3 }, // adjacent turmeric (+1 Chougou dmg -> 3+1=4 dmg AoE!)
+    { uid: 'thali', cardId: 'spicy_thali', side: 'A', x: 1, y: 3 },
+    { uid: 'ally', cardId: 'turmeric', side: 'A', x: 0, y: 3 }, // adjacent turmeric (+1 Chougou dmg -> uniform 3!)
     { uid: 'foeL', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
-    { uid: 'foeC', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 }, // protected by kekkaiB in col 1!
-    { uid: 'foeR', cardId: 'big_naan', side: 'B', x: 2, y: 1, hp: 5 },
-    { uid: 'kekkaiB', cardId: 'kekkai', side: 'B', x: 1, y: 0, hp: 5 },
+    { uid: 'foeC', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 }, // dist 2 -> primary target!
+    { uid: 'foeR', cardId: 'big_naan', side: 'B', x: 2, y: 1, hp: 5 }, // protected by kekkaiB in col 2!
+    { uid: 'kekkaiB', cardId: 'kekkai', side: 'B', x: 2, y: 0, hp: 5 },
   ]);
-  const aoeAct = getUnitActions(st, st.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const pred = predictUnitTargetOutcome(st, st.units[0], st.units[3]);
+  assert.equal(pred.amount, 3); // 2 + 1 turmeric (no primary +1 bonus in v0.3.1)
+  const aoeAct = getUnitActions(st, st.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'foeC',
+  )!;
+  assert.ok(aoeAct, 'spicy_thali v0.3.1 should reach dist 2 enemy foeC');
   const after = reduceGame(st, aoeAct);
-  assert.equal(after.units.find((u) => u.uid === 'foeL')!.hp, 1); // 5 - 4
-  assert.equal(after.units.find((u) => u.uid === 'foeC')!.hp, 5); // blocked by 宿の結界!
-  assert.equal(after.units.find((u) => u.uid === 'foeR')!.hp, 1); // 5 - 4
+  assert.equal(after.units.find((u) => u.uid === 'foeC')!.hp, 2); // 5 - (2 + 1 turmeric) = 2 (uniform!)
+  assert.equal(after.units.find((u) => u.uid === 'foeL')!.hp, 2); // 5 - (2 + 1 turmeric) = 2 (same row uniform)
+  assert.equal(after.units.find((u) => u.uid === 'foeR')!.hp, 5); // blocked by 宿の結界 in col 2!
   assert.equal(after.stats.chougouCount, 1);
+
+  // Without turmeric, chougou deals uniform 2 dmg to both primary and splash
+  const stNoTurmeric = makeBattleState([
+    { uid: 'thali', cardId: 'spicy_thali', side: 'A', x: 1, y: 3 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 },
+    { uid: 'foeL', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
+    { uid: 'foeC', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
+  ]);
+  const act2 = getUnitActions(stNoTurmeric, stNoTurmeric.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'foeC',
+  )!;
+  const after2 = reduceGame(stNoTurmeric, act2);
+  assert.equal(after2.units.find((u) => u.uid === 'foeC')!.hp, 3); // 5 - 2 (uniform)
+  assert.equal(after2.units.find((u) => u.uid === 'foeL')!.hp, 3); // 5 - 2 (uniform)
 });
 
-test('らっきょう特効 (v0.2: 隣接1体・カレー/HP6+ -> 4ダメ), 焦げた玉ねぎ (HP4/-1被ダメ), 味覚死んだ客 (強化・パッシブ封じ)', () => {
-  // らっきょう deals 4 dmg to sideways-adjacent transformed カレー even at HP 5 (< 6)
+test('らっきょう特効 (v0.3: 射程2・カレー/HP6+ -> 4ダメ), 焦げた玉ねぎ (2ダメ・被弾時1ダメ反射), 味覚死んだ客 (強化・パッシブ封じ)', () => {
+  // らっきょう deals 4 dmg at dist 2 to transformed カレー even at HP 5 (< 6)
   const stRak = makeBattleState([
-    { uid: 'rak', cardId: 'rakkyo', side: 'A', x: 1, y: 2 },
-    { uid: 'curry', cardId: 'turmeric_rice', side: 'B', x: 2, y: 2, hp: 5, maxhp: 6, isCurry: true },
-    { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
+    { uid: 'rak', cardId: 'rakkyo', side: 'A', x: 0, y: 3 },
+    { uid: 'curry', cardId: 'turmeric_rice', side: 'B', x: 1, y: 2, hp: 5, maxhp: 6, isCurry: true },
+    { uid: 'b2', cardId: 'big_naan', side: 'B', x: 2, y: 0 },
   ]);
-  const rakAct = getUnitActions(stRak, stRak.units[0]).find((a) => a.type === 'ACTIVE')!;
-  assert.ok(rakAct, 'rakkyo v0.2 should be able to target sideways-adjacent enemy');
+  const rakAct = getUnitActions(stRak, stRak.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'curry',
+  )!;
+  assert.ok(rakAct, 'rakkyo v0.3 should be able to target dist-2 enemy');
   const afterRak = reduceGame(stRak, rakAct);
   assert.equal(afterRak.units.find((u) => u.uid === 'curry')!.hp, 1); // 5 - 4 = 1
 
-  // 鍋の底で焦げた玉ねぎ reduces combat damage by 1, NOT erosion
+  // 鍋の底で焦げた玉ねぎ v0.3: 2 dmg active, NO dmg reduction, reflects 1 dmg to attacker on non-erosion hit (NOT erosion)
   let stOnion = makeBattleState(
     [
-      { uid: 'atk', cardId: 'spice_100', side: 'A', x: 1, y: 3, hp: 2 }, // HP<=2 -> 3 dmg
+      { uid: 'atk', cardId: 'spice_100', side: 'A', x: 1, y: 4, hp: 2, maxhp: 4 }, // dist 2 to victim, HP<=2 -> 3 dmg
       { uid: 'victim', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 5 },
       { uid: 'onion', cardId: 'burnt_onion', side: 'B', x: 0, y: 2, hp: 4 }, // adjacent to victim
       { uid: 'backB', cardId: 'big_naan', side: 'B', x: 0, y: 0, hp: 5 },
-      { uid: 'onionBack', cardId: 'burnt_onion', side: 'B', x: 1, y: 0, hp: 4 }, // adjacent to backB on back row
+      { uid: 'onionBack', cardId: 'burnt_onion', side: 'B', x: 1, y: 0, hp: 4 },
     ],
     { round: 12, battleFirst: 'A', turnSide: 'A' },
   );
-  const atkAct = getUnitActions(stOnion, stOnion.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const atkAct = getUnitActions(stOnion, stOnion.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'victim',
+  )!;
+  assert.ok(atkAct, 'spice_100 v0.3 should hit at dist 2');
   stOnion = reduceGame(stOnion, atkAct);
-  assert.equal(stOnion.units.find((u) => u.uid === 'victim')!.hp, 3); // 5 - (3 - 1) = 3
-  // B passes -> end of R12 erosion hits backB (y=0) for 1 despite adjacent onionBack
+  assert.equal(stOnion.units.find((u) => u.uid === 'victim')!.hp, 2); // 5 - 3 = 2 (no reduction)
+  assert.equal(stOnion.units.find((u) => u.uid === 'atk')!.hp, 1); // 2 - 1 reflected by burnt_onion!
+  // B's burnt_onion hits atk? Wait: onion is at (0,2), atk is at (1,4); test onion 2-dmg active separately below.
+  // B passes -> end of R12 erosion hits backB (y=0) for 1 without reflecting
   stOnion = reduceGame(stOnion, { type: 'PASS', label: '任意パス' });
   assert.equal(stOnion.units.find((u) => u.uid === 'backB')!.hp, 4); // 5 - 1 erosion
 
-  // 水を飲みすぎて味覚が死んだ客 disables Chougou & clears Ham charge
+  // burnt_onion active deals 2 dmg at col_front2
+  const stOnionShot = makeBattleState([
+    { uid: 'onion', cardId: 'burnt_onion', side: 'A', x: 1, y: 4 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 5 },
+  ]);
+  const onionShotAct = getUnitActions(stOnionShot, stOnionShot.units[0]).find((a) => a.type === 'ACTIVE')!;
+  assert.equal(reduceGame(stOnionShot, onionShotAct).units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2
+
+  // 水を飲みすぎて味覚が死んだ客 disables Chougou & clears Ham charge / Lassi atkBuff
   let stWater = makeBattleState([
     { uid: 'wd', cardId: 'water_drinker', side: 'A', x: 1, y: 3 },
-    { uid: 'pot', cardId: 'second_day_pot', side: 'B', x: 1, y: 1, hp: 5 },
+    { uid: 'pot', cardId: 'second_day_pot', side: 'B', x: 1, y: 1, hp: 5, nextAtkBonus: 2 },
     { uid: 'allyB', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
   ]);
   const wdAct = getUnitActions(stWater, stWater.units[0]).find((a) => a.type === 'ACTIVE')!;
   stWater = reduceGame(stWater, wdAct);
   assert.equal(stWater.units.find((u) => u.uid === 'pot')!.hp, 3); // 5 - 2
   assert.equal(stWater.units.find((u) => u.uid === 'pot')!.buffSealed, 1);
+  assert.equal(stWater.units.find((u) => u.uid === 'pot')!.nextAtkBonus, 0);
   // B's pot attacks A's wd -> Chougou is sealed, so 2 dmg and NO push!
   const potAtk = getUnitActions(stWater, stWater.units.find((u) => u.uid === 'pot')!).find((a) => a.type === 'ACTIVE')!;
   stWater = reduceGame(stWater, potAtk);
@@ -889,21 +925,78 @@ test('らっきょう特効 (v0.2: 隣接1体・カレー/HP6+ -> 4ダメ), 焦�
   assert.equal(stWater.units.find((u) => u.uid === 'wd')!.y, 3); // NOT pushed (Chougou sealed!)
 });
 
-test('その他カレー編カード裁定 (v0.2): レトルト突進調合・コーヒー移動不可・焼きたてナン1回復・ガラムマサラ3/4ダメ・給食廊下罠・ラッシー回復', () => {
-  // 具のないレトルト moves adjacent to ally and strikes enemy -> Chougou 2 dmg
-  const stRetort = makeBattleState([
+test('その他カレー編カード裁定 (v0.3): カレー射程2・福神漬け+1・レトルト開始時調合3ダメ・配分皿前2・ナン射程2(2+回復)・ガラム射程2(2/3)・ラッシー1回復+攻バフ', () => {
+  // 1) 変身後『カレー』: dist 2 -> 2 dmg, dist 1 -> 3 dmg
+  const stCurryRange = makeBattleState([
+    { uid: 'curry', cardId: 'turmeric_rice', side: 'A', x: 1, y: 3, hp: 6, maxhp: 6, isCurry: true },
+    { uid: 'foe2', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 }, // dist 2
+    { uid: 'foe1', cardId: 'big_naan', side: 'B', x: 2, y: 3, hp: 5 }, // dist 1
+  ]);
+  const curryAct2 = getUnitActions(stCurryRange, stCurryRange.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'foe2',
+  )!;
+  assert.equal(reduceGame(stCurryRange, curryAct2).units.find((u) => u.uid === 'foe2')!.hp, 3); // 5 - 2
+  const curryAct1 = getUnitActions(stCurryRange, stCurryRange.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'foe1',
+  )!;
+  assert.equal(reduceGame(stCurryRange, curryAct1).units.find((u) => u.uid === 'foe1')!.hp, 2); // 5 - 3
+
+  // 2) 福神漬けの赤すぎる汁 v0.3: +1 dmg (total 2) if target is adjacent to ally OR is Chougou card; else 1 dmg
+  const stFuku = makeBattleState([
+    { uid: 'fk', cardId: 'fukujinzuke', side: 'A', x: 1, y: 3 },
+    { uid: 'soloNonChougou', cardId: 'spice_100', side: 'B', x: 0, y: 2, hp: 4 }, // isolated non-Chougou -> 1 dmg
+    { uid: 'soloChougou', cardId: 'big_naan', side: 'B', x: 2, y: 2, hp: 5 }, // Chougou card -> 2 dmg
+  ]);
+  const fk1 = getUnitActions(stFuku, stFuku.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'soloNonChougou')!;
+  assert.equal(reduceGame(stFuku, fk1).units.find((u) => u.uid === 'soloNonChougou')!.hp, 3); // 4 - 1
+  const fk2 = getUnitActions(stFuku, stFuku.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'soloChougou')!;
+  assert.equal(reduceGame(stFuku, fk2).units.find((u) => u.uid === 'soloChougou')!.hp, 3); // 5 - 2
+
+  const stFukuAdj = makeBattleState([
+    { uid: 'fk', cardId: 'fukujinzuke', side: 'A', x: 1, y: 3 },
+    { uid: 'adjNonChougou', cardId: 'spice_100', side: 'B', x: 1, y: 1, hp: 4 }, // adjacent to B ally -> 2 dmg!
+    { uid: 'allyB', cardId: 'turmeric', side: 'B', x: 2, y: 1, hp: 5 },
+  ]);
+  const fkAdj = getUnitActions(stFukuAdj, stFukuAdj.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'adjNonChougou')!;
+  assert.equal(reduceGame(stFukuAdj, fkAdj).units.find((u) => u.uid === 'adjNonChougou')!.hp, 2); // 4 - 2
+
+  // 3) 具のないレトルト v0.3: Chougou checked at START position -> 3 dmg even when moving away; solo start -> 1 dmg even if moving adjacent
+  const stRetortStartAdj = makeBattleState([
+    { uid: 'ret', cardId: 'empty_retort', side: 'A', x: 1, y: 3 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 }, // adjacent at START
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 2, y: 2, hp: 5 },
+  ]);
+  const rushAway = getUnitActions(stRetortStartAdj, stRetortStartAdj.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.x === 2 && a.y === 3 && a.targetUid === 'foe',
+  )!;
+  const afterRetortAdj = reduceGame(stRetortStartAdj, rushAway);
+  assert.equal(afterRetortAdj.units.find((u) => u.uid === 'foe')!.hp, 2); // 5 - 3 (Chougou at start!)
+  assert.equal(afterRetortAdj.stats.chougouCount, 1);
+
+  const stRetortStartSolo = makeBattleState([
     { uid: 'ret', cardId: 'empty_retort', side: 'A', x: 0, y: 3 },
-    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 2, y: 3 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 2, y: 3 }, // NOT adjacent at start
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 2, hp: 5 },
   ]);
-  const rushAct = getUnitActions(stRetort, stRetort.units[0]).find(
-    (a) => a.type === 'ACTIVE' && a.x === 1 && a.y === 3,
+  const rushToAlly = getUnitActions(stRetortStartSolo, stRetortStartSolo.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.x === 1 && a.y === 3 && a.targetUid === 'foe',
   )!;
-  const afterRetort = reduceGame(stRetort, rushAct);
-  assert.equal(afterRetort.units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2 (Chougou)
-  assert.equal(afterRetort.stats.chougouCount, 1);
+  const afterRetortSolo = reduceGame(stRetortStartSolo, rushToAlly);
+  assert.equal(afterRetortSolo.units.find((u) => u.uid === 'foe')!.hp, 4); // 5 - 1 (no Chougou at start!)
+  assert.equal(afterRetortSolo.stats.chougouCount, 0);
 
-  // 隠し味のインスタントコーヒー Chougou -> 2 dmg + moveLock
+  // 4) ルーとご飯の配分を間違えた皿 v0.3: col_front2 2 dmg + Chougou push
+  const stWrong = makeBattleState([
+    { uid: 'wr', cardId: 'wrong_ratio', side: 'A', x: 1, y: 3 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 }, // dist 2 straight ahead
+  ]);
+  const wrAct = getUnitActions(stWrong, stWrong.units[0]).find((a) => a.type === 'ACTIVE')!;
+  const afterWr = reduceGame(stWrong, wrAct);
+  assert.equal(afterWr.units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2
+  assert.equal(afterWr.units.find((u) => u.uid === 'foe')!.y, 0); // pushed 1 cell back!
+
+  // 5) 隠し味のインスタントコーヒー Chougou -> 2 dmg + moveLock
   let stCoffee = makeBattleState([
     { uid: 'cof', cardId: 'instant_coffee', side: 'A', x: 1, y: 3 },
     { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 },
@@ -914,7 +1007,7 @@ test('その他カレー編カード裁定 (v0.2): レトルト突進調合・�
   assert.equal(stCoffee.units.find((u) => u.uid === 'foe')!.hp, 3);
   assert.equal(stCoffee.units.find((u) => u.uid === 'foe')!.moveLock, 1);
 
-  // 給食のカレーのにおいがする廊下 trap -> 2 dmg + push 1 cell back
+  // 6) 給食のカレーのにおいがする廊下 trap -> 2 dmg + push 1 cell back
   let stCorr = makeBattleState([
     { uid: 'cor', cardId: 'school_corridor', side: 'A', x: 0, y: 4 },
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
@@ -925,44 +1018,52 @@ test('その他カレー編カード裁定 (v0.2): レトルト突進調合・�
   assert.equal(foeAfterTrap.hp, 3); // 5 - 2
   assert.equal(foeAfterTrap.y, 1); // pushed back from y=2 to y=1!
 
-  // 焼きたてのナン (v0.2: HP5) Chougou -> 1 dmg + self heal 1
+  // 7) 焼きたてのナン v0.3: dist 2, solo 1 dmg / Chougou 2 dmg + self heal 1
   const stNaan = makeBattleState([
-    { uid: 'naan', cardId: 'big_naan', side: 'A', x: 1, y: 2, hp: 3, maxhp: 5 },
-    { uid: 'ally', cardId: 'wrong_ratio', side: 'A', x: 0, y: 2 },
+    { uid: 'naan', cardId: 'big_naan', side: 'A', x: 1, y: 3, hp: 3, maxhp: 5 },
+    { uid: 'ally', cardId: 'wrong_ratio', side: 'A', x: 0, y: 3 },
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
   ]);
   const naanAct = getUnitActions(stNaan, stNaan.units[0]).find((a) => a.type === 'ACTIVE')!;
   const afterNaan = reduceGame(stNaan, naanAct);
   assert.equal(afterNaan.units.find((u) => u.uid === 'naan')!.hp, 4); // 3 + 1
-  assert.equal(afterNaan.units.find((u) => u.uid === 'foe')!.hp, 4); // 5 - 1
+  assert.equal(afterNaan.units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2 (Chougou!)
 
-  // ガラムマサラ (v0.2: HP3, base 3 dmg / Chougou 4 dmg)
+  // 8) ガラムマサラ v0.3: dist 2, solo 2 dmg / Chougou 3 dmg
   const stGaramSolo = makeBattleState([
-    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 2 },
+    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 3 },
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
     { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
   ]);
   const gmSoloAct = getUnitActions(stGaramSolo, stGaramSolo.units[0]).find((a) => a.type === 'ACTIVE')!;
-  assert.equal(reduceGame(stGaramSolo, gmSoloAct).units.find((u) => u.uid === 'foe')!.hp, 2); // 5 - 3 = 2
+  assert.equal(reduceGame(stGaramSolo, gmSoloAct).units.find((u) => u.uid === 'foe')!.hp, 3); // 5 - 2 = 3
 
   const stGaramChougou = makeBattleState([
-    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 2 },
-    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 2 },
+    { uid: 'gm', cardId: 'garam_masala', side: 'A', x: 1, y: 3 },
+    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3 },
     { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 1, hp: 5 },
     { uid: 'b2', cardId: 'big_naan', side: 'B', x: 0, y: 0 },
   ]);
   const gmChougouAct = getUnitActions(stGaramChougou, stGaramChougou.units[0]).find((a) => a.type === 'ACTIVE')!;
-  assert.equal(reduceGame(stGaramChougou, gmChougouAct).units.find((u) => u.uid === 'foe')!.hp, 1); // 5 - 4 = 1
+  assert.equal(reduceGame(stGaramChougou, gmChougouAct).units.find((u) => u.uid === 'foe')!.hp, 2); // 5 - 3 = 2
 
-  // ラッシー Chougou -> heals ally 3
-  const stLassi = makeBattleState([
+  // 9) ラッシー v0.3: 1 heal + nextAtkBonus (+1 solo / +2 Chougou), works on full HP, consumed on next active attack
+  let stLassi = makeBattleState([
     { uid: 'las', cardId: 'sweet_lassi', side: 'A', x: 1, y: 3 },
-    { uid: 'ally', cardId: 'big_naan', side: 'A', x: 0, y: 3, hp: 2, maxhp: 5 },
-    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 1, y: 0 },
+    { uid: 'ally', cardId: 'spice_100', side: 'A', x: 0, y: 3, hp: 3, maxhp: 4 },
+    { uid: 'foe', cardId: 'big_naan', side: 'B', x: 0, y: 1, hp: 5 },
   ]);
   const lasAct = getUnitActions(stLassi, stLassi.units[0]).find((a) => a.type === 'ACTIVE')!;
-  const afterLassi = reduceGame(stLassi, lasAct);
-  assert.equal(afterLassi.units.find((u) => u.uid === 'ally')!.hp, 5); // 2 + 3
+  stLassi = reduceGame(stLassi, lasAct);
+  assert.equal(stLassi.units.find((u) => u.uid === 'ally')!.hp, 4); // 3 + 1
+  assert.equal(stLassi.units.find((u) => u.uid === 'ally')!.nextAtkBonus, 2); // Chougou +2!
+  stLassi = reduceGame(stLassi, { type: 'PASS', label: '任意パス' });
+  const allyAtk = getUnitActions(stLassi, stLassi.units.find((u) => u.uid === 'ally')!).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'foe',
+  )!;
+  stLassi = reduceGame(stLassi, allyAtk);
+  assert.equal(stLassi.units.find((u) => u.uid === 'foe')!.hp, 1); // 5 - (2 base + 2 lassi) = 1!
+  assert.equal(stLassi.units.find((u) => u.uid === 'ally')!.nextAtkBonus, 0); // consumed!
 });
 
 test('Competitive lottery works cleanly for exp02 only and mixed (exp01 + exp02)', () => {
@@ -1331,14 +1432,14 @@ test('EXP03 has exactly 18 cards with exact v0.1 stats and kifuda piece shape', 
   assert.equal(getPieceShapeForCard('onomatopoeia_gamer'), 'kifuda');
   assert.equal(getPieceShapeForCard('cabinet_ashtray'), 'kifuda');
 
-  // Verify exact v0.1 HP & move stats without alteration
+  // Verify exact v0.3.2 HP & move stats
   const expected: Record<string, [number, string]> = {
     onomatopoeia_gamer: [5, 'orth'],
     forgotten_combo_finger: [5, 'orth'],
     yukkuri_fast: [4, 'side'],
-    crow_pigeon_turf: [5, 'orth'],
+    crow_pigeon_turf: [4, 'orth'],
     bgm_only_listener: [4, 'orth'],
-    dead_button_stick: [4, 'diag'],
+    dead_button_stick: [3, 'diag'],
     crouching_mp: [5, 'orth'],
     corner_freeze: [4, 'side'],
     misunderstood_okizeme: [5, 'orth'],
@@ -1346,7 +1447,7 @@ test('EXP03 has exactly 18 cards with exact v0.1 stats and kifuda piece shape', 
     jab_spam_man: [5, 'orth'],
     unblockable_claim: [4, 'orth'],
     bad_footsies: [4, 'side'],
-    failed_throw_tech: [5, 'orth'],
+    failed_throw_tech: [4, 'orth'],
     cabinet_ashtray: [6, 'none'],
     lever_mash_time: [4, 'orth'],
     chair_scrape_sound: [4, 'orth'],
@@ -1432,11 +1533,41 @@ test('EXP03 『連繋』 basic trigger: different ally triggers bonus (4 dmg), s
   assert.equal(stSame.stats.comboCount, 0);
 });
 
-test('EXP03 『連繋』 variants: Finger (push+moveLock), Yukkuri (heal), OneFrame (3 dmg), Unblockable (2-cell push)', () => {
-  // 1) Forgotten Combo Finger: +1 dmg (total 2) + 1 push + moveLock
+test('EXP03 『連繋』 v0.3 mark-consumption variants: persists across moves/deploys, consumed on trigger, Finger(3+push+lock), Yukkuri(3), OneFrame(4), Unblockable(2+2push)', () => {
+  // 0) Mark persists when marked target moves AND when attacker moves/deploys, and is CONSUMED on trigger!
+  let stPersist = makeBattleState([
+    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'a2', cardId: 'one_frame_chance', side: 'A', x: 2, y: 4 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  // A1 hits b1 -> marks b1 (b1 HP 3)
+  stPersist = reduceGame(
+    stPersist,
+    getUnitActions(stPersist, stPersist.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  );
+  assert.deepEqual(stPersist.comboState.A?.targetUids, ['b1']);
+  // B1 moves away to (1,1) -> mark PERSISTS!
+  stPersist = reduceGame(stPersist, { type: 'MOVE', uid: 'b1', x: 1, y: 1, label: 'escape' });
+  assert.deepEqual(stPersist.comboState.A?.targetUids, ['b1']);
+  // A2 jumps closer (2,4) -> (2,2) -> mark STILL PERSISTS!
+  stPersist = reduceGame(stPersist, { type: 'MOVE', uid: 'a2', x: 2, y: 2, label: 'chase' });
+  assert.deepEqual(stPersist.comboState.A?.targetUids, ['b1']);
+  // B passes -> A2 hits b1 at dist 2 (2,2)->(1,1) for 4 dmg combo! Mark is CONSUMED!
+  stPersist = reduceGame(stPersist, { type: 'PASS', label: '任意パス' });
+  const a2Strike = getUnitActions(stPersist, stPersist.units.find((u) => u.uid === 'a2')!).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+  )!;
+  assert.ok(a2Strike, 'one_frame_chance v0.3 should reach dist 2');
+  stPersist = reduceGame(stPersist, a2Strike);
+  assert.ok(stPersist.units.find((u) => u.uid === 'b1')!.hp <= 0); // 3 - 4 KO!
+  assert.equal(stPersist.comboState.A, null); // consumed!
+  assert.equal(stPersist.stats.comboCount, 1);
+
+  // 1) Forgotten Combo Finger v0.3: dist 2, +2 dmg (total 3) + 1 push + moveLock; mark consumed on trigger!
   let st1 = makeBattleState([
     { uid: 'a1', cardId: 'cabinet_ashtray', side: 'A', x: 1, y: 4 },
-    { uid: 'a2', cardId: 'forgotten_combo_finger', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'forgotten_combo_finger', side: 'A', x: 0, y: 3 }, // dist 2 to b1 at (1,2)
     { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
     { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
   ]);
@@ -1452,11 +1583,12 @@ test('EXP03 『連繋』 variants: Finger (push+moveLock), Yukkuri (heal), OneFr
     )!,
   );
   const b1After = st1.units.find((u) => u.uid === 'b1')!;
-  assert.equal(b1After.hp, 2); // 4 - 2
+  assert.equal(b1After.hp, 1); // 4 - 3 = 1
   assert.equal(b1After.y, 1); // pushed from y=2 to y=1
-  assert.equal(b1After.moveLock, 1); // ticked down from 2 -> 1 at start of B's turn, so B cannot move!
+  assert.equal(b1After.moveLock, 1); // ticked down from 2 -> 1 at start of B's turn
+  assert.equal(st1.comboState.A, null); // mark consumed!
 
-  // 2) Yukkuri Fast: +1 dmg (total 3) + self HP +1
+  // 2) Yukkuri Fast v0.3: HP4, +1 dmg (total 3), NO self heal
   let st2 = makeBattleState([
     { uid: 'a1', cardId: 'misunderstood_okizeme', side: 'A', x: 0, y: 3 },
     { uid: 'a2', cardId: 'yukkuri_fast', side: 'A', x: 1, y: 4, hp: 2, maxhp: 4 },
@@ -1475,9 +1607,10 @@ test('EXP03 『連繋』 variants: Finger (push+moveLock), Yukkuri (heal), OneFr
     )!,
   );
   assert.equal(st2.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3
-  assert.equal(st2.units.find((u) => u.uid === 'a2')!.hp, 3); // 2 + 1 self heal
+  assert.equal(st2.units.find((u) => u.uid === 'a2')!.hp, 2); // NO self heal in v0.3
+  assert.equal(st2.comboState.A, null); // mark consumed!
 
-  // 3) Unblockable Claim: 1 dmg + 2-cell push on combo
+  // 3) Unblockable Claim v0.3: dist 2, 2 dmg + 2-cell push on combo
   let st3 = makeBattleState([
     { uid: 'a1', cardId: 'bgm_only_listener', side: 'A', x: 0, y: 4 },
     { uid: 'a2', cardId: 'unblockable_claim', side: 'A', x: 1, y: 4 },
@@ -1496,26 +1629,34 @@ test('EXP03 『連繋』 variants: Finger (push+moveLock), Yukkuri (heal), OneFr
     )!,
   );
   const b1Push = st3.units.find((u) => u.uid === 'b1')!;
-  assert.equal(b1Push.hp, 3);
+  assert.equal(b1Push.hp, 2); // 4 - 2 = 2
   assert.equal(b1Push.y, 1); // pushed 2 cells: y=3 -> y=2 -> y=1!
+  assert.equal(st3.comboState.A, null); // mark consumed!
 });
 
-test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP 2-dmg counter, Corner Freeze pull', () => {
-  // 1) Crow & Pigeon Turf (#4): taking damage blocks enemy's 『連繋』 on their immediately next turn
+test('EXP03 counters (v0.3.1): Crow HP4 instant mark erase, BGM mark clear (+1 dmg), Dead Button dist-2 3 dmg, Crouching MP dist-2 & 2-dmg counter, Corner Freeze pull', () => {
+  // 1) Crow & Pigeon Turf (#4) v0.3.1: HP4, dist 2 attack, immediately erases 『連繋マーク』 placed on itself!
   let stCrow = makeBattleState([
-    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
-    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
-    { uid: 'b1', cardId: 'crow_pigeon_turf', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'a1', cardId: 'cabinet_ashtray', side: 'A', x: 1, y: 3 }, // 1 dmg -> Crow HP 4 -> 3
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 4 },
+    { uid: 'b1', cardId: 'crow_pigeon_turf', side: 'B', x: 1, y: 2, hp: 4, maxhp: 4 },
     { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
   ]);
   stCrow = reduceGame(
     stCrow,
     getUnitActions(stCrow, stCrow.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
-  ); // Crow takes 2 dmg (hp 3) -> comboBlockedNext.A = true
-  assert.equal(stCrow.comboBlockedNext.A, true);
+  ); // Crow takes 1 dmg (hp 3) -> immediately erases mark!
+  assert.equal(stCrow.comboState.A, null);
+  assert.equal(stCrow.stats.comboCrowBlocks, 1);
   stCrow = reduceGame(stCrow, { type: 'PASS', label: '任意パス' });
-  assert.equal(stCrow.comboBlockedActive.A, true);
-  // Now A's onomatopoeia_gamer attacks Crow -> combo is BLOCKED, deals only 2 dmg (not 4)
+  // Now A's onomatopoeia_gamer attacks Crow from dist 2 -> no mark, deals only 2 dmg (not 4)
+  const predCrow = predictUnitTargetOutcome(
+    stCrow,
+    stCrow.units.find((u) => u.uid === 'a2')!,
+    stCrow.units.find((u) => u.uid === 'b1')!,
+  );
+  assert.equal(predCrow.amount, 2);
+  assert.equal(predCrow.isCombo, false);
   stCrow = reduceGame(
     stCrow,
     getUnitActions(stCrow, stCrow.units.find((u) => u.uid === 'a2')!).find(
@@ -1524,12 +1665,11 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
   );
   assert.equal(stCrow.units.find((u) => u.uid === 'b1')!.hp, 1); // 3 - 2 = 1 (survived!)
   assert.equal(stCrow.stats.comboCount, 0);
-  assert.equal(stCrow.stats.comboCrowBlocks, 1);
 
-  // 2) BGM Only Listener (#5): resets enemy's previous-turn attack history so combo fizzles
+  // 2) BGM Only Listener (#5) v0.3: clears own side's 『連繋マーク』 AND deals +1 dmg (total 2); 1 dmg when no mark
   let stBgm = makeBattleState([
     { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
-    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3, hp: 5, maxhp: 5 },
     { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
     { uid: 'b2', cardId: 'bgm_only_listener', side: 'B', x: 2, y: 2 },
   ]);
@@ -1538,7 +1678,7 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
     getUnitActions(stBgm, stBgm.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
   );
   assert.ok(stBgm.comboState.A);
-  // B uses BGM on a2 (within manhattan 2) -> clears comboState.A!
+  // B uses BGM on a2 (within manhattan 2) -> clears A's mark on b1 AND deals 2 dmg to a2!
   stBgm = reduceGame(
     stBgm,
     getUnitActions(stBgm, stBgm.units.find((u) => u.uid === 'b2')!).find(
@@ -1546,6 +1686,7 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
     )!,
   );
   assert.equal(stBgm.comboState.A, null);
+  assert.equal(stBgm.units.find((u) => u.uid === 'a2')!.hp, 3); // 5 - 2 (bonus +1 dmg for clearing mark!)
   assert.equal(stBgm.stats.comboResetCount, 1);
   // A's onomatopoeia_gamer now deals only 2 dmg (no combo)
   stBgm = reduceGame(
@@ -1557,10 +1698,10 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
   assert.equal(stBgm.units.find((u) => u.uid === 'b1')!.hp, 2); // 4 - 2
   assert.equal(stBgm.stats.comboCount, 0);
 
-  // 3) Crouching MP (#7): returns 2 dmg to attacker when hit by 『連繋』
+  // 3) Crouching MP (#7) v0.3: dist 2 attack + returns 2 dmg to attacker when hit by 『連繋』
   let stMp = makeBattleState([
     { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
-    { uid: 'a2', cardId: 'one_frame_chance', side: 'A', x: 1, y: 3, hp: 3, maxhp: 3 },
+    { uid: 'a2', cardId: 'one_frame_chance', side: 'A', x: 1, y: 4, hp: 3, maxhp: 3 }, // dist 2 to b1
     { uid: 'b1', cardId: 'crouching_mp', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
     { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
   ]);
@@ -1575,7 +1716,7 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
     stMp.units.find((u) => u.uid === 'b1')!,
   );
   assert.equal(predCounter.isCombo, true);
-  assert.equal(predCounter.amount, 3);
+  assert.equal(predCounter.amount, 4); // v0.3 one_frame_chance combo = 4 dmg!
   assert.equal(predCounter.counterDamage, 2);
   stMp = reduceGame(
     stMp,
@@ -1583,22 +1724,24 @@ test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP
       (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
     )!,
   );
-  assert.equal(stMp.units.find((u) => u.uid === 'b1')!.hp, 0); // 3 - 3 KO
+  assert.ok(stMp.units.find((u) => u.uid === 'b1')!.hp <= 0); // 3 - 4 KO
   assert.equal(stMp.units.find((u) => u.uid === 'a2')!.hp, 1); // 3 - 2 counter!
   assert.equal(stMp.stats.comboCounterHits, 1);
 
-  // 4) Dead Button Stick (#6) deals 4 to combo card, 2 to non-combo card
+  // 4) Dead Button Stick (#6) v0.3.1: dist 2, deals 3 to combo card, 2 to non-combo card
   let stDead = makeBattleState([
-    { uid: 'a1', cardId: 'dead_button_stick', side: 'A', x: 1, y: 3 },
-    { uid: 'a2', cardId: 'dead_button_stick', side: 'A', x: 2, y: 3 },
+    { uid: 'a1', cardId: 'dead_button_stick', side: 'A', x: 1, y: 4 },
+    { uid: 'a2', cardId: 'dead_button_stick', side: 'A', x: 2, y: 4 },
     { uid: 'b1', cardId: 'onomatopoeia_gamer', side: 'B', x: 1, y: 2 },
     { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 2 },
   ]);
+  const predDead = predictUnitTargetOutcome(stDead, stDead.units[0], stDead.units[2]);
+  assert.equal(predDead.amount, 3);
   stDead = reduceGame(
     stDead,
     getUnitActions(stDead, stDead.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
   );
-  assert.equal(stDead.units.find((u) => u.uid === 'b1')!.hp, 1); // 5 - 4
+  assert.equal(stDead.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3
   stDead = reduceGame(stDead, { type: 'PASS', label: '任意パス' });
   stDead = reduceGame(
     stDead,
@@ -1643,18 +1786,65 @@ test('EXP03 standard techs: Lever Mash swap+damage, Failed Throw Tech vs moveLoc
   assert.equal(stLev.units.find((u) => u.uid === 'b1')!.hp, 4); // 1 dmg dealt!
   assert.deepEqual(stLev.comboState.A?.targetUids, ['b1']); // initiates combo!
 
-  // 2) Failed Throw Tech (#14): 3 dmg vs moveLock > 0, 2 dmg otherwise
+  // 2) Failed Throw Tech (#14) v0.3.1: dist 2, 3 dmg ONLY vs moveLock > 0 (marked target without moveLock takes 2 dmg!)
   let stThrow = makeBattleState([
-    { uid: 'a1', cardId: 'failed_throw_tech', side: 'A', x: 1, y: 3 },
-    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 4 },
+    { uid: 'a1', cardId: 'failed_throw_tech', side: 'A', x: 1, y: 4 },
+    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
     { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5, moveLock: 1 },
-    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+    { uid: 'b2', cardId: 'cabinet_ashtray', side: 'B', x: 2, y: 2, hp: 6, maxhp: 6 },
   ]);
   stThrow = reduceGame(
     stThrow,
     getUnitActions(stThrow, stThrow.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
   );
-  assert.equal(stThrow.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3
+  assert.equal(stThrow.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3 (moveLock)
+  // Mark b1 via a2, then failed_throw_tech hits marked b1 (no moveLock) from dist 1 for ONLY 2 dmg (v0.3.1)
+  let stThrowMark = makeBattleState([
+    { uid: 'a1', cardId: 'failed_throw_tech', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  stThrowMark = reduceGame(
+    stThrowMark,
+    getUnitActions(stThrowMark, stThrowMark.units[1]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  ); // 2 dmg -> hp 4, marked!
+  stThrowMark = reduceGame(stThrowMark, { type: 'PASS', label: '任意パス' });
+  const predThrowMark = predictUnitTargetOutcome(
+    stThrowMark,
+    stThrowMark.units.find((u) => u.uid === 'a1')!,
+    stThrowMark.units.find((u) => u.uid === 'b1')!,
+  );
+  assert.equal(predThrowMark.amount, 2); // v0.3.1: mark no longer grants +1
+  stThrowMark = reduceGame(
+    stThrowMark,
+    getUnitActions(stThrowMark, stThrowMark.units.find((u) => u.uid === 'a1')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(stThrowMark.units.find((u) => u.uid === 'b1')!.hp, 2); // 4 - 2 (no mark bonus in v0.3.1!)
+  assert.deepEqual(stThrowMark.comboState.A?.targetUids, ['b1']); // mark NOT consumed by non-combo card!
+
+  // 2b) Mark overwrite: max 1 marked enemy per side (hitting b2 overwrites mark from b1 to b2)
+  let stOverwrite = makeBattleState([
+    { uid: 'a1', cardId: 'chair_scrape_sound', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 0, y: 4 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 0, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'cabinet_ashtray', side: 'B', x: 2, y: 2, hp: 6, maxhp: 6 },
+  ]);
+  stOverwrite = reduceGame(
+    stOverwrite,
+    getUnitActions(stOverwrite, stOverwrite.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  );
+  assert.deepEqual(stOverwrite.comboState.A?.targetUids, ['b1']);
+  stOverwrite = reduceGame(stOverwrite, { type: 'PASS', label: '任意パス' });
+  stOverwrite = reduceGame(
+    stOverwrite,
+    getUnitActions(stOverwrite, stOverwrite.units.find((u) => u.uid === 'a1')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b2',
+    )!,
+  );
+  assert.deepEqual(stOverwrite.comboState.A?.targetUids, ['b2']); // overwritten to b2 (max 1!)
 
   // 3) Mixed EXP01 + EXP03: Neko Punch rush initiates combo for Onomatopoeia Gamer (4 dmg!)
   let stMix = makeBattleState([
