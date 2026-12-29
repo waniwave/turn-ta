@@ -14,11 +14,13 @@ import {
   createArcadeRun,
   createInitialState,
   erosionDamageAt,
+  erosionPhaseLabel,
   generateArcadeStageConfig,
   generateArcadeStageExpansions,
   getAllActions,
   getDeployActions,
   getDeployDestinations,
+  getErosionCountdown,
   getUnitActions,
   recordArcadeMatchResult,
   reduceGame,
@@ -27,6 +29,8 @@ import {
 } from '../src/engine/index.ts';
 import { EXP01_CARDS } from '../src/expansions/exp01/cards.ts';
 import { EXP02_CARDS } from '../src/expansions/exp02/cards.ts';
+import { EXP03_CARDS } from '../src/expansions/exp03/cards.ts';
+import { getBoardComboPressures, predictUnitTargetOutcome } from '../src/ui/combatVisuals.ts';
 import {
   getStoryEpisodesByArc,
   isEpisodeUnlocked,
@@ -52,6 +56,7 @@ import {
   resolveTutorialBattleAction,
 } from '../src/data/tutorialEp1.ts';
 import { EP2_EROSION_WARNING_TEXT, getStoryEpisode } from '../src/data/story.ts';
+import { GLOSSARY_ENTRIES } from '../src/data/glossary.ts';
 
 function makeBattleState(
   units: Array<Partial<UnitState> & { cardId: string; side: 'A' | 'B'; x: number; y: number }>,
@@ -978,18 +983,25 @@ test('Competitive lottery works cleanly for exp02 only and mixed (exp01 + exp02)
 
 test('9-slot expansion catalog & normalization enforce >=1 active expansion and auto pool count', () => {
   assert.equal(EXPANSION_SLOTS.length, 9);
-  assert.equal(EXPANSION_SLOTS.filter((s) => s.implemented).length, 2);
-  assert.equal(EXPANSION_SLOTS.filter((s) => !s.implemented).length, 7);
+  assert.equal(EXPANSION_SLOTS.filter((s) => s.implemented).length, 3);
+  assert.equal(EXPANSION_SLOTS.filter((s) => !s.implemented).length, 6);
 
   // Empty or invalid lists fall back to ['exp01']
   assert.deepEqual(normalizeExpansionIds([]), ['exp01']);
   assert.deepEqual(normalizeExpansionIds(['exp99']), ['exp01']);
-  // Deduplicates and preserves catalog order
-  assert.deepEqual(normalizeExpansionIds(['exp02', 'exp01', 'exp02', 'exp03']), ['exp01', 'exp02']);
+  // Deduplicates and preserves catalog order (exp01..exp03 implemented, exp04 unimplemented)
+  assert.deepEqual(normalizeExpansionIds(['exp03', 'exp02', 'exp01', 'exp02', 'exp04']), [
+    'exp01',
+    'exp02',
+    'exp03',
+  ]);
   assert.equal(getTotalCardsForExpansions(['exp01']), 18);
   assert.equal(getTotalCardsForExpansions(['exp02']), 18);
+  assert.equal(getTotalCardsForExpansions(['exp03']), 18);
   assert.equal(getTotalCardsForExpansions(['exp01', 'exp02']), 36);
+  assert.equal(getTotalCardsForExpansions(['exp01', 'exp02', 'exp03']), 54);
   assert.match(formatActiveExpansionsSummary(['exp01', 'exp02']), /36枚/);
+  assert.match(formatActiveExpansionsSummary(['exp01', 'exp02', 'exp03']), /54枚/);
 });
 
 test('Online action validation rejects out-of-turn and illegal actions in engine', () => {
@@ -1155,8 +1167,8 @@ test('Curry story (exp02) episodes 5-8 integrity, unlock sequence, and draft poo
   }
 });
 
-test('Arcade mode: dynamic expansion schedule (current 2 sets + future 3+ sets), variant rule, and run lifecycle', () => {
-  // 1) Current 2 implemented expansions: early single -> expanding to mixed/all, never repeating adjacent set
+test('Arcade mode: dynamic expansion schedule (3 implemented sets + 2-set/3-set progression), variant rule, and run lifecycle', () => {
+  // 1) Current 3 implemented expansions: Stage 1-2 single -> Stage 3-4 mixed pairs -> Stage 5 all 3 sets
   let prev = generateArcadeStageConfig(1, 12345, null);
   assert.equal(prev.expansionKind, 'single');
   assert.equal(prev.killsToWin, 3);
@@ -1168,8 +1180,8 @@ test('Arcade mode: dynamic expansion schedule (current 2 sets + future 3+ sets),
   assert.equal(stage2.tier.tier, 2);
 
   const stage3 = generateArcadeStageConfig(3, 12345, stage2);
-  assert.equal(stage3.expansionKind, 'all');
-  assert.deepEqual(stage3.expansionIds, ['exp01', 'exp02']);
+  assert.equal(stage3.expansionKind, 'mixed');
+  assert.equal(stage3.expansionIds.length, 2);
   assert.equal(stage3.killsToWin, 3);
   assert.equal(stage3.tier.tier, 3);
 
@@ -1178,13 +1190,14 @@ test('Arcade mode: dynamic expansion schedule (current 2 sets + future 3+ sets),
   assert.equal(stage4.isVariantRule, true);
   assert.notDeepEqual(stage4.expansionIds, stage3.expansionIds);
 
-  // 2) Future expansion extensibility (simulated 3-expansion catalog without code changes)
-  // Note: generateArcadeStageExpansions normalizes via registry; test pure registered-list progression
-  const s1Future = generateArcadeStageExpansions(1, 777, undefined, ['exp01', 'exp02', 'exp03']);
-  assert.equal(s1Future.expansionIds.length, 1);
-  assert.equal(s1Future.kind, 'single');
-  const s3Future = generateArcadeStageExpansions(3, 777, s1Future.expansionIds, ['exp01', 'exp02']);
-  assert.equal(s3Future.kind, 'all');
+  const stage5 = generateArcadeStageConfig(5, 12345, stage4);
+  assert.equal(stage5.expansionKind, 'all');
+  assert.deepEqual(stage5.expansionIds, ['exp01', 'exp02', 'exp03']);
+  assert.equal(stage5.expansionShortLabel, '全3弾');
+
+  // 2) 2-expansion override check
+  const s3Two = generateArcadeStageExpansions(3, 777, ['exp01'], ['exp01', 'exp02']);
+  assert.equal(s3Two.kind, 'all');
 
   // 3) Run lifecycle: win advances streak & stage; draw ends run without adding win; best record updates
   let run = createArcadeRun(0, 99999);
@@ -1281,4 +1294,386 @@ test('Arcade 2-axis CPU (6 personas x 5 tiers) completes full legal matches with
     assert.equal(st.phase, 'end');
     assert.ok(st.winner !== null);
   }
+});
+
+test('Erosion terminology is unified to 侵食 across rules, countdowns, and glossary (no 焦/滅 erosion labels)', () => {
+  for (let r = 1; r <= 20; r++) {
+    const label = erosionPhaseLabel(r);
+    const cd = getErosionCountdown(r);
+    assert.doesNotMatch(label, /[焦滅]/, `erosionPhaseLabel(${r}) had legacy term: ${label}`);
+    assert.match(label, /侵食/, `erosionPhaseLabel(${r}) missing 侵食: ${label}`);
+    for (const field of [cd.currentLabel, cd.nextSummary, cd.shortText]) {
+      assert.doesNotMatch(field, /[焦滅]/, `getErosionCountdown(${r}) had legacy term: ${field}`);
+      assert.match(field, /侵食/, `getErosionCountdown(${r}) missing 侵食: ${field}`);
+    }
+  }
+  assert.equal(erosionPhaseLabel(11), '侵食なし');
+  assert.equal(erosionPhaseLabel(12), '侵食-1・最後列');
+  assert.equal(erosionPhaseLabel(14), '侵食-1・2列目');
+  assert.equal(erosionPhaseLabel(16), '侵食-1・全マス');
+  assert.equal(erosionPhaseLabel(18), '侵食-2・全マス');
+
+  const eroGlossary = GLOSSARY_ENTRIES.find((g) => g.term === '侵食ペナルティ');
+  assert.ok(eroGlossary);
+  assert.doesNotMatch(eroGlossary.desc, /[焦滅]/);
+  assert.match(eroGlossary.desc, /侵食-1/);
+  assert.match(eroGlossary.desc, /侵食-2/);
+});
+
+// ============================================================================
+// EXP03 格ゲー編『連繋の稽古場 — COMBO DOJO』v0.1 裁定テスト
+// ============================================================================
+
+test('EXP03 has exactly 18 cards with exact v0.1 stats and kifuda piece shape', () => {
+  assert.equal(EXP03_CARDS.length, 18);
+  assert.equal(EXP03_CARDS.filter((c) => c.threat).length, 3);
+  assert.equal(EXP03_CARDS.filter((c) => c.counters && c.counters.length > 0).length, 5);
+  assert.equal(getPieceShapeForCard('onomatopoeia_gamer'), 'kifuda');
+  assert.equal(getPieceShapeForCard('cabinet_ashtray'), 'kifuda');
+
+  // Verify exact v0.1 HP & move stats without alteration
+  const expected: Record<string, [number, string]> = {
+    onomatopoeia_gamer: [5, 'orth'],
+    forgotten_combo_finger: [5, 'orth'],
+    yukkuri_fast: [4, 'side'],
+    crow_pigeon_turf: [5, 'orth'],
+    bgm_only_listener: [4, 'orth'],
+    dead_button_stick: [4, 'diag'],
+    crouching_mp: [5, 'orth'],
+    corner_freeze: [4, 'side'],
+    misunderstood_okizeme: [5, 'orth'],
+    one_frame_chance: [3, 'jump'],
+    jab_spam_man: [5, 'orth'],
+    unblockable_claim: [4, 'orth'],
+    bad_footsies: [4, 'side'],
+    failed_throw_tech: [5, 'orth'],
+    cabinet_ashtray: [6, 'none'],
+    lever_mash_time: [4, 'orth'],
+    chair_scrape_sound: [4, 'orth'],
+    coin_stack_spectator: [3, 'orth'],
+  };
+  for (const [id, [hp, move]] of Object.entries(expected)) {
+    const c = getCard(id);
+    assert.equal(c.hp, hp, `${id} HP mismatch`);
+    assert.equal(c.move, move, `${id} move mismatch`);
+    assert.equal(c.expansionId, 'exp03');
+  }
+
+  // Glossary contains 『連繋』 entry
+  const comboGlossary = GLOSSARY_ENTRIES.find((g) => g.term.includes('連繋'));
+  assert.ok(comboGlossary, 'Glossary must explain 『連繋』');
+});
+
+test('EXP03 『連繋』 basic trigger: different ally triggers bonus (4 dmg), same ally does NOT trigger', () => {
+  // Setup: A has jab_spam_man (a1) at (0,2) and onomatopoeia_gamer (a2) at (1,3).
+  // B has cabinet_ashtray (b1, HP6) at (1,2) and jab_spam_man (b2) at (2,0).
+  let st = makeBattleState([
+    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+
+  // Turn 1 (A): a1 hits b1 for 2 dmg -> b1 HP=4 and comboState.A marks b1 with initiator a1
+  const a1Hit = getUnitActions(st, st.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+  )!;
+  st = reduceGame(st, a1Hit);
+  assert.equal(st.units.find((u) => u.uid === 'b1')!.hp, 4);
+  assert.ok(st.comboState.A);
+  assert.equal(st.comboState.A!.initiatorUid, 'a1');
+  assert.deepEqual(st.comboState.A!.targetUids, ['b1']);
+
+  // Complete-information combo pressure overlay sees b1 threatened by a2 for 4 dmg (lethal!)
+  const pressures = getBoardComboPressures(st);
+  assert.equal(pressures.length, 1);
+  assert.equal(pressures[0].target.uid, 'b1');
+  assert.equal(pressures[0].primaryChaser?.unit.uid, 'a2');
+  assert.equal(pressures[0].primaryChaser?.prediction.amount, 4);
+  assert.equal(pressures[0].primaryChaser?.prediction.isLethal, true);
+  assert.equal(pressures[0].primaryChaser?.prediction.isCombo, true);
+
+  // Turn 2 (B): B passes (fails to escape or disrupt)
+  st = reduceGame(st, { type: 'PASS', label: '任意パス' });
+
+  // Turn 3 (A): a2 (DIFFERENT ally) uses active on b1 -> 『連繋』 triggers for 4 dmg (kills b1!)
+  const a2Unit = st.units.find((u) => u.uid === 'a2')!;
+  const b1Unit = st.units.find((u) => u.uid === 'b1')!;
+  const pred = predictUnitTargetOutcome(st, a2Unit, b1Unit);
+  assert.equal(pred.isCombo, true);
+  assert.equal(pred.amount, 4);
+  assert.equal(pred.isLethal, true);
+
+  const a2Hit = getUnitActions(st, a2Unit).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+  )!;
+  st = reduceGame(st, a2Hit);
+  assert.equal(st.units.find((u) => u.uid === 'b1')!.hp, 0);
+  assert.equal(st.stats.comboCount, 1);
+  assert.ok(st.lastEvents.some((e) => e.type === 'combo_trigger' && e.comboCount === 2));
+
+  // Verify SAME unit attacking twice does NOT trigger 『連繋』
+  let stSame = makeBattleState([
+    { uid: 'a1', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 4 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  const hit1 = getUnitActions(stSame, stSame.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+  )!;
+  stSame = reduceGame(stSame, hit1); // 2 dmg -> hp 4
+  stSame = reduceGame(stSame, { type: 'PASS', label: '任意パス' });
+  const hit2 = getUnitActions(stSame, stSame.units.find((u) => u.uid === 'a1')!).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+  )!;
+  stSame = reduceGame(stSame, hit2); // same initiator -> only 2 dmg (no combo), b1 hp=2
+  assert.equal(stSame.units.find((u) => u.uid === 'b1')!.hp, 2);
+  assert.equal(stSame.stats.comboCount, 0);
+});
+
+test('EXP03 『連繋』 variants: Finger (push+moveLock), Yukkuri (heal), OneFrame (3 dmg), Unblockable (2-cell push)', () => {
+  // 1) Forgotten Combo Finger: +1 dmg (total 2) + 1 push + moveLock
+  let st1 = makeBattleState([
+    { uid: 'a1', cardId: 'cabinet_ashtray', side: 'A', x: 1, y: 4 },
+    { uid: 'a2', cardId: 'forgotten_combo_finger', side: 'A', x: 1, y: 3 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  st1 = reduceGame(
+    st1,
+    getUnitActions(st1, st1.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  ); // 1 dmg -> hp 4
+  st1 = reduceGame(st1, { type: 'PASS', label: '任意パス' });
+  st1 = reduceGame(
+    st1,
+    getUnitActions(st1, st1.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  const b1After = st1.units.find((u) => u.uid === 'b1')!;
+  assert.equal(b1After.hp, 2); // 4 - 2
+  assert.equal(b1After.y, 1); // pushed from y=2 to y=1
+  assert.equal(b1After.moveLock, 1); // ticked down from 2 -> 1 at start of B's turn, so B cannot move!
+
+  // 2) Yukkuri Fast: +1 dmg (total 3) + self HP +1
+  let st2 = makeBattleState([
+    { uid: 'a1', cardId: 'misunderstood_okizeme', side: 'A', x: 0, y: 3 },
+    { uid: 'a2', cardId: 'yukkuri_fast', side: 'A', x: 1, y: 4, hp: 2, maxhp: 4 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  const rushAct = getUnitActions(st2, st2.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1' && a.x === 0 && a.y === 2,
+  )!;
+  st2 = reduceGame(st2, rushAct); // 1 dmg -> hp 5
+  st2 = reduceGame(st2, { type: 'PASS', label: '任意パス' });
+  st2 = reduceGame(
+    st2,
+    getUnitActions(st2, st2.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(st2.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3
+  assert.equal(st2.units.find((u) => u.uid === 'a2')!.hp, 3); // 2 + 1 self heal
+
+  // 3) Unblockable Claim: 1 dmg + 2-cell push on combo
+  let st3 = makeBattleState([
+    { uid: 'a1', cardId: 'bgm_only_listener', side: 'A', x: 0, y: 4 },
+    { uid: 'a2', cardId: 'unblockable_claim', side: 'A', x: 1, y: 4 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 3, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  st3 = reduceGame(
+    st3,
+    getUnitActions(st3, st3.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  ); // 1 dmg -> hp 4
+  st3 = reduceGame(st3, { type: 'PASS', label: '任意パス' });
+  st3 = reduceGame(
+    st3,
+    getUnitActions(st3, st3.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  const b1Push = st3.units.find((u) => u.uid === 'b1')!;
+  assert.equal(b1Push.hp, 3);
+  assert.equal(b1Push.y, 1); // pushed 2 cells: y=3 -> y=2 -> y=1!
+});
+
+test('EXP03 counters: Crow interrupt, BGM reset, Dead Button 4 dmg, Crouching MP 2-dmg counter, Corner Freeze pull', () => {
+  // 1) Crow & Pigeon Turf (#4): taking damage blocks enemy's 『連繋』 on their immediately next turn
+  let stCrow = makeBattleState([
+    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'b1', cardId: 'crow_pigeon_turf', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  stCrow = reduceGame(
+    stCrow,
+    getUnitActions(stCrow, stCrow.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  ); // Crow takes 2 dmg (hp 3) -> comboBlockedNext.A = true
+  assert.equal(stCrow.comboBlockedNext.A, true);
+  stCrow = reduceGame(stCrow, { type: 'PASS', label: '任意パス' });
+  assert.equal(stCrow.comboBlockedActive.A, true);
+  // Now A's onomatopoeia_gamer attacks Crow -> combo is BLOCKED, deals only 2 dmg (not 4)
+  stCrow = reduceGame(
+    stCrow,
+    getUnitActions(stCrow, stCrow.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(stCrow.units.find((u) => u.uid === 'b1')!.hp, 1); // 3 - 2 = 1 (survived!)
+  assert.equal(stCrow.stats.comboCount, 0);
+  assert.equal(stCrow.stats.comboCrowBlocks, 1);
+
+  // 2) BGM Only Listener (#5): resets enemy's previous-turn attack history so combo fizzles
+  let stBgm = makeBattleState([
+    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'b1', cardId: 'cabinet_ashtray', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'bgm_only_listener', side: 'B', x: 2, y: 2 },
+  ]);
+  stBgm = reduceGame(
+    stBgm,
+    getUnitActions(stBgm, stBgm.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  );
+  assert.ok(stBgm.comboState.A);
+  // B uses BGM on a2 (within manhattan 2) -> clears comboState.A!
+  stBgm = reduceGame(
+    stBgm,
+    getUnitActions(stBgm, stBgm.units.find((u) => u.uid === 'b2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'a2',
+    )!,
+  );
+  assert.equal(stBgm.comboState.A, null);
+  assert.equal(stBgm.stats.comboResetCount, 1);
+  // A's onomatopoeia_gamer now deals only 2 dmg (no combo)
+  stBgm = reduceGame(
+    stBgm,
+    getUnitActions(stBgm, stBgm.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(stBgm.units.find((u) => u.uid === 'b1')!.hp, 2); // 4 - 2
+  assert.equal(stBgm.stats.comboCount, 0);
+
+  // 3) Crouching MP (#7): returns 2 dmg to attacker when hit by 『連繋』
+  let stMp = makeBattleState([
+    { uid: 'a1', cardId: 'jab_spam_man', side: 'A', x: 0, y: 2 },
+    { uid: 'a2', cardId: 'one_frame_chance', side: 'A', x: 1, y: 3, hp: 3, maxhp: 3 },
+    { uid: 'b1', cardId: 'crouching_mp', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  stMp = reduceGame(
+    stMp,
+    getUnitActions(stMp, stMp.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  ); // 2 dmg -> hp 3
+  stMp = reduceGame(stMp, { type: 'PASS', label: '任意パス' });
+  const predCounter = predictUnitTargetOutcome(
+    stMp,
+    stMp.units.find((u) => u.uid === 'a2')!,
+    stMp.units.find((u) => u.uid === 'b1')!,
+  );
+  assert.equal(predCounter.isCombo, true);
+  assert.equal(predCounter.amount, 3);
+  assert.equal(predCounter.counterDamage, 2);
+  stMp = reduceGame(
+    stMp,
+    getUnitActions(stMp, stMp.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(stMp.units.find((u) => u.uid === 'b1')!.hp, 0); // 3 - 3 KO
+  assert.equal(stMp.units.find((u) => u.uid === 'a2')!.hp, 1); // 3 - 2 counter!
+  assert.equal(stMp.stats.comboCounterHits, 1);
+
+  // 4) Dead Button Stick (#6) deals 4 to combo card, 2 to non-combo card
+  let stDead = makeBattleState([
+    { uid: 'a1', cardId: 'dead_button_stick', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'dead_button_stick', side: 'A', x: 2, y: 3 },
+    { uid: 'b1', cardId: 'onomatopoeia_gamer', side: 'B', x: 1, y: 2 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 2 },
+  ]);
+  stDead = reduceGame(
+    stDead,
+    getUnitActions(stDead, stDead.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  );
+  assert.equal(stDead.units.find((u) => u.uid === 'b1')!.hp, 1); // 5 - 4
+  stDead = reduceGame(stDead, { type: 'PASS', label: '任意パス' });
+  stDead = reduceGame(
+    stDead,
+    getUnitActions(stDead, stDead.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b2',
+    )!,
+  );
+  assert.equal(stDead.units.find((u) => u.uid === 'b2')!.hp, 3); // 5 - 2
+
+  // 5) Corner Freeze (#8): same column within 2 cells ONLY (dist 2 pulls + 1 dmg; dist 1 deals 2; dist 3 out of range)
+  let stCorner = makeBattleState([
+    { uid: 'a1', cardId: 'corner_freeze', side: 'A', x: 1, y: 4 },
+    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 4 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2 }, // dist 2
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 1, y: 0 }, // dist 4 -> out of range
+  ]);
+  const cornerActs = getUnitActions(stCorner, stCorner.units[0]).filter((a) => a.type === 'ACTIVE');
+  assert.equal(cornerActs.length, 1);
+  assert.equal(cornerActs[0].targetUid, 'b1');
+  stCorner = reduceGame(stCorner, cornerActs[0]);
+  assert.equal(stCorner.units.find((u) => u.uid === 'b1')!.y, 3); // pulled from 2 -> 3
+  assert.equal(stCorner.units.find((u) => u.uid === 'b1')!.hp, 4); // 5 - 1
+});
+
+test('EXP03 standard techs: Lever Mash swap+damage, Failed Throw Tech vs moveLock, and EXP01+EXP03 mixed combo', () => {
+  // 1) Lever Mash Time (#16): swaps with ally and deals 1 dmg to adjacent enemy at destination
+  let stLev = makeBattleState([
+    { uid: 'a1', cardId: 'lever_mash_time', side: 'A', x: 0, y: 4 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 2 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 2, y: 2, hp: 5, maxhp: 5 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 0, y: 0 },
+  ]);
+  const swapHit = getUnitActions(stLev, stLev.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'a2' && a.secondaryTargetUid === 'b1',
+  )!;
+  assert.ok(swapHit, 'Lever Mash must offer swap with a2 + adjacent hit on b1');
+  stLev = reduceGame(stLev, swapHit);
+  assert.equal(stLev.units.find((u) => u.uid === 'a1')!.x, 1);
+  assert.equal(stLev.units.find((u) => u.uid === 'a1')!.y, 2);
+  assert.equal(stLev.units.find((u) => u.uid === 'a2')!.x, 0);
+  assert.equal(stLev.units.find((u) => u.uid === 'a2')!.y, 4);
+  assert.equal(stLev.units.find((u) => u.uid === 'b1')!.hp, 4); // 1 dmg dealt!
+  assert.deepEqual(stLev.comboState.A?.targetUids, ['b1']); // initiates combo!
+
+  // 2) Failed Throw Tech (#14): 3 dmg vs moveLock > 0, 2 dmg otherwise
+  let stThrow = makeBattleState([
+    { uid: 'a1', cardId: 'failed_throw_tech', side: 'A', x: 1, y: 3 },
+    { uid: 'a2', cardId: 'jab_spam_man', side: 'A', x: 0, y: 4 },
+    { uid: 'b1', cardId: 'jab_spam_man', side: 'B', x: 1, y: 2, hp: 5, maxhp: 5, moveLock: 1 },
+    { uid: 'b2', cardId: 'jab_spam_man', side: 'B', x: 2, y: 0 },
+  ]);
+  stThrow = reduceGame(
+    stThrow,
+    getUnitActions(stThrow, stThrow.units[0]).find((a) => a.type === 'ACTIVE' && a.targetUid === 'b1')!,
+  );
+  assert.equal(stThrow.units.find((u) => u.uid === 'b1')!.hp, 2); // 5 - 3
+
+  // 3) Mixed EXP01 + EXP03: Neko Punch rush initiates combo for Onomatopoeia Gamer (4 dmg!)
+  let stMix = makeBattleState([
+    { uid: 'a1', cardId: 'neko', side: 'A', x: 0, y: 3 },
+    { uid: 'a2', cardId: 'onomatopoeia_gamer', side: 'A', x: 1, y: 3 },
+    { uid: 'b1', cardId: 'maap', side: 'B', x: 1, y: 2, hp: 6, maxhp: 6 },
+    { uid: 'b2', cardId: 'karaage', side: 'B', x: 2, y: 0 },
+  ]);
+  const nekoRush = getUnitActions(stMix, stMix.units[0]).find(
+    (a) => a.type === 'ACTIVE' && a.targetUid === 'b1' && a.x === 0 && a.y === 2,
+  )!;
+  stMix = reduceGame(stMix, nekoRush); // 1 dmg -> hp 5
+  stMix = reduceGame(stMix, { type: 'PASS', label: '任意パス' });
+  stMix = reduceGame(
+    stMix,
+    getUnitActions(stMix, stMix.units.find((u) => u.uid === 'a2')!).find(
+      (a) => a.type === 'ACTIVE' && a.targetUid === 'b1',
+    )!,
+  );
+  assert.equal(stMix.units.find((u) => u.uid === 'b1')!.hp, 1); // 5 - 4!
+  assert.equal(stMix.stats.comboCount, 1);
 });
