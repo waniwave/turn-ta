@@ -1,6 +1,6 @@
 import type { CpuDifficulty, Side } from '../types.ts';
 
-export type StoryArcId = 'exp01' | 'exp02';
+export type StoryArcId = 'exp01' | 'exp02' | 'exp03';
 
 export type StorySceneId =
   | 'entrance'
@@ -10,7 +10,11 @@ export type StorySceneId =
   | 'curry_corridor'
   | 'curry_dining'
   | 'curry_counter'
-  | 'curry_kitchen';
+  | 'curry_kitchen'
+  | 'combo_entrance'
+  | 'combo_ruler'
+  | 'combo_fivegods'
+  | 'combo_innermost';
 
 export interface StoryArcMeta {
   id: StoryArcId;
@@ -19,6 +23,8 @@ export interface StoryArcMeta {
   title: string;
   subtitle: string;
   finaleSub: string;
+  epPrefix: string;
+  okamiSub: string;
 }
 
 export const STORY_ARCS: readonly StoryArcMeta[] = [
@@ -29,6 +35,8 @@ export const STORY_ARCS: readonly StoryArcMeta[] = [
     title: 'ター宿・入門編',
     subtitle: '宿の座学・入門編（全4話）',
     finaleSub: '第1弾：基本セット 全4話 読了',
+    epPrefix: '',
+    okamiSub: 'ター宿・案内役',
   },
   {
     id: 'exp02',
@@ -37,6 +45,18 @@ export const STORY_ARCS: readonly StoryArcMeta[] = [
     title: 'カレーになれば話は別',
     subtitle: 'まかない場・『調合』編（全4話）',
     finaleSub: '第2弾：カレー編 全4話 読了',
+    epPrefix: 'カレー編',
+    okamiSub: 'まかない場・案内役',
+  },
+  {
+    id: 'exp03',
+    badge: '第3弾',
+    shortTitle: '第3弾：格ゲー編',
+    title: '連繋の稽古場',
+    subtitle: '稽古場・『連繋』編（全4話）',
+    finaleSub: '第3弾：格ゲー編 全4話 読了',
+    epPrefix: '格ゲー編',
+    okamiSub: '稽古場・案内役',
   },
 ];
 
@@ -1404,6 +1424,550 @@ export const STORY_EPISODES: StoryEpisode[] = [
         speaker: null,
         kind: 'finale',
         text: '―― 第2弾ストーリー『カレーになれば話は別』 完 ――',
+        mood: 'finale',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // 第3弾 格ゲー編ストーリー『連繋の稽古場 — COMBO DOJO』（全4話）
+  // Source of truth: story-combo-script-v1.md
+  // すべてのセリフ・ト書きは脚本正本と完全一致。勝手な改変・追加禁止。
+  // =========================================================================
+  {
+    id: 9,
+    arc: 'exp03',
+    arcEpisodeNum: 1,
+    numeral: '第一話',
+    title: 'でもどっかで撃たなきゃじゃん',
+    opponentName: '常連客・オヌキ',
+    opponentShort: 'オヌキ',
+    themeSummary: '新キーワード『連繋』の基本（始動マーク→別味方で追撃）',
+    scene: 'combo_entrance',
+    sceneLabel: '大広間の奥・稽古場',
+    cpuPicks: ['misunderstood_okizeme', 'one_frame_chance', 'coin_stack_spectator'],
+    cpuDifficulty: 'story1',
+    playerDraftPool: [
+      'unblockable_claim',
+      'chair_scrape_sound',
+      'jab_spam_man',
+      'one_frame_chance',
+      'forgotten_combo_finger',
+      'misunderstood_okizeme',
+      'lever_mash_time',
+      'cabinet_ashtray',
+      'coin_stack_spectator',
+    ],
+    recommendedCards: ['unblockable_claim', 'chair_scrape_sound', 'one_frame_chance'],
+    draftHint: '始動役（『ガード不能連携』『椅子を引く音』）＋追撃役（『1フレ勝機』『昔のコンボ』）で連繋を体験',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（大広間の奥。畳の上にアーケード筐体が並び、電子音が小さく鳴っている）',
+        eventArt: {
+          src: 'assets/story/combo-ep1-onuki.jpg',
+          alt: '畳の大広間に並んだアーケード筐体と100円玉の山、笑顔で木札を並べるオヌキと奥に控える女将',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「……宿の中にゲームセンターがあるんですね」',
+        eventArt: {
+          src: 'assets/story/combo-ep1-onuki.jpg',
+          alt: '畳の大広間に並んだアーケード筐体と100円玉の山、笑顔で木札を並べるオヌキと奥に控える女将',
+        },
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「当館の『稽古場』でございます。格闘ゲームがお好きなお客様が、いつの間にか筐体を持ち込まれまして」',
+        eventArt: {
+          src: 'assets/story/combo-ep1-onuki.jpg',
+          alt: '畳の大広間に並んだアーケード筐体と100円玉の山、笑顔で木札を並べるオヌキと奥に控える女将',
+        },
+      },
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「おっ、新入りじゃん！ ちょうどいい、そこに100円玉積んで座りなよ。いや、無料なんだけどさ」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「無料なのに積むんですか」',
+      },
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「気持ちの問題だよ。いいか、ここは『連繋』の稽古場だ。1発当てて終わりじゃつまんないだろ？ 誰かで触って、別の味方で繋ぐんだよ！」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『連繋』は、敵にダメージや押し出しを与えると『連繋マーク』が付き、別の味方が『連繋』持ちの技で追撃すると追加効果が発動する仕組みでございます」',
+      },
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「ちなみに俺の理論だと、ハイリスクな無敵技なんてあったら撃っちゃうから、最初から無いほうが強いんだよな」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「撃たなければいいんじゃないですか」',
+      },
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「でもどっかで撃たなきゃじゃん！ ほら、理屈はいいから『起き攻めの概念を誤解している客』で突っ込むぜ。この連繋は見えまい！」',
+        showcaseCards: ['misunderstood_okizeme', 'one_frame_chance'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お客様も、まずは誰か1体で攻撃してマークを付け、次の手番で別の味方から追撃する流れをお試しくださいませ」',
+        showcaseCards: ['chair_scrape_sound', 'one_frame_chance'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。繋いでみます」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「うわー、綺麗に繋がったな！ なんか負けた！ 今のはちょっと『負けたあとに椅子を引く音』が出ちゃったよ」',
+        showcaseCards: ['chair_scrape_sound'],
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（オヌキ、本当に丸椅子をギィと後ろに引く）',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「いい音ですね」',
+      },
+      {
+        speaker: 'オヌキ',
+        kind: 'opponent',
+        text: '「だろ？ ……おっ、あっちの席でトキドウが定規出して待ってるぜ。あいつ、顔が怖くて早口だけど根は真面目だから、相手してやってよ」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お見事でございました。次のお席は、距離感に厳しいお客様でございます」',
+      },
+    ],
+  },
+
+  {
+    id: 10,
+    arc: 'exp03',
+    arcEpisodeNum: 2,
+    numeral: '第二話',
+    title: '距離42センチと、意図は何なの',
+    opponentName: '理詰めの客・トキドウ',
+    opponentShort: 'トキドウ',
+    themeSummary: '要注意2枚の圧と『連繋マークは逃げても消えない』ルールの体験',
+    scene: 'combo_ruler',
+    sceneLabel: '稽古場・隣の筐体',
+    cpuPicks: ['yukkuri_fast', 'forgotten_combo_finger', 'bad_footsies'],
+    cpuDifficulty: 'story2',
+    playerDraftPool: [
+      'corner_freeze',
+      'failed_throw_tech',
+      'lever_mash_time',
+      'one_frame_chance',
+      'jab_spam_man',
+      'chair_scrape_sound',
+      'unblockable_claim',
+      'misunderstood_okizeme',
+      'bad_footsies',
+    ],
+    recommendedCards: ['corner_freeze', 'failed_throw_tech', 'one_frame_chance'],
+    draftHint: '『画面端で固まるだけの時間』で早口を引き寄せて『右手』『1フレ勝機』で撃破。位置入替も有効',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（隣の筐体。眼鏡をかけた男が、定規で自分の目と盤面の距離を測りながら、妙に怖い顔でこちらを睨んでいる）',
+        eventArt: {
+          src: 'assets/story/combo-ep2-tokidou.jpg',
+          alt: '筐体の前で鋭い真顔のまま木の定規で距離を測り、朱色の木札を構えるトキドウ',
+        },
+      },
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「……距離、42センチ。湿度、適正。俺は強い、俺は強い。よし、始めようか」',
+        eventArt: {
+          src: 'assets/story/combo-ep2-tokidou.jpg',
+          alt: '筐体の前で鋭い真顔のまま木の定規で距離を測り、朱色の木札を構えるトキドウ',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「こんにちは。……ずいぶん怖い顔ですね」',
+        eventArt: {
+          src: 'assets/story/combo-ep2-tokidou.jpg',
+          alt: '筐体の前で鋭い真顔のまま木の定規で距離を測り、朱色の木札を構えるトキドウ',
+        },
+      },
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「気合の表れだ。さっそく盤面の話をするが、君は『後ろへ下がれば連繋は切れる』と思っていないか？」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「下がったら切れるんじゃないんですか」',
+      },
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「甘い。一度付いた『連繋マーク』は、いくら移動して逃げても消えない。俺が『昔のコンボを覚えていない指』で押し出してマークを付け、次に『ゆっくりしていってね（早口）』で射程2から撃ち抜く。完全な理論値だ」',
+        showcaseCards: ['forgotten_combo_finger', 'yukkuri_fast'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「仰るとおり、『連繋マーク』は消費されるか解除されるまで盤面に残りますの。朱色の要注意札が2枚ございますので、射程とマークの位置にはお気を付けください」',
+        showcaseCards: ['forgotten_combo_finger', 'yukkuri_fast'],
+      },
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「さあ、ゆっくりしていってねゆっくりしていってね。早口だがフレーム消費の一環だ」',
+        showcaseCards: ['yukkuri_fast'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。逃げるだけじゃだめなんですね」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「……待て。今の手、意図は何なの？ マークを残したまま、追撃役の方を先に落とすなんて……」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「マークが付いていても、追撃する人がいなければ大丈夫かと思いまして」',
+      },
+      {
+        speaker: 'トキドウ',
+        kind: 'opponent',
+        text: '「ぐっ……定規の目盛りが1ミリずれていたか。もう一度、最初から計算し直してくる」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（トキドウ、定規を懐にしまって早足で去る）',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「追撃役を先に処理するのも立派な対策でございます。ただ、次のお客様は『マークそのものを消す・逆用する』達人でいらっしゃいますよ」',
+      },
+    ],
+  },
+
+  {
+    id: 11,
+    arc: 'exp03',
+    arcEpisodeNum: 3,
+    numeral: '第三話',
+    title: '稽古場五神と、真顔の「是非」',
+    opponentName: '稽古場五神・ハイタ',
+    opponentShort: 'ハイタ',
+    themeSummary: '格ゲー編の対策札4種（即消去・解除・特効・反撃）の役割体験',
+    scene: 'combo_fivegods',
+    sceneLabel: '稽古場の奥・赤い座布団',
+    cpuPicks: ['crow_pigeon_turf', 'bgm_only_listener', 'crouching_mp'],
+    cpuDifficulty: 'story3',
+    playerDraftPool: [
+      'dead_button_stick',
+      'corner_freeze',
+      'failed_throw_tech',
+      'jab_spam_man',
+      'cabinet_ashtray',
+      'chair_scrape_sound',
+      'misunderstood_okizeme',
+      'unblockable_claim',
+      'bad_footsies',
+    ],
+    recommendedCards: ['jab_spam_man', 'failed_throw_tech', 'cabinet_ashtray'],
+    draftHint: '対策陣形には『弱パンチ連打』『投げ抜け失敗の右手』『対戦台の灰皿』の素打点で押す手も有効',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（稽古場の奥。ボタンが1個取れたアケコンを膝に乗せた男が、ヘッドホンを首にかけて待っている）',
+        eventArt: {
+          src: 'assets/story/combo-ep3-haita.jpg',
+          alt: '赤い座布団に胡坐をかき、壊れたアケコンを膝に乗せてヘッドホンを首にかけたハイタと藍色の対策札・灰皿',
+        },
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「おう、トキドウ倒したんか？ ワイは稽古場五神の一人、ハイタや。まあ、あとの四人が誰なんかは諸説あるけどな」',
+        eventArt: {
+          src: 'assets/story/combo-ep3-haita.jpg',
+          alt: '赤い座布団に胡坐をかき、壊れたアケコンを膝に乗せてヘッドホンを首にかけたハイタと藍色の対策札・灰皿',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「五神なのに諸説あるんですか」',
+        eventArt: {
+          src: 'assets/story/combo-ep3-haita.jpg',
+          alt: '赤い座布団に胡坐をかき、壊れたアケコンを膝に乗せてヘッドホンを首にかけたハイタと藍色の対策札・灰皿',
+        },
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「昔の全国大会の話したら長なるから割愛するけど、お前さっきから気持ちよう『連繋』決めてるらしいな。ワイの前ではそうはいかへんで」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「ハイタ様は対策札の使い手でございます。『カラスとハトの縄張り争い』はマークが付いた瞬間に消し去り、『格ゲーのBGMだけ聴く人』は味方のマークを解除してまいります」',
+        showcaseCards: ['crow_pigeon_turf', 'bgm_only_listener'],
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「それだけやないで。『昇竜拳を出そうとしてしゃがみ中P』に連繋撃ってみい。2ダメージの反撃飛んでくるで。まあ、本当は対空出そうとしてミスっただけなんやけどな」',
+        showcaseCards: ['crouching_mp'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「ミスなのに強いんですね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「お相手の対策札は強力ですが、こちらも『アケコンのボタンが1個死んでる』で連繋持ちを狩ったり、連繋に頼らない素の打点が高い札で戦えば崩せますよ」',
+        showcaseCards: ['dead_button_stick', 'jab_spam_man'],
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「へっ、ワイの対策陣形破れるかな？ 音楽聴きながら相手したるわ！」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「ぐわっ、連繋捨てて弱パンチ連打だけで押し切られた！ 対策札の意味あらへんやん！」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「普通に殴るのも大事ですね。……また、この編成で対戦しませんか」',
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「…………是非」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ハイタ、まったく思っていなさそうな真顔で答える）',
+      },
+      {
+        speaker: 'ハイタ',
+        kind: 'opponent',
+        text: '「まあええ、その調子やったら一番奥の『ウメバラ』さんと打っても面白いんちゃうか。あの人、昔話より哲学長いから覚悟しいや」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「はい。最奥の筐体に、当館で一番長くレバーを握っていらっしゃるお客様がお待ちでございます」',
+      },
+    ],
+  },
+
+  {
+    id: 12,
+    arc: 'exp03',
+    arcEpisodeNum: 4,
+    numeral: '第四話',
+    title: '背水の連繋、ただ勝つだけじゃだめなんだ',
+    opponentName: '伝説の常連・ウメバラ',
+    opponentShort: 'ウメバラ',
+    themeSummary: '総まとめボス戦・要注意『擬音』4ダメ連繋と総合対策の実践',
+    scene: 'combo_innermost',
+    sceneLabel: '稽古場の最奥',
+    cpuPicks: ['onomatopoeia_gamer', 'unblockable_claim', 'failed_throw_tech'],
+    cpuDifficulty: 'story4',
+    playerDraftPool: [
+      'crow_pigeon_turf',
+      'bgm_only_listener',
+      'dead_button_stick',
+      'crouching_mp',
+      'one_frame_chance',
+      'yukkuri_fast',
+      'lever_mash_time',
+      'jab_spam_man',
+      'unblockable_claim',
+    ],
+    recommendedCards: ['bgm_only_listener', 'crouching_mp', 'dead_button_stick'],
+    draftHint: '『BGMだけ聴く人』でマーク解除、『しゃがみ中P』で反撃、または『アケコン』で擬音を先撃破',
+    battleFirst: 'A',
+    intro: [
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（稽古場の最奥。他の筐体より少しだけ静かな一角に、一人の男が姿勢よく座っている）',
+        eventArt: {
+          src: 'assets/story/combo-ep4-umebara.jpg',
+          alt: '薄暗い稽古場の最奥で淡く光る筐体と1列に並んだ100円玉、浴衣姿のウメバラと朱色の木札、背後で深く一礼する女将',
+        },
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「……よく来たね。音は聞いていたよ。いい『連繋』の音だった」',
+        eventArt: {
+          src: 'assets/story/combo-ep4-umebara.jpg',
+          alt: '薄暗い稽古場の最奥で淡く光る筐体と1列に並んだ100円玉、浴衣姿のウメバラと朱色の木札、背後で深く一礼する女将',
+        },
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「あなたがウメバラさんですか」',
+        eventArt: {
+          src: 'assets/story/combo-ep4-umebara.jpg',
+          alt: '薄暗い稽古場の最奥で淡く光る筐体と1列に並んだ100円玉、浴衣姿のウメバラと朱色の木札、背後で深く一礼する女将',
+        },
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「ああ。俺も14歳の頃は、ただ勝ちたいだけで盤面を叩いていた時期があってね。でも、あるとき気づいたんだ。『ただ勝つだけじゃだめなんだ』って」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「そうなんですか」',
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「勝ったときほど、俺はチャレンジャーだと思い込むようにしている。画面端で体力が残り1になってから――背水の逆転を狙うのが、一番面白い」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（ウメバラ、朱色の木札を静かに卓へ置く。『擬音しか言わない格ゲーマー』）',
+        showcaseCards: ['onomatopoeia_gamer'],
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「……『ドォン』で触って、『バチィッ』で締める。言葉は要らない」',
+        showcaseCards: ['onomatopoeia_gamer'],
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「さっきまでたくさん喋っていたのに、急に擬音なんですね」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「『擬音しか言わない格ゲーマー』は要注意札でございます。マークが付いたお相手に追撃いたしますと、射程2から4ダメージを一気に叩き込んでまいります」',
+        showcaseCards: ['onomatopoeia_gamer'],
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「ここまでお学びになった『格ゲーのBGMだけ聴く人』でマークを消すもよし、『昇竜拳を出そうとしてしゃがみ中P』で反撃を待つもよし、『アケコンのボタンが1個死んでる』で先に狩るもよしでございます」',
+        showcaseCards: ['bgm_only_listener', 'crouching_mp', 'dead_button_stick'],
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「対策はすべて見えている。そのうえで、俺の連繋を通す。……さあ、一局願おうか」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「わかりました。お願いします」',
+      },
+    ],
+    epilogue: [
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「……お見事。マークを綺麗に捌かれたな」',
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「いや、俺がこれだけボコられるのは本当にやばい。この札、戦後出た札で一番弱いんじゃないか……」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「いいえ、お客様のお腕前でございます」',
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「はは、手厳しいな女将は。……ところで君、そろそろ宿の他の部屋も回ってみたらどうだ。忘れ物室の方に、ずいぶん変な名前の札が溜まっているらしい」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「忘れ物室ですか」',
+      },
+      {
+        speaker: '女将',
+        kind: 'okami',
+        text: '「はい。お客様が置いていかれた札や、いつの間にか紛れ込んだ札を保管しておりますの。お疲れでしょうから、まずは冷たい麦茶でもどうぞ」',
+      },
+      {
+        speaker: null,
+        kind: 'narration',
+        text: '（女将が麦茶を差し出す。ウメバラが静かに筐体のレバーを1回だけ回し、カチッと小気味よい音が響く）',
+      },
+      {
+        speaker: 'ウメバラ',
+        kind: 'opponent',
+        text: '「……またいつでも、100円玉を積みに来てくれ。無料だがね」',
+      },
+      {
+        speaker: '主人公',
+        kind: 'protagonist',
+        text: '「はい。また来ます」',
+      },
+      {
+        speaker: null,
+        kind: 'finale',
+        text: '―― 第3弾ストーリー『連繋の稽古場 — COMBO DOJO』 完 ――',
         mood: 'finale',
       },
     ],
