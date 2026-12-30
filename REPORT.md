@@ -1,101 +1,90 @@
-# ターンタ（TURN-TA）シミュレーターGUI 実装・検証レポート
+# ターンタ（TURN-TA）格ゲー編ストーリー実装・検証レポート
 
 更新日: 2026-12-30  
 成果物ディレクトリ: `C:\Users\waniw\turn-ta-build\`  
-対象発注書: `simulator-gui-brief.md`  
-エントリページ: `sim.html`（本番リポジトリ直下の独立ページ・タイトル画面からのリンクなし）
+対象発注書: `antigravity-brief-combo-story.md`  
+脚本正本: `story-combo-script-v1.md`（全4話・一字一句無改変）
 
 ---
 
 ## 1. 実装サマリー・制約遵守確認
 
-- **ゲーム本体のルール・カード数値・裁定・本番UIは一切無変更**（`index.html`、`styles.css`、`src/main.ts`、`src/expansions/exp01..03/cards.ts`、`src/engine/cpu.ts`、`src/engine/arcadeCpu.ts` は未改変）。
-- **独立ページ配置**：`sim.html` ＋ 専用スタイル `sim.css` ＋ 専用バンドル `dist/sim.js` / `dist/sim-worker.js`。ゲームの6色（`#171a2e` / `#efe6d0` / `#e2553f` / `#6cc8bd` / `#f2b648` / `#4a4e69`）とフォント（`Dela Gothic One` ＋ `Zen Kaku Gothic New`）に寄せた実用優先デザイン。
-- **完全情報の原則維持**：シミュレーター内の全CPU・評価関数は公開状態のみを参照。
-- **ファイル保全**：かずきのファイル削除0件、`assets/audio/bgm-battle.mp3`（783,360 bytes）未改変、GitHub push未実施。
+- **ゲーム本体のルール・カード数値・裁定は一切無変更**（`src/engine/`、`src/expansions/` は未改変、完全情報の原則維持）。
+- **脚本セリフ・ト書き完全一致**：`story-combo-script-v1.md` の全4話（導入会話・結末会話・ハイタの関西弁含む）を一字一句変更せずに実装。自動テストで脚本Markdownと100%完全一致を検証済み。
+- **イベント画正本使用（差し替えなし）**：ねいろ切り分け済みの4枚を各話導入冒頭に表示。
+  - 第1話（ID:9・オヌキ）：`assets/story/combo-ep1-onuki.jpg`
+  - 第2話（ID:10・トキドウ）：`assets/story/combo-ep2-tokidou.jpg`
+  - 第3話（ID:11・ハイタ）：`assets/story/combo-ep3-haita.jpg`
+  - 第4話（ID:12・ウメバラ）：`assets/story/combo-ep4-umebara.jpg`
+- **既存仕組みの流用・進行保存**：
+  - ストーリー選択画面に第3弾タブ「第3弾：格ゲー編」を追加（ID 9〜12。第1弾1〜4・カレー編5〜8の続き）。
+  - カレー編第4話（ID:8）クリアで第3弾第1話（ID:9）が解放され、以降順次解放。クリア印・未到達ロック・再プレイ・敗北時再挑戦・`localStorage` 永続化（1〜12話対応）を確認済み。
+- **ファイル保全**：かずきのファイル削除0件、`assets/audio/bgm-battle.mp3`（783,360 bytes）未改変（`assets/audio` 上書き削除なし）、GitHub push未実施。
 
-### 追加・変更ファイル一覧
+### 変更・追加ファイル一覧
 
-| ファイル | 役割・内容 |
+| ファイル | 内容 |
 |---|---|
-| `sim.html` | 作者用シミュレーターGUIの独立HTMLページ（タイトル画面非リンク） |
-| `sim.css` | シミュレーターGUI専用レスポンシブCSS（6色パレット準拠、PC/スマホ両対応） |
-| `src/sim/cardVersions.ts` | 弾別・更新バージョン別のカード版データカタログ（`exp01 v0.9`, `exp02 v0.2/v0.3/v0.3.1/v0.3.2`, `exp03 v0.1/v0.3/v0.3.1/v0.3.2`、将来弾自動追加） |
-| `src/sim/weightsCatalog.ts` | 学習済み重みカタログ（`weights-v1` / `weights-v0` 内蔵＋HTTP実行時 `data/cpu-weights/latest.json` 自動検出） |
-| `src/sim/simRunner.ts` | フォーマット生成・バリデーション・決定論的スライス実行・集計・目安時間推定・ねいろ向け1行1指標ログフォーマッタ |
-| `src/sim/simWorker.ts` | ブラウザ並列実行用 Web Worker エントリ |
-| `src/sim/simApp.ts` | GUI状態管理・Web Worker Pool（動的チャンク配分／進捗表示／中断／途中集計／ソート＆フィルタ／コピー＆`.log`ダウンロード） |
-| `scripts/build.mjs` | `dist/app.js` に加え `dist/sim-worker.js`（minify済）と `dist/sim.js`（`file://` 直開き用 Blob Worker フォールバック同梱）をビルド |
-| `src/types.ts` | `MatchFormatConfig.expansionVersions?: Readonly<Record<string, string>>`（オプトイン拡張のみ） |
-| `src/expansions/registry.ts` | シミュレーター限定スコープの `setSimCardOverrides()` 追加（本番は常に `null` で生データ無変更） |
-| `src/engine/rules.ts` / `reducer.ts` | `expansionVersions` 指定時のみ過去版裁定（exp02 v0.2/v0.3、exp03 v0.1/v0.3）へ分岐するオプトインフック追加（未指定時は現行 v0.3.2 と100%同一動作） |
-| `src/engine/simCpu.ts` | `normal` CPUがビッグマッチ（7×7）や任意サイズ盤面でも配置できるようシミュレーター側フォールバック追加（3×5標準は現行そのまま委譲） |
-| `tests/sim-gui.test.ts` | 版データ・過去版裁定・現行/ビッグマッチ/任意フォーマット/ログ出力のユニットテスト4件 |
-| `scripts/verify-simgui.mjs` | PlaywrightによるPC/スマホ/`file://`/本体無影響の自動E2E検証スクリプト |
+| `src/data/story.ts` | `StoryArcId` に `'exp03'`、`StorySceneId` に稽古場4シーンを追加。`STORY_ARCS` に第3弾メタ情報追加。`STORY_EPISODES` にID 9〜12（オヌキ・トキドウ・ハイタ・ウメバラ戦）を追加 |
+| `src/storage/settings.ts` | `storyClearedEpisodes` の読込バリデーション範囲を `1〜8` → `1〜12` に拡張 |
+| `src/main.ts` | 第3弾タブ選択・ラベル（ヘッダー／リザルト／会話上部／女将肩書）・稽古場4シーン背景装飾・テスト用進行設定を3弾対応に一般化 |
+| `styles.css` | 稽古場4シーン（`combo_entrance` / `combo_ruler` / `combo_fivegods` / `combo_innermost`）および稽古場暖簾装飾を追加。モバイル幅（`<=560px`）で3タブ＋進行ピルがはみ出さないようレスポンシブ調整 |
+| `tests/engine.test.ts` | ID 9〜12の解放順・CPU固定構成・誘導プール・イベント画存在・`story-combo-script-v1.md` との一字一句一致を検証するユニットテストを追加 |
+| `tests/story-sim.ts` | 格ゲー編全4話（ID 9〜12）の2,000試合難易度シミュレーションを追加（結果ログ：`combo-story-sim-results.log`） |
+| `scripts/verify-combo-story.mjs` | Playwrightによるロック／解放、全4話イベント画読込、全セリフ可視性、導入→対戦→敗北再挑戦→勝利結末→リロード後 `localStorage` 永続化、多解像度ゼロスクロールE2E検証 |
+| `dist/app.js` / `dist/sim.js` / `dist/sim-worker.js` | `npm run build` により再ビルド |
 
 ---
 
-## 2. 版データの持ち方（設計明記）
+## 2. 対戦設計・難易度設定（ID 9〜12）
 
-発注書要件「各弾の更新バージョンを持ち、過去バージョンのカード数値はデータとして保持し、選択時にその数値で回ること（版データの持ち方は設計しREPORTに明記）」に対して、以下の **二層ハイブリッド設計（差分パッチ＋オプトイン裁定タグ）** を採用しました。
-
-### 2-1. カード数値・テキスト層（`src/sim/cardVersions.ts`）
-- **現行版（`isCurrent: true`）**：`src/expansions/registry.ts` の登録済み生 `CardDef` をそのまま正本として参照（二重管理ゼロ）。今後、第4弾以降が `registry.ts` に追加された場合も `getExpansionVersionCatalog()` が動的に登録済み全弾を列挙し、自動でトグルと「現行」版エントリを生成します。
-- **過去版（`isCurrent: false`）**：`KNOWN_EXPANSION_VERSIONS[expansionId]` 配列に各版のメタ情報（`versionId`, `label`, `summary`）と、現行カードに対する宣言的パッチ `cardPatches: Record<cardId, Partial<CardDef>>`（HP・移動・テキスト・キーワード等）を保持します。
-- **適用スコープの隔離**：シミュレーション実行時に `buildSimCardOverrideMap()` でパッチ済み `CardDef` の `Map` を構築し、`try { setSimCardOverrides(map); ... } finally { setSimCardOverrides(null); }` で Web Worker 内の実行中のみ適用します。本番 `EXP01/02/03` 配列は一切書き換えず、実行後は必ず `null` に復帰します。
-
-### 2-2. 効果・裁定差分層（`MatchFormatConfig.expansionVersions`）
-過去版では HP だけでなく射程・パッシブ・連繋ルール自体が異なるカードがあるため、`MatchFormatConfig` にオプトインの `expansionVersions` を持たせ、`rules.ts` / `reducer.ts` の `getExp02RulesVersion(state)` / `getExp03RulesVersion(state)` 経由で分岐しています（未指定時は常に `'v0.3.2'`）。
-
-### 2-3. 現時点で保持しているバージョン一覧
-
-| 弾 | 版ID | 概要（現行 `v0.3.2` との主な差分） |
-|---|---|---|
-| **第1弾 (`exp01`)** | `v0.9`（現行） | 正本18枚（対策3枚底上げ反映済） |
-| **カレー編 (`exp02`)** | `v0.3.2`（現行） | 激辛ターリーHP4・横列一律2ダメ／射程2リワーク適用済 |
-| | `v0.3.1` | 激辛ターリー **HP5**（横列一律2ダメ） |
-| | `v0.3` | 激辛ターリー **HP5**・調合横列焼き **主対象3ダメ／他2ダメ** |
-| | `v0.2` | 敵隣接・前1マス主体11枚復元（ターリーHP5前横3マス3ダメ／ラッシー2〜3回復・攻バフなし／焦げ玉ねぎ被ダメ-1・反射なし／カレー隣接3ダメ／らっきょう・配分皿・辛さ100隣接／ナン・ガラムマサラ前1マス／レトルト移動先調合判定／福神漬け隣接or調合+1） |
-| **格ゲー編 (`exp03`)** | `v0.3.2`（現行） | 投げ抜け右手HP4・アケコンHP3(特効3)・カラスHP4・マーク消費型連繋 |
-| | `v0.3.1` | 投げ抜け右手 **HP5**・アケコン **HP4**（特効3ダメ）・カラスHP4 |
-| | `v0.3` | カラス **HP5**・投げ抜け右手 **HP5（移動不可orマーク付き3ダメ）**・アケコン **HP4（特効4ダメ）** |
-| | `v0.1` | **直前手番揮発型『連繋』**／カラス **HP5**・被弾時次ターン敵連繋封じ／BGM 1ダメ履歴リセット／擬音・アケコン(HP4・特効4)・1フレ(連繋3)・ガード不能(1ダメ)・右手(HP5)前1マス／指(連繋2)・しゃがみ中P隣接／早口連繋1回復 |
-
-※ 将来、新しい版を追加する際は `src/sim/cardVersions.ts` の `KNOWN_EXPANSION_VERSIONS[expId]` にエントリを追加するだけで GUI のドロップダウンに自動反映されます。
+| ID | 話数・タイトル | 対戦相手 | CPU固定構成 | CPU難易度 | プレイヤー推奨札（9枚誘導プール内） |
+|---|---|---|---|---|---|
+| 9 | 第1話『でもどっかで撃たなきゃじゃん』 | 常連客・オヌキ | `misunderstood_okizeme`, `one_frame_chance`, `coin_stack_spectator` | `story1`（易） | `unblockable_claim`, `chair_scrape_sound`, `one_frame_chance` |
+| 10 | 第2話『距離42センチと、意図は何なの』 | 理詰めの客・トキドウ | `yukkuri_fast`, `forgotten_combo_finger`, `bad_footsies` | `story2`（易〜中） | `corner_freeze`, `failed_throw_tech`, `one_frame_chance` |
+| 11 | 第3話『稽古場五神と、真顔の「是非」』 | 稽古場五神・ハイタ | `crow_pigeon_turf`, `bgm_only_listener`, `crouching_mp` | `story3`（中） | `jab_spam_man`, `failed_throw_tech`, `cabinet_ashtray` |
+| 12 | 第4話『背水の連繋、ただ勝つだけじゃだめなんだ』 | 伝説の常連・ウメバラ | `onomatopoeia_gamer`, `unblockable_claim`, `failed_throw_tech` | `story4`（中・ボス） | `bgm_only_listener`, `crouching_mp`, `dead_button_stick` |
 
 ---
 
-## 3. 実装機能一覧
+## 3. 難易度シミュレーション結果（各シナリオ 2,000 試合）
 
-1. **カードセット＆バージョン選択**：第1弾／カレー編／格ゲー編（将来弾自動追加）のON/OFFトグル＋各弾のバージョン選択＋過去版選択時の差分サマリー警告表示。
-2. **CPU＆学習済み重み選択**：A側・B側それぞれ独立して `現行通常`／`効率型(強)`／`効率型(弱)`／`人間型(強)`／`人間型(弱)` を選択可能。効率型では学習済み重み版（`weights-v1` / `weights-v0`、HTTP配信時は `data/cpu-weights/latest.json` の将来版も自動検出）をA/B独立指定可能（v1 vs v0 直接対決可）。先後設定（先後交互入替・ランダム・A先手固定・B先手固定）対応。
-3. **盤面・ドラフト・侵食・試合数設定**：
-   - ワンクリックプリセット：`現行（3×5・3ピック・控え1・プール9・侵食24T）`、`ビッグマッチ 50T / 40T / 60T（7×7・5ピック・控え2・プール15）`。
-   - 任意サイズ（幅2〜11・高さ3〜11）、任意ピック・控え・プール枚数、競技抽選／完全ランダム、勝利条件（全滅・3体全滅・2体破壊・任意撃破数）、侵食開始ターン＆段階スケジュール編集・自動生成・追加削除。
-   - 整合性バリデーション（例：初期配置＞盤面幅、プール枚数＞選択カード総数等を実行前に明示ブロック）。
-4. **Web Worker Pool 並列実行**：
-   - CPUコア数に応じた動的チャンク配分（最大16並列）でUIを一切ブロックせず高速実行。
-   - 実行前の目安時間表示、リアルタイム進捗バー・経過時間・残り目安・試合/秒表示、**中断ボタン**（即座に全Workerを `terminate()` し、完了済みチャンクの途中集計結果＆ログを表示）。
-   - HTTP/HTTPS では `dist/sim-worker.js` を使用、ローカル直開き（`file://`）でも内蔵バンドルから **Blob Web Worker Pool** を自動生成して並列実行可能。
-5. **結果表示＆ねいろ向けログ書き出し**：
-   - サマリーKPI：中央値（＋平均・P10/P25/P75/P90/P95）、引き分け率、ドラフト先手／バトル先攻勝率、A側 vs B側勝率、調合発動率（＋カレー変身）、連繋発動率（＋片側発動勝率）、決着内訳、要注意保持勝率。
-   - カード別成績表：弾フィルタ・区分フィルタ・名称検索・全列ソート・勝率60%以上ハイライト。
-   - **ねいろ読込用ログ（1行1指標形式）**：`renkei-stats.log` と同系統の `section | key | 日本語ラベル | 値` 書式。冒頭 `meta | run_info | 実行条件 | ...` にカードセット＋バージョン、A/B CPU＋重み版、盤面、侵食、抽選、勝利条件、試合数、シード、日時を必ず記録。コピー用テキストエリア＋ワンクリックコピー＋`.log` ファイルダウンロードの両方を装備。
+コマンド：`node tests/story-sim.ts 2000`（プレイヤー側 = `normal` CPU、ログ：`combo-story-sim-results.log`）
+
+| 話数 | シナリオ | 勝 | 負 | 分 | 勝率（全体） | 勝率（決着） | 平均T |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **第1話（ID:9・story1・易）** | `[normal比較]` ランダム3枚 | 991 | 925 | 84 | 49.5% | 51.7% | 27.9 |
+| | `[story1]` **推奨（ガード不能／椅子／1フレ）** | 1999 | 1 | 0 | **100.0%** | **100.0%** | 19.7 |
+| | `[story1]` 連繋軸②（椅子／1フレ／昔の指） | 2000 | 0 | 0 | **100.0%** | **100.0%** | 19.6 |
+| | `[story1]` 素打点軸（弱パン／起き攻め／灰皿） | 1955 | 9 | 36 | **97.8%** | **99.5%** | 28.8 |
+| | `[story1]` プールランダム3枚（総合） | 1678 | 210 | 112 | **83.9%** | **88.9%** | 26.2 |
+| **第2話（ID:10・story2・易〜中）** | `[normal比較]` ランダム3枚 | 788 | 666 | 546 | 39.4% | 54.2% | 28.5 |
+| | `[story2]` **推奨（画面端／右手／1フレ）** | 1887 | 34 | 79 | **94.3%** | **98.2%** | 24.8 |
+| | `[story2]` 別解①（画面端／弱パン／右手） | 1694 | 123 | 183 | **84.7%** | **93.2%** | 29.1 |
+| | `[story2]` 火力押し（ガード不能／1フレ／弱パン） | 1971 | 19 | 10 | **98.6%** | **99.0%** | 24.9 |
+| | `[story2]` プールランダム3枚（総合） | 1355 | 293 | 352 | **67.8%** | **82.2%** | 28.4 |
+| **第3話（ID:11・story3・中）** | `[normal比較]` ランダム3枚 | 267 | 1702 | 31 | 13.4% | 13.6% | 25.8 |
+| | `[story3]` **推奨（弱パン／右手／灰皿）** | 1388 | 427 | 185 | **69.4%** | **76.5%** | 29.8 |
+| | `[story3]` 別解①（画面端／椅子／弱パン） | 722 | 1082 | 196 | 36.1% | 40.0% | 29.7 |
+| | `[story3]` 別解②（アケコン／起き攻め／ガード不能） | 1428 | 522 | 50 | **71.4%** | **73.2%** | 26.4 |
+| | `[story3]` プールランダム3枚（総合） | 1043 | 836 | 121 | **52.1%** | **55.5%** | 28.4 |
+| **第4話（ID:12・story4・中・ボス）** | `[normal比較]` ランダム3枚 | 373 | 1622 | 5 | 18.6% | 18.7% | 24.0 |
+| | `[story4]` **推奨（BGM／しゃがみ中P／アケコン）** | 1576 | 377 | 47 | **78.8%** | **80.7%** | 25.4 |
+| | `[story4]` 防御反撃（カラス／BGM／しゃがみ中P） | 1436 | 491 | 73 | **71.8%** | **74.5%** | 26.3 |
+| | `[story4]` 速攻メタ（アケコン／1フレ／早口） | 1225 | 709 | 66 | **61.3%** | **63.3%** | 25.4 |
+| | `[story4]` 推奨外（弱パン／ガード不能／早口） | 772 | 1052 | 176 | 38.6% | 42.3% | 28.4 |
+| | `[story4]` プールランダム3枚（総合） | 923 | 972 | 105 | **46.2%** | **48.7%** | 27.1 |
+
+- **評価**：全4話とも推奨編成で **69.4%〜100.0%**（決着勝率 **76.5%〜100.0%**）と易しめの勝率を確保。各話に複数解法（第4話ボスも防御反撃71.8%・速攻メタ61.3%）が存在しパズル化せず、第1弾・カレー編と同等の段階的難易度カーブとなっている。
 
 ---
 
 ## 4. 検証結果
 
-### 4-1. ビルド＆ユニットテスト（全56件 PASS）
-- `npm run build`：OK（`dist/app.js`, `dist/sim-worker.js` [152,659B], `dist/sim.js`）
-- `node --test tests/engine.test.ts tests/cpu-algorithms.test.ts tests/big-match.test.ts tests/sim-gui.test.ts`：**56 / 56 PASS**（既存39＋CPU6＋ビッグマッチ7＋新規GUI/過去版4、失敗0）
-
-### 4-2. Playwright ブラウザE2E検証（`node scripts/verify-simgui.mjs`）
-- **コンソールエラー／ページエラー**：全シナリオ **0件**
-- **現行プリセット（3×5・100試合・効率型(強) weights-v1 vs weights-v0）**：完走・KPI/54枚テーブル表示・コピー動作・`.log` ダウンロード（`sim-20261230-054816-3x5-exp01_exp02_exp03-100g.log`）確認 OK
-- **ビッグマッチプリセット（7×7・侵食50T・100試合）＋過去版（`exp02@v0.2`・`exp03@v0.1`）**：完走・ログ冒頭条件と過去版HP（激辛ターリーHP5・カラスとハトHP5）反映を確認 OK
-- **ブラウザ並列スループット実測（3×5・効率型(強)ミラー）**：**1,000試合 = 5.00秒**（200試合/秒・16並列）→ **25,000試合 換算 約125秒（約2分5秒）** でブラウザ完結可能
-- **中断ボタン**：25,000試合実行中に即時停止＆エラー0を確認 OK
-- **スマホ画面（375×812）**：横はみ出し **0px**、100試合実行・結果表示を確認 OK（スクリーンショット：`screenshots/simgui-mobile.png` / `screenshots/simgui-desktop-results.png`）
-- **`file://` 直開き検証**：Blob Web Worker Pool による100試合完走・エラー0を確認 OK
-- **ゲーム本体 `index.html` 無影響検証**：タイトル画面エラー0・`sim.html` へのリンク混入なしを確認 OK
+- **ビルド**：`npm run build` 成功（`dist/app.js`, `dist/sim-worker.js`, `dist/sim.js`）。
+- **ユニットテスト**：`node --test tests/engine.test.ts tests/cpu-algorithms.test.ts tests/big-match.test.ts tests/sim-gui.test.ts` → **57 / 57 PASS**（失敗0。格ゲー編脚本一字一句一致テスト含む）。
+- **Playwright E2E・画面検証**：`node scripts/verify-combo-story.mjs` → **ALL PASS**
+  - コンソールエラー / ページエラー：**0件**（※ PC側正本に無い `assets/audio/bgm-story.mp3` の既知404のみ従来スクリプト同様除外、その他0件）。
+  - 全4話イベント画の読込成功（`naturalWidth > 0`）と導入・結末全セリフ可視性を確認。
+  - 導入→対戦遷移、敗北時再挑戦、勝利→結末会話→リロード後の `localStorage` 永続化を確認。
+  - `390×844` / `375×667` / `390×664` / `1280×800` の全解像度でゼロスクロール・3タブ無はみ出しを確認（スクリーンショット：`screenshots/combo-story-*.png`）。
