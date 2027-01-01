@@ -1,19 +1,43 @@
-import type { DraftFirstPref, GameAction, GameState, LotteryMode, Side } from '../types.ts';
+import type { GameAction, GameState, Side } from '../types.ts';
+import type { OnlineMatchConfig, OnlineSeriesState } from './onlineSeries.ts';
 
-export interface OnlineMatchConfig {
-  expansionIds: string[];
-  lottery: LotteryMode;
-  killsToWin: 3 | 2;
-  draftFirstPref: DraftFirstPref;
-}
+export type { OnlineMatchConfig, OnlineSeriesState } from './onlineSeries.ts';
+export { ONLINE_PROTOCOL_VERSION } from './onlineSeries.ts';
 
 export type OnlineMessage =
-  | { type: 'HELLO'; version: string; reconnectMatchId?: string | null }
-  | { type: 'ROOM_CONFIG'; config: OnlineMatchConfig }
+  | {
+      type: 'HELLO';
+      version: string;
+      protocolVersion?: number;
+      reconnectMatchId?: string | null;
+    }
+  | {
+      type: 'VERSION_MISMATCH';
+      hostVersion: string;
+      hostProtocolVersion: number;
+      guestVersion: string;
+      guestProtocolVersion?: number | null;
+      message: string;
+    }
+  | {
+      type: 'ROOM_CONFIG';
+      version: string;
+      protocolVersion: number;
+      configRevision: number;
+      config: OnlineMatchConfig;
+    }
+  | {
+      type: 'GUEST_READY';
+      ready: boolean;
+      configRevision: number;
+    }
   | {
       type: 'MATCH_INIT';
+      version: string;
+      protocolVersion: number;
       matchId: string;
       config: OnlineMatchConfig;
+      series: OnlineSeriesState;
       seed: number;
       battleFirst: Side;
       initialPool: string[];
@@ -21,11 +45,15 @@ export type OnlineMessage =
   | { type: 'ACTION'; matchId: string; seq: number; action: GameAction }
   | {
       type: 'STATE_SYNC';
+      version: string;
+      protocolVersion: number;
       matchId: string;
       seq: number;
       state: GameState;
       config: OnlineMatchConfig;
+      series: OnlineSeriesState | null;
     }
+  | { type: 'NEXT_GAME_READY'; matchId: string; gameNumber: number }
   | { type: 'REMATCH_REQUEST'; matchId: string }
   | { type: 'LEAVE' }
   | { type: 'PING'; ts: number }
@@ -447,6 +475,20 @@ export class PeerRoomClient {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Closes the active peer data connection while keeping the host room open for future peers. */
+  closeActiveConnection(): void {
+    this.stopHeartbeat();
+    if (this.conn) {
+      const target = this.conn;
+      this.conn = null;
+      try {
+        target.close();
+      } catch {
+        // ignore
+      }
     }
   }
 
