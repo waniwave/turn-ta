@@ -5958,6 +5958,136 @@
     return scored[0].act;
   }
 
+  // src/net/onlineSeries.ts
+  var ONLINE_PROTOCOL_VERSION = 2;
+  function otherOnlineSide(side) {
+    return side === "A" ? "B" : "A";
+  }
+  function normalizeOnlineMatchConfig(raw) {
+    const expansionIds = normalizeExpansionIds(raw?.expansionIds);
+    const lottery = raw?.lottery === "random" ? "random" : "competitive";
+    const killsToWin = raw?.killsToWin === 2 ? 2 : 3;
+    const draftFirstPref = raw?.draftFirstPref === "host" || raw?.draftFirstPref === "guest" ? raw.draftFirstPref : "random";
+    const matchFormat = raw?.matchFormat === "bo3" ? "bo3" : "bo1";
+    return {
+      expansionIds,
+      lottery,
+      killsToWin,
+      draftFirstPref,
+      matchFormat
+    };
+  }
+  function onlineMatchFormatLabel(format) {
+    return format === "bo3" ? "BO3\uFF082\u672C\u5148\u53D6\uFF09" : "1\u672C\u52DD\u8CA0\uFF08BO1\uFF09";
+  }
+  function validateOnlineCompatibility(params) {
+    const localProto = params.localProtocolVersion ?? ONLINE_PROTOCOL_VERSION;
+    const remoteVersion = typeof params.remoteVersion === "string" ? params.remoteVersion.trim() : "";
+    const remoteProto = typeof params.remoteProtocolVersion === "number" && Number.isFinite(params.remoteProtocolVersion) ? params.remoteProtocolVersion : null;
+    const localLabel = params.localRole === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8";
+    const remoteLabel = params.localRole === "host" ? "\u30B2\u30B9\u30C8" : "\u30DB\u30B9\u30C8";
+    if (!remoteVersion || remoteVersion !== params.localVersion || remoteProto !== localProto) {
+      const remoteDesc = remoteVersion ? `${remoteVersion}${remoteProto !== null ? ` (proto v${remoteProto})` : " (\u65E7\u30D7\u30ED\u30C8\u30B3\u30EB)"}` : "\u4E0D\u660E\uFF08\u65E7\u30D0\u30FC\u30B8\u30E7\u30F3\uFF09";
+      return {
+        ok: false,
+        reason: `\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u5BFE\u6226\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\uFF08${localLabel}: ${params.localVersion} (proto v${localProto}) \uFF0F ${remoteLabel}: ${remoteDesc}\uFF09\u3002\u53CC\u65B9\u3068\u3082\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u6700\u65B0\u7248\u306B\u63C3\u3048\u3066\u304F\u3060\u3055\u3044\u3002`
+      };
+    }
+    if (Array.isArray(params.remoteExpansionIds)) {
+      const registered = new Set(getRegisteredExpansionIds());
+      const unknown = params.remoteExpansionIds.filter((id) => !registered.has(id));
+      if (unknown.length > 0) {
+        return {
+          ok: false,
+          reason: `\u672A\u5BFE\u5FDC\u306E\u30AB\u30FC\u30C9\u30BB\u30C3\u30C8\uFF08${unknown.join(", ")}\uFF09\u304C\u542B\u307E\u308C\u3066\u3044\u308B\u305F\u3081\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u6700\u65B0\u7248\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002`
+        };
+      }
+      if (params.remoteExpansionIds.length === 0) {
+        return {
+          ok: false,
+          reason: "\u30AB\u30FC\u30C9\u30BB\u30C3\u30C8\u8A2D\u5B9A\u304C\u4E0D\u6B63\u306A\u305F\u3081\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002"
+        };
+      }
+    }
+    return { ok: true };
+  }
+  function resolveGame1DraftFirst(pref, randomBit) {
+    if (pref === "host") return "A";
+    if (pref === "guest") return "B";
+    return (Math.abs(Math.floor(randomBit)) & 1) === 0 ? "A" : "B";
+  }
+  function getDraftFirstForGame(game1DraftFirst, gameNumber) {
+    const n = Math.max(1, Math.floor(gameNumber));
+    return n % 2 === 1 ? game1DraftFirst : otherOnlineSide(game1DraftFirst);
+  }
+  function getBattleFirstForGame(game1DraftFirst, gameNumber) {
+    return otherOnlineSide(getDraftFirstForGame(game1DraftFirst, gameNumber));
+  }
+  function createOnlineSeries(params) {
+    return {
+      seriesId: params.seriesId,
+      matchFormat: params.matchFormat,
+      winsToClinch: params.matchFormat === "bo3" ? 2 : 1,
+      gameNumber: 1,
+      scores: { A: 0, B: 0 },
+      draws: 0,
+      game1DraftFirst: params.game1DraftFirst,
+      recordedGameNumber: 0,
+      seriesWinner: null
+    };
+  }
+  function cloneOnlineSeries(series) {
+    if (!series) return null;
+    return {
+      ...series,
+      scores: { A: series.scores.A, B: series.scores.B }
+    };
+  }
+  function recordSeriesGameResult(series, winner) {
+    if (series.recordedGameNumber >= series.gameNumber) {
+      return series;
+    }
+    const nextScores = { A: series.scores.A, B: series.scores.B };
+    let nextDraws = series.draws;
+    let nextSeriesWinner = series.seriesWinner;
+    if (winner === "A" || winner === "B") {
+      nextScores[winner] += 1;
+      if (nextScores[winner] >= series.winsToClinch) {
+        nextSeriesWinner = winner;
+      }
+    } else {
+      nextDraws += 1;
+      if (series.matchFormat === "bo1") {
+        nextSeriesWinner = "draw";
+      }
+    }
+    return {
+      ...series,
+      scores: nextScores,
+      draws: nextDraws,
+      recordedGameNumber: series.gameNumber,
+      seriesWinner: nextSeriesWinner
+    };
+  }
+  function advanceSeriesToNextGame(series) {
+    if (series.seriesWinner !== null) {
+      return series;
+    }
+    return {
+      ...series,
+      scores: { A: series.scores.A, B: series.scores.B },
+      gameNumber: series.gameNumber + 1
+    };
+  }
+  function formatSeriesScoreFromPerspective(series, localSide2) {
+    const oppSide = otherOnlineSide(localSide2);
+    const myWins = series.scores[localSide2];
+    const oppWins = series.scores[oppSide];
+    const compact = `${myWins}-${oppWins}`;
+    const withDraws = series.draws > 0 ? `${compact}\uFF08\u5F15\u5206${series.draws}\uFF09` : compact;
+    return { myWins, oppWins, compact, withDraws };
+  }
+
   // src/net/peerClient.ts
   var ROOM_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   var PEER_PREFIX = "turnta-room-v1-";
@@ -6287,6 +6417,18 @@
         return true;
       } catch {
         return false;
+      }
+    }
+    /** Closes the active peer data connection while keeping the host room open for future peers. */
+    closeActiveConnection() {
+      this.stopHeartbeat();
+      if (this.conn) {
+        const target = this.conn;
+        this.conn = null;
+        try {
+          target.close();
+        } catch {
+        }
       }
     }
     leaveAndDestroy() {
@@ -11230,6 +11372,7 @@
     animSpeed: "normal",
     activeExpansions: ["exp01"],
     draftFirstPref: "random",
+    onlineMatchFormat: "bo1",
     lottery: "competitive",
     killsToWin: 3,
     storyFirstClear: false,
@@ -11272,6 +11415,7 @@
         activeExpansions = ["exp01"];
       }
       const draftFirstPref = parsed.draftFirstPref === "host" || parsed.draftFirstPref === "guest" ? parsed.draftFirstPref : "random";
+      const onlineMatchFormat = parsed.onlineMatchFormat === "bo3" ? "bo3" : "bo1";
       const rawArcade = parsed.arcadeBest;
       const bestStreak = rawArcade && typeof rawArcade.bestStreak === "number" && Number.isFinite(rawArcade.bestStreak) ? Math.max(0, Math.floor(rawArcade.bestStreak)) : 0;
       const bestStage = rawArcade && typeof rawArcade.bestStage === "number" && Number.isFinite(rawArcade.bestStage) ? Math.max(bestStreak > 0 ? bestStreak : 0, Math.floor(rawArcade.bestStage)) : bestStreak;
@@ -11282,6 +11426,7 @@
         animSpeed: parsed.animSpeed === "fast" ? "fast" : "normal",
         activeExpansions,
         draftFirstPref,
+        onlineMatchFormat,
         lottery: parsed.lottery === "random" ? "random" : "competitive",
         killsToWin: parsed.killsToWin === 2 ? 2 : 3,
         storyFirstClear: storyClearedEpisodes.includes(1),
@@ -11328,6 +11473,13 @@
       disconnectMessage: null,
       errorMessage: null,
       copiedToast: false,
+      versionMismatchError: null,
+      configRevision: 1,
+      guestAgreed: false,
+      configChangedNotice: false,
+      series: null,
+      nextGameReadyByPeer: false,
+      nextGameWaiting: false,
       rematchRequestedByPeer: false,
       rematchWaiting: false,
       syncedConfig: null
@@ -11404,6 +11556,7 @@
       animSpeed: ui.animSpeed,
       activeExpansions: normalizeExpansionIds(ui.activeExpansions),
       draftFirstPref: ui.draftFirstPref,
+      onlineMatchFormat: ui.onlineMatchFormat,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
@@ -11474,6 +11627,7 @@
     resultOverlayDismissed: false,
     activeExpansions: [...initialSettings.activeExpansions],
     draftFirstPref: initialSettings.draftFirstPref,
+    onlineMatchFormat: initialSettings.onlineMatchFormat,
     expansionMinWarn: false,
     lottery: initialSettings.lottery,
     killsToWin: initialSettings.killsToWin,
@@ -11661,22 +11815,69 @@
     const storyEp = getActiveStoryEpisode();
     return storyEp ? storyEp.opponentName : "CPU";
   }
+  function getOnlineVersionInfo() {
+    const ov = window.__TURN_TA_ONLINE_VERSION_OVERRIDE__;
+    return {
+      version: typeof ov?.version === "string" && ov.version.length > 0 ? ov.version : APP_VERSION,
+      protocolVersion: typeof ov?.protocolVersion === "number" && Number.isFinite(ov.protocolVersion) ? ov.protocolVersion : ONLINE_PROTOCOL_VERSION
+    };
+  }
+  function getImplementedExpansionEntries() {
+    const list = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const slot of EXPANSION_SLOTS) {
+      if (!slot.implemented) continue;
+      seen.add(slot.id);
+      list.push({
+        id: slot.id,
+        badge: slot.badge,
+        shortName: slot.shortName,
+        title: slot.title,
+        cardCount: slot.cardCount
+      });
+    }
+    let extraIdx = list.length + 1;
+    for (const exp of getAllExpansions()) {
+      if (seen.has(exp.id)) continue;
+      seen.add(exp.id);
+      list.push({
+        id: exp.id,
+        badge: `\u7B2C${extraIdx}\u5F3E`,
+        shortName: exp.name,
+        title: exp.name,
+        cardCount: exp.cards.length
+      });
+      extraIdx++;
+    }
+    return list;
+  }
   function draftFirstPrefLabel(pref) {
     if (pref === "host") return "\u30DB\u30B9\u30C8\u5148\u624B\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09";
     if (pref === "guest") return "\u30B2\u30B9\u30C8\u5148\u624B\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09";
     return "\u30E9\u30F3\u30C0\u30E0\uFF08\u81EA\u52D5\u62BD\u9078\uFF09";
   }
   function getCurrentOnlineConfig() {
-    return {
-      expansionIds: normalizeExpansionIds(ui.activeExpansions),
+    return normalizeOnlineMatchConfig({
+      expansionIds: ui.activeExpansions,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
-      draftFirstPref: ui.draftFirstPref
-    };
+      draftFirstPref: ui.draftFirstPref,
+      matchFormat: ui.onlineMatchFormat
+    });
+  }
+  function onHostOnlineConfigChanged() {
+    if (ui.online.active && ui.online.role === "host" && ui.screen === "online-lobby") {
+      ui.online.configRevision += 1;
+      ui.online.guestAgreed = false;
+      ui.online.syncedConfig = getCurrentOnlineConfig();
+      if (ui.online.connected && !ui.online.versionMismatchError) {
+        sendOnlineRoomConfig();
+      }
+    }
   }
   function toggleExpansionId(expId) {
-    const slot = EXPANSION_SLOTS.find((s) => s.id === expId && s.implemented);
-    if (!slot) return;
+    const entry = getImplementedExpansionEntries().find((s) => s.id === expId);
+    if (!entry) return;
     const current = normalizeExpansionIds(ui.activeExpansions);
     if (current.includes(expId)) {
       if (current.length <= 1) {
@@ -11698,9 +11899,7 @@
     ui.expansionMinWarn = false;
     persistSettings();
     sfx.playWoodClack(560, 0.14);
-    if (ui.online.active && ui.online.role === "host" && ui.online.connected && ui.screen === "online-lobby") {
-      sendOnlineRoomConfig();
-    }
+    onHostOnlineConfigChanged();
     render();
   }
   function cleanupOnlineSession(sendLeave = true) {
@@ -11718,8 +11917,60 @@
   function sendOnlineRoomConfig() {
     if (!peerClient || ui.online.role !== "host") return;
     const config = getCurrentOnlineConfig();
+    const ver = getOnlineVersionInfo();
     ui.online.syncedConfig = config;
-    peerClient.send({ type: "ROOM_CONFIG", config });
+    peerClient.send({
+      type: "ROOM_CONFIG",
+      version: ver.version,
+      protocolVersion: ver.protocolVersion,
+      configRevision: ui.online.configRevision,
+      config
+    });
+  }
+  function sendOnlineStateSync(client) {
+    if (!client || ui.online.role !== "host" || !ui.online.matchId) return;
+    if (ui.game.phase === "end" && ui.game.winner && ui.online.series) {
+      ui.online.series = recordSeriesGameResult(ui.online.series, ui.game.winner);
+    }
+    const ver = getOnlineVersionInfo();
+    client.send({
+      type: "STATE_SYNC",
+      version: ver.version,
+      protocolVersion: ver.protocolVersion,
+      matchId: ui.online.matchId,
+      seq: ui.online.actionSeq,
+      state: ui.game,
+      config: ui.online.syncedConfig ?? getCurrentOnlineConfig(),
+      series: cloneOnlineSeries(ui.online.series)
+    });
+  }
+  function abortGuestDueToVersionMismatch(reason, notifyHost = false) {
+    const ver = getOnlineVersionInfo();
+    if (notifyHost && peerClient && peerClient.isConnected()) {
+      peerClient.send({
+        type: "VERSION_MISMATCH",
+        hostVersion: "unknown",
+        hostProtocolVersion: 0,
+        guestVersion: ver.version,
+        guestProtocolVersion: ver.protocolVersion,
+        message: reason
+      });
+    }
+    if (peerClient) {
+      peerClient.destroy();
+      peerClient = null;
+    }
+    ui.online.connected = false;
+    ui.online.guestAgreed = false;
+    ui.online.versionMismatchError = reason;
+    ui.online.errorMessage = reason;
+    if (ui.screen === "game") {
+      ui.online.peerDisconnected = true;
+      ui.online.disconnectMessage = reason;
+    } else {
+      ui.online.lobbyView = "error";
+    }
+    render();
   }
   function beginOnlineMatchFromInit(msg) {
     clearCpuTimer();
@@ -11733,29 +11984,34 @@
     ui.tutorialActionHint = null;
     ui.ep2ErosionWarningShown = false;
     ui.ep2ErosionWarningVisible = false;
+    const normConfig = normalizeOnlineMatchConfig(msg.config);
     ui.online.matchId = msg.matchId;
     ui.online.actionSeq = 0;
-    ui.online.syncedConfig = msg.config;
+    ui.online.syncedConfig = normConfig;
+    ui.online.series = cloneOnlineSeries(msg.series);
     ui.online.peerDisconnected = false;
     ui.online.opponentLeft = false;
     ui.online.disconnectMessage = null;
+    ui.online.versionMismatchError = null;
+    ui.online.nextGameReadyByPeer = false;
+    ui.online.nextGameWaiting = false;
     ui.online.rematchRequestedByPeer = false;
     ui.online.rematchWaiting = false;
     ui.screen = "game";
     const derived = createInitialState({
       mode: "online",
-      expansionIds: msg.config.expansionIds,
-      lottery: msg.config.lottery,
-      killsToWin: msg.config.killsToWin,
+      expansionIds: normConfig.expansionIds,
+      lottery: normConfig.lottery,
+      killsToWin: normConfig.killsToWin,
       seed: msg.seed,
       battleFirst: msg.battleFirst
     });
     const poolMatches = derived.initialPool.length === msg.initialPool.length && derived.initialPool.every((id, i) => id === msg.initialPool[i]);
     ui.game = poolMatches ? derived : createInitialState({
       mode: "online",
-      expansionIds: msg.config.expansionIds,
-      lottery: msg.config.lottery,
-      killsToWin: msg.config.killsToWin,
+      expansionIds: normConfig.expansionIds,
+      lottery: normConfig.lottery,
+      killsToWin: normConfig.killsToWin,
       seed: msg.seed,
       battleFirst: msg.battleFirst,
       fixedPool: msg.initialPool
@@ -11778,11 +12034,22 @@
     sfx.playWoodClack(460, 0.2);
     render();
   }
-  function hostStartOnlineMatch() {
-    if (!peerClient || !ui.online.active || ui.online.role !== "host" || !ui.online.connected) return;
-    const config = getCurrentOnlineConfig();
+  function hostStartOnlineMatch(opts) {
+    if (!peerClient || !ui.online.active || ui.online.role !== "host" || !ui.online.connected || ui.online.versionMismatchError) {
+      return;
+    }
+    if (!opts?.isRematch && !ui.online.guestAgreed) {
+      return;
+    }
+    const config = opts?.isRematch ? normalizeOnlineMatchConfig(ui.online.syncedConfig ?? getCurrentOnlineConfig()) : getCurrentOnlineConfig();
     const seed = makeSeed();
-    const battleFirst = config.draftFirstPref === "host" ? "B" : config.draftFirstPref === "guest" ? "A" : void 0;
+    const game1DraftFirst = resolveGame1DraftFirst(config.draftFirstPref, seed);
+    const series = createOnlineSeries({
+      seriesId: generateMatchId(),
+      matchFormat: config.matchFormat,
+      game1DraftFirst
+    });
+    const battleFirst = getBattleFirstForGame(series.game1DraftFirst, series.gameNumber);
     const initial = createInitialState({
       mode: "online",
       expansionIds: config.expansionIds,
@@ -11791,10 +12058,50 @@
       seed,
       battleFirst
     });
+    const ver = getOnlineVersionInfo();
     const initMsg = {
       type: "MATCH_INIT",
+      version: ver.version,
+      protocolVersion: ver.protocolVersion,
       matchId: generateMatchId(),
       config,
+      series,
+      seed,
+      battleFirst: initial.battleFirst,
+      initialPool: [...initial.initialPool]
+    };
+    peerClient.send(initMsg);
+    beginOnlineMatchFromInit(initMsg);
+  }
+  function hostStartNextSeriesGame() {
+    if (!peerClient || !ui.online.active || ui.online.role !== "host" || !ui.online.connected || ui.online.versionMismatchError || ui.game.phase !== "end" || !ui.online.series) {
+      return;
+    }
+    const recorded = ui.game.winner ? recordSeriesGameResult(ui.online.series, ui.game.winner) : ui.online.series;
+    ui.online.series = recorded;
+    if (recorded.seriesWinner !== null) {
+      return;
+    }
+    const nextSeries = advanceSeriesToNextGame(recorded);
+    const config = normalizeOnlineMatchConfig(ui.online.syncedConfig ?? getCurrentOnlineConfig());
+    const seed = makeSeed();
+    const battleFirst = getBattleFirstForGame(nextSeries.game1DraftFirst, nextSeries.gameNumber);
+    const initial = createInitialState({
+      mode: "online",
+      expansionIds: config.expansionIds,
+      lottery: config.lottery,
+      killsToWin: config.killsToWin,
+      seed,
+      battleFirst
+    });
+    const ver = getOnlineVersionInfo();
+    const initMsg = {
+      type: "MATCH_INIT",
+      version: ver.version,
+      protocolVersion: ver.protocolVersion,
+      matchId: generateMatchId(),
+      config,
+      series: nextSeries,
       seed,
       battleFirst: initial.battleFirst,
       initialPool: [...initial.initialPool]
@@ -11806,6 +12113,7 @@
     if (!ui.online.active) return;
     if (msg.type === "LEAVE") {
       ui.online.connected = false;
+      ui.online.guestAgreed = false;
       ui.online.peerDisconnected = true;
       ui.online.opponentLeft = true;
       ui.online.disconnectMessage = "\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u304B\u3089\u9000\u51FA\u3057\u307E\u3057\u305F\uFF08\u5BFE\u6226\u7D42\u4E86\uFF09\u3002";
@@ -11820,21 +12128,60 @@
       render();
       return;
     }
+    if (msg.type === "VERSION_MISMATCH") {
+      const errMsg = msg.message || "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u5BFE\u6226\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002\u53CC\u65B9\u3068\u3082\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u6700\u65B0\u7248\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
+      if (ui.online.role === "guest") {
+        abortGuestDueToVersionMismatch(errMsg, false);
+      } else {
+        ui.online.connected = false;
+        ui.online.guestAgreed = false;
+        ui.online.versionMismatchError = errMsg;
+        render();
+      }
+      return;
+    }
     if (msg.type === "HELLO") {
       if (ui.online.role === "host") {
+        const ver = getOnlineVersionInfo();
+        const compat = validateOnlineCompatibility({
+          localVersion: ver.version,
+          localProtocolVersion: ver.protocolVersion,
+          remoteVersion: msg.version,
+          remoteProtocolVersion: msg.protocolVersion,
+          localRole: "host"
+        });
+        if (!compat.ok) {
+          const errMsg = compat.reason || "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u5BFE\u6226\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002";
+          const activeClient = peerClient;
+          activeClient?.send({
+            type: "VERSION_MISMATCH",
+            hostVersion: ver.version,
+            hostProtocolVersion: ver.protocolVersion,
+            guestVersion: msg.version ?? "",
+            guestProtocolVersion: msg.protocolVersion ?? null,
+            message: errMsg
+          });
+          window.setTimeout(() => {
+            if (peerClient === activeClient) {
+              activeClient?.closeActiveConnection();
+            }
+          }, 180);
+          ui.online.connected = false;
+          ui.online.guestAgreed = false;
+          ui.online.versionMismatchError = errMsg;
+          render();
+          return;
+        }
+        ui.online.versionMismatchError = null;
         ui.online.connected = true;
         ui.online.peerDisconnected = false;
         ui.online.opponentLeft = false;
         ui.online.disconnectMessage = null;
-        if (ui.screen === "game" && ui.game.mode === "online" && ui.online.matchId && (msg.reconnectMatchId === ui.online.matchId || ui.game.phase !== "end")) {
-          peerClient?.send({
-            type: "STATE_SYNC",
-            matchId: ui.online.matchId,
-            seq: ui.online.actionSeq,
-            state: ui.game,
-            config: ui.online.syncedConfig ?? getCurrentOnlineConfig()
-          });
+        sfx.playWoodClack(620, 0.16);
+        if (ui.screen === "game" && ui.game.mode === "online" && ui.online.matchId && (msg.reconnectMatchId === ui.online.matchId || ui.game.phase !== "end" || ui.online.series !== null && ui.online.series.seriesWinner === null)) {
+          sendOnlineStateSync(peerClient);
         } else {
+          ui.online.guestAgreed = false;
           sendOnlineRoomConfig();
         }
         render();
@@ -11843,7 +12190,33 @@
     }
     if (msg.type === "ROOM_CONFIG") {
       if (ui.online.role === "guest") {
-        ui.online.syncedConfig = msg.config;
+        const ver = getOnlineVersionInfo();
+        const compat = validateOnlineCompatibility({
+          localVersion: ver.version,
+          localProtocolVersion: ver.protocolVersion,
+          remoteVersion: msg.version,
+          remoteProtocolVersion: msg.protocolVersion,
+          remoteExpansionIds: msg.config?.expansionIds,
+          localRole: "guest"
+        });
+        if (!compat.ok) {
+          abortGuestDueToVersionMismatch(
+            compat.reason || "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u5BFE\u6226\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002",
+            true
+          );
+          return;
+        }
+        const prevRevision = ui.online.configRevision;
+        const hadPrevConfig = ui.online.syncedConfig !== null;
+        if (hadPrevConfig && msg.configRevision !== prevRevision) {
+          if (ui.online.guestAgreed) {
+            ui.online.configChangedNotice = true;
+          }
+          ui.online.guestAgreed = false;
+        }
+        ui.online.configRevision = msg.configRevision;
+        ui.online.syncedConfig = normalizeOnlineMatchConfig(msg.config);
+        ui.online.versionMismatchError = null;
         ui.online.connected = true;
         ui.online.peerDisconnected = false;
         ui.online.opponentLeft = false;
@@ -11854,29 +12227,86 @@
       }
       return;
     }
+    if (msg.type === "GUEST_READY") {
+      if (ui.online.role === "host" && ui.screen === "online-lobby" && ui.online.connected) {
+        if (msg.configRevision === ui.online.configRevision) {
+          ui.online.guestAgreed = Boolean(msg.ready);
+          if (ui.online.guestAgreed) sfx.playWoodClack(640, 0.14);
+          render();
+        }
+      }
+      return;
+    }
     if (msg.type === "MATCH_INIT") {
       if (ui.online.role === "guest") {
+        const ver = getOnlineVersionInfo();
+        const compat = validateOnlineCompatibility({
+          localVersion: ver.version,
+          localProtocolVersion: ver.protocolVersion,
+          remoteVersion: msg.version,
+          remoteProtocolVersion: msg.protocolVersion,
+          remoteExpansionIds: msg.config?.expansionIds,
+          localRole: "guest"
+        });
+        if (!compat.ok) {
+          abortGuestDueToVersionMismatch(
+            compat.reason || "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u5BFE\u6226\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3002",
+            true
+          );
+          return;
+        }
         beginOnlineMatchFromInit(msg);
       }
       return;
     }
     if (msg.type === "STATE_SYNC") {
       if (ui.online.role === "guest") {
+        const ver = getOnlineVersionInfo();
+        const compat = validateOnlineCompatibility({
+          localVersion: ver.version,
+          localProtocolVersion: ver.protocolVersion,
+          remoteVersion: msg.version,
+          remoteProtocolVersion: msg.protocolVersion,
+          remoteExpansionIds: msg.config?.expansionIds,
+          localRole: "guest"
+        });
+        if (!compat.ok) {
+          abortGuestDueToVersionMismatch(
+            compat.reason || "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u9014\u4E2D\u5FA9\u5E30\u3067\u304D\u307E\u305B\u3093\u3002",
+            true
+          );
+          return;
+        }
         clearCpuTimer();
         clearResultOverlayTimer();
         clearTransientAnimations();
         ui.online.matchId = msg.matchId;
         ui.online.actionSeq = msg.seq;
-        ui.online.syncedConfig = msg.config;
+        ui.online.syncedConfig = normalizeOnlineMatchConfig(msg.config);
+        ui.online.series = cloneOnlineSeries(msg.series);
         ui.online.connected = true;
         ui.online.peerDisconnected = false;
         ui.online.opponentLeft = false;
         ui.online.disconnectMessage = null;
+        ui.online.versionMismatchError = null;
+        ui.online.nextGameWaiting = false;
+        ui.online.rematchWaiting = false;
         ui.screen = "game";
         ui.game = {
           ...msg.state,
           lastEvents: []
         };
+        if (ui.game.phase === "end" && ui.game.winner && ui.online.series) {
+          ui.online.series = recordSeriesGameResult(ui.online.series, ui.game.winner);
+        }
+        const me = localSide();
+        ui.draftFocusId = ui.game.pool[0] ?? ui.game.initialPool[0] ?? null;
+        ui.placeSlots = [null, null, null];
+        ui.placeSelectedCardId = ui.game.phase === "place" ? ui.game.picks[me][0] ?? null : null;
+        const firstOwn = aliveUnits(ui.game, me)[0];
+        ui.inspectedUnitUid = firstOwn?.uid ?? null;
+        ui.inspectedCardId = firstOwn?.cardId ?? (ui.game.phase === "place" ? ui.placeSelectedCardId : ui.draftFocusId);
+        ui.inspectedReserveSide = null;
         ui.selectedUnitUid = null;
         ui.deployMode = false;
         ui.nekoRushDest = null;
@@ -11893,6 +12323,13 @@
       if (msg.seq <= ui.online.actionSeq) return;
       ui.online.actionSeq = msg.seq;
       dispatch(msg.action, { fromRemote: true });
+      return;
+    }
+    if (msg.type === "NEXT_GAME_READY") {
+      if (ui.online.role === "host" && ui.game.phase === "end") {
+        ui.online.nextGameReadyByPeer = true;
+        render();
+      }
       return;
     }
     if (msg.type === "REMATCH_REQUEST") {
@@ -11930,22 +12367,6 @@
       },
       onPeerConnected: () => {
         if (peerClient !== client) return;
-        ui.online.connected = true;
-        ui.online.peerDisconnected = false;
-        ui.online.opponentLeft = false;
-        ui.online.disconnectMessage = null;
-        sfx.playWoodClack(620, 0.16);
-        if (ui.screen === "game" && ui.game.mode === "online" && ui.online.matchId) {
-          client.send({
-            type: "STATE_SYNC",
-            matchId: ui.online.matchId,
-            seq: ui.online.actionSeq,
-            state: ui.game,
-            config: ui.online.syncedConfig ?? getCurrentOnlineConfig()
-          });
-        } else {
-          sendOnlineRoomConfig();
-        }
         render();
       },
       onMessage: (msg) => {
@@ -11955,6 +12376,7 @@
       onPeerDisconnected: (reason) => {
         if (peerClient !== client) return;
         ui.online.connected = false;
+        ui.online.guestAgreed = false;
         ui.online.peerDisconnected = true;
         if (!ui.online.opponentLeft) {
           ui.online.disconnectMessage = reason;
@@ -12022,8 +12444,12 @@
     ui.online.localSide = "B";
     ui.online.roomCode = code;
     ui.online.errorMessage = null;
+    ui.online.versionMismatchError = null;
     if (!isReconnect) {
       ui.online.lobbyView = "guest-connecting";
+      ui.online.syncedConfig = null;
+      ui.online.guestAgreed = false;
+      ui.online.configChangedNotice = false;
     } else {
       ui.online.disconnectMessage = "\u30DB\u30B9\u30C8\u3078\u518D\u63A5\u7D9A\u3057\u3066\u3044\u307E\u3059\u2026";
     }
@@ -12031,6 +12457,7 @@
     const client = new PeerRoomClient("guest", code, {
       onPeerConnected: () => {
         if (peerClient !== client) return;
+        const ver = getOnlineVersionInfo();
         ui.online.connected = true;
         ui.online.peerDisconnected = false;
         ui.online.opponentLeft = false;
@@ -12038,12 +12465,10 @@
         sfx.playWoodClack(620, 0.16);
         client.send({
           type: "HELLO",
-          version: APP_VERSION,
+          version: ver.version,
+          protocolVersion: ver.protocolVersion,
           reconnectMatchId: reconnectMatchId ?? ui.online.matchId
         });
-        if (!isReconnect) {
-          ui.online.lobbyView = "guest-waiting";
-        }
         render();
       },
       onMessage: (msg) => {
@@ -12052,7 +12477,9 @@
       },
       onPeerDisconnected: (reason) => {
         if (peerClient !== client) return;
+        if (ui.online.versionMismatchError) return;
         ui.online.connected = false;
+        ui.online.guestAgreed = false;
         ui.online.peerDisconnected = true;
         if (!ui.online.opponentLeft) {
           ui.online.disconnectMessage = reason;
@@ -12065,6 +12492,7 @@
       },
       onError: (message) => {
         if (peerClient !== client) return;
+        if (ui.online.versionMismatchError) return;
         if (ui.screen === "game") {
           ui.online.peerDisconnected = true;
           ui.online.disconnectMessage = message;
@@ -12603,6 +13031,9 @@
     syncEp2ErosionWarning(next);
     const animDuration = estimateActionAnimDuration(next.lastEvents);
     if (next.phase === "end" && next.winner) {
+      if (isOnlineMode() && ui.online.series) {
+        ui.online.series = recordSeriesGameResult(ui.online.series, next.winner);
+      }
       if (next.winner === "A" && ui.activeStoryEpisodeId !== null) {
         markEpisodeCleared(ui.activeStoryEpisodeId);
       }
@@ -14021,7 +14452,10 @@
     };
     const enemyPips = renderSidePips(opp);
     const playerPips = renderSidePips(me);
-    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]` : isArcadeMode() && ui.arcadeActiveMatchStage ? `\u9023\u6226${ui.arcadeActiveMatchStage.stage}\u6226\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? "\u30FB2\u4F53\u6226" : ""}\uFF09` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
+    const bo3Series = isOnlineMode() && ui.online.series && ui.online.series.matchFormat === "bo3" ? ui.online.series : null;
+    const bo3Score = bo3Series ? formatSeriesScoreFromPerspective(bo3Series, me) : null;
+    const bo3PillHtml = bo3Series && bo3Score ? `<span class="bo3-score-pill" data-bo3-score="1" title="BO3\uFF082\u672C\u5148\u53D6\uFF09\u73FE\u5728\u30B9\u30B3\u30A2">BO3 \u7B2C${bo3Series.gameNumber}\u6226 ${bo3Score.compact}${bo3Series.draws > 0 ? ` \u5F15${bo3Series.draws}` : ""}</span>` : "";
+    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]${bo3Series && bo3Score ? ` \u30FB BO3 \u7B2C${bo3Series.gameNumber}\u6226(${bo3Score.withDraws})` : ""}` : isArcadeMode() && ui.arcadeActiveMatchStage ? `\u9023\u6226${ui.arcadeActiveMatchStage.stage}\u6226\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? "\u30FB2\u4F53\u6226" : ""}\uFF09` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
     return `
     <header class="top-header">
       <div class="brand-block">
@@ -14030,6 +14464,7 @@
       </div>
       <div class="header-status">
         <span class="phase-pill ${erosionCls}">${escapeHtml(phaseText)}</span>
+        ${bo3PillHtml}
         <span class="pips-group" title="\u6575\u8ECD / \u81EA\u8ECD \u6B8B\u308A\u4F53\u6570">
           <span class="pip-row">\u6575${enemyPips}</span>
           <span class="pip-row">\u5DF1${playerPips}</span>
@@ -15804,18 +16239,24 @@
     const reason = getWinReasonDescription(st);
     const winText = st.winner === "draw" ? "\u5F15\u304D\u5206\u3051" : st.winner === me ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : "\u3042\u306A\u305F\u306E\u52DD\u5229\uFF01" : `${oppShort}\u306E\u52DD\u5229`;
     if (isOnlineMode()) {
-      const canRematch = ui.online.connected && !ui.online.opponentLeft;
-      const rematchBtn = ui.online.role === "host" ? `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch ? "" : "disabled"}>\u3082\u3046\u4E00\u6226</button>` : `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u8981\u8ACB\u6E08" : "\u518D\u6226\u8981\u8ACB"}</button>`;
+      const canProceed = ui.online.connected && !ui.online.opponentLeft;
+      const rawSeries = ui.online.series;
+      const liveSeries = rawSeries && st.winner ? recordSeriesGameResult(rawSeries, st.winner) : rawSeries;
+      const isBo3 = liveSeries?.matchFormat === "bo3";
+      const isBo3Ongoing = Boolean(isBo3 && liveSeries && liveSeries.seriesWinner === null);
+      const bo3Score = isBo3 && liveSeries ? formatSeriesScoreFromPerspective(liveSeries, me) : null;
+      const bannerTitle = isBo3 && liveSeries && bo3Score ? isBo3Ongoing ? `${winText}\uFF08BO3 ${bo3Score.withDraws}\uFF09` : `${liveSeries.seriesWinner === me ? "BO3\u52DD\u5229\uFF01" : "BO3\u6557\u5317"}\uFF08${bo3Score.withDraws}\uFF09` : winText;
+      const primaryBtn = isBo3Ongoing && liveSeries ? ui.online.role === "host" ? `<button class="btn btn-primary btn-compact" data-action="online-next-game" ${canProceed ? "" : "disabled"}>\u7B2C${liveSeries.gameNumber + 1}\u6226\u3078</button>` : `<button class="btn btn-primary btn-compact" data-action="online-next-game-ready" ${canProceed && !ui.online.nextGameWaiting ? "" : "disabled"}>${ui.online.nextGameWaiting ? "\u6E96\u5099\u6E08" : "\u6B21\u6226\u6E96\u5099"}</button>` : ui.online.role === "host" ? `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canProceed ? "" : "disabled"}>${isBo3 ? "BO3\u518D\u6226" : "\u3082\u3046\u4E00\u6226"}</button>` : `<button class="btn btn-primary btn-compact" data-action="online-rematch" ${canProceed && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u8981\u8ACB\u6E08" : "\u518D\u6226\u8981\u8ACB"}</button>`;
       return `
       <div class="result-banner">
         <div style="min-width:0;">
-          <div class="result-title">${escapeHtml(winText)}</div>
+          <div class="result-title">${escapeHtml(bannerTitle)}</div>
           <div style="font-size:10.5px;font-weight:700;">${escapeHtml(reason.short)}\uFF08\u7B2C${st.round}\u5DE1\u30FB${st.turnCount}\u624B\uFF09</div>
         </div>
         <div class="result-banner-actions">
           <button class="btn btn-compact" data-action="show-result-overlay">\u7D50\u679C</button>
           <button class="btn btn-compact" data-action="online-leave">\u9000\u51FA</button>
-          ${rematchBtn}
+          ${primaryBtn}
         </div>
       </div>
     `;
@@ -15878,22 +16319,52 @@
     const storyEp = getActiveStoryEpisode();
     const arcadeStage = isArcadeMode() ? ui.arcadeActiveMatchStage : null;
     const arcadeRun = arcadeStage ? ui.arcadeRun : null;
-    const outcome = st.winner === me ? "win" : st.winner === opp ? "lose" : "draw";
+    const gameOutcome = st.winner === me ? "win" : st.winner === opp ? "lose" : "draw";
+    const rawSeries = isOnlineMode() ? ui.online.series : null;
+    const liveSeries = rawSeries && st.winner ? recordSeriesGameResult(rawSeries, st.winner) : rawSeries;
+    const isBo3 = Boolean(liveSeries && liveSeries.matchFormat === "bo3");
+    const isBo3Decided = Boolean(isBo3 && liveSeries && liveSeries.seriesWinner !== null);
+    const isBo3Ongoing = Boolean(isBo3 && liveSeries && liveSeries.seriesWinner === null);
+    const bo3Score = isBo3 && liveSeries ? formatSeriesScoreFromPerspective(liveSeries, me) : null;
+    const outcome = isBo3Decided && liveSeries ? liveSeries.seriesWinner === me ? "win" : liveSeries.seriesWinner === opp ? "lose" : "draw" : gameOutcome;
     const reason = getWinReasonDescription(st);
     const myAlive = aliveUnits(st, me).length;
     const oppAlive = aliveUnits(st, opp).length;
-    const roofLabel = isOnlineMode() ? `\u756A\u4ED8 [${ui.online.roomCode}] \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : arcadeStage ? `\u30A2\u30FC\u30B1\u30FC\u30C9 \u7B2C${arcadeStage.stage}\u6226 \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u9023 \u52DD \u7D42 \u4E86" : "\u5F15 \u5206 \u7D42 \u4E86"}` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
+    const roofLabel = isOnlineMode() ? isBo3 && liveSeries ? isBo3Decided ? `BO3 \u30B7\u30EA\u30FC\u30BA\u6C7A\u7740 [${ui.online.roomCode}]` : `BO3 \u7B2C${liveSeries.gameNumber}\u6226 [${ui.online.roomCode}]` : `\u756A\u4ED8 [${ui.online.roomCode}] \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : arcadeStage ? `\u30A2\u30FC\u30B1\u30FC\u30C9 \u7B2C${arcadeStage.stage}\u6226 \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u9023 \u52DD \u7D42 \u4E86" : "\u5F15 \u5206 \u7D42 \u4E86"}` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral} \u30FB ${outcome === "win" ? "\u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BFE \u5C40 \u7D42 \u4E86" : "\u5F15 \u304D \u5206 \u3051"}` : outcome === "win" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u52DD \u8CA0 \u6C7A \u7740" : outcome === "lose" ? "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5BFE \u5C40 \u7D42 \u4E86" : "\u5BBF \u5834 \u756A \u4ED8 \u30FB \u5F15 \u304D \u5206 \u3051";
     const hankoMain = outcome === "win" ? "\u52DD" : outcome === "lose" ? "\u6557" : "\u5F15";
-    const hankoSub = outcome === "win" ? "\u767D\u661F" : outcome === "lose" ? "\u9ED2\u661F" : "\u5F15\u5206";
-    const mainTitle = outcome === "win" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : arcadeRun ? `${arcadeRun.streak}\u9023\u52DD\u9054\u6210\uFF01` : "\u3042\u306A\u305F\u306E\u52DD\u5229" : outcome === "lose" ? "\u6557\u5317" : "\u5F15\u304D\u5206\u3051";
-    const subtitle = isOnlineMode() ? outcome === "win" ? `${opponentShortLabel()}\u306B\u52DD\u5229\uFF01\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : outcome === "lose" ? `${opponentShortLabel()}\u306E\u52DD\u5229\u3002\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u5F15\u304D\u5206\u3051\u3068\u306A\u308A\u307E\u3057\u305F\u3002" : arcadeStage && arcadeRun ? outcome === "win" ? `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\u3092\u6483\u7834\uFF01\u6B21\u306F\u7B2C${arcadeRun.currentStage}\u6226\u3078\u3002` : outcome === "draw" ? `\u5F15\u304D\u5206\u3051\u306E\u305F\u3081\u9023\u52DD\u7D42\u4E86\uFF08\u52DD\u3061\u661F\u52A0\u7B97\u306A\u3057\uFF09\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\uFF08${arcadeStage.tier.rankName}\uFF09\u306B\u6557\u5317\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
+    const hankoSub = isBo3Decided ? outcome === "win" ? "\u5236\u8987" : "\u60DC\u6557" : outcome === "win" ? "\u767D\u661F" : outcome === "lose" ? "\u9ED2\u661F" : "\u5F15\u5206";
+    const mainTitle = isBo3 && liveSeries ? isBo3Decided ? outcome === "win" ? "\u30B7\u30EA\u30FC\u30BA\u52DD\u5229\uFF01" : "\u30B7\u30EA\u30FC\u30BA\u6557\u5317" : gameOutcome === "win" ? `\u7B2C${liveSeries.gameNumber}\u6226 \u52DD\u5229\uFF01` : gameOutcome === "lose" ? `\u7B2C${liveSeries.gameNumber}\u6226 \u6557\u5317` : `\u7B2C${liveSeries.gameNumber}\u6226 \u5F15\u304D\u5206\u3051` : outcome === "win" ? st.winReason === "sasaki" ? "\u7279\u6B8A\u52DD\u5229\uFF01" : arcadeRun ? `${arcadeRun.streak}\u9023\u52DD\u9054\u6210\uFF01` : "\u3042\u306A\u305F\u306E\u52DD\u5229" : outcome === "lose" ? "\u6557\u5317" : "\u5F15\u304D\u5206\u3051";
+    const subtitle = isOnlineMode() ? isBo3 && liveSeries && bo3Score ? isBo3Decided ? `\u5168${liveSeries.gameNumber}\u6226\u30FB\u30B9\u30B3\u30A2 ${bo3Score.withDraws} \u3067\u6C7A\u7740\uFF01\u540C\u4E00\u30EB\u30FC\u30E0\u30FB\u540C\u4E00\u8A2D\u5B9A\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : gameOutcome === "draw" ? `\u5F15\u304D\u5206\u3051\u306F\u52DD\u3061\u6570\u306B\u6570\u3048\u307E\u305B\u3093\uFF08\u73FE\u5728 ${bo3Score.withDraws}\uFF09\u3002\u5148\u5F8C\u3092\u5165\u308C\u66FF\u3048\u3066\u7B2C${liveSeries.gameNumber + 1}\u6226\u3078\u3002` : `\u73FE\u5728\u30B9\u30B3\u30A2 ${bo3Score.withDraws}\uFF082\u672C\u5148\u53D6\uFF09\u3002\u5148\u5F8C\u3092\u5165\u308C\u66FF\u3048\u3066\u7B2C${liveSeries.gameNumber + 1}\u6226\u3078\u9032\u307F\u307E\u3059\u3002` : outcome === "win" ? `${opponentShortLabel()}\u306B\u52DD\u5229\uFF01\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : outcome === "lose" ? `${opponentShortLabel()}\u306E\u52DD\u5229\u3002\u540C\u3058\u30EB\u30FC\u30E0\u3067\u518D\u6226\u3067\u304D\u307E\u3059\u3002` : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u5F15\u304D\u5206\u3051\u3068\u306A\u308A\u307E\u3057\u305F\u3002" : arcadeStage && arcadeRun ? outcome === "win" ? `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\u3092\u6483\u7834\uFF01\u6B21\u306F\u7B2C${arcadeRun.currentStage}\u6226\u3078\u3002` : outcome === "draw" ? `\u5F15\u304D\u5206\u3051\u306E\u305F\u3081\u9023\u52DD\u7D42\u4E86\uFF08\u52DD\u3061\u661F\u52A0\u7B97\u306A\u3057\uFF09\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : `${arcadeStage.stage}\u4EBA\u76EE\uFF1A${arcadeStage.persona.name}\uFF08${arcadeStage.tier.rankName}\uFF09\u306B\u6557\u5317\u3002\u9023\u52DD\u8A18\u9332\u3092\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002` : storyEp ? outcome === "win" ? `${storyEp.opponentName}\u306B\u52DD\u5229\uFF01\u7D50\u672B\u4F1A\u8A71\u3078\u9032\u3081\u307E\u3059\u3002` : "\u3053\u306E\u8A71\u306E\u5BFE\u6226\u304B\u3089\u305D\u306E\u307E\u307E\u518D\u6311\u6226\u3067\u304D\u307E\u3059\u3002" : outcome === "win" ? "\u898B\u4E8B\u306A\u91C7\u914D\u3002\u884C\u706F\u306B\u706F\u304C\u3068\u3082\u308A\u307E\u3057\u305F\u3002" : outcome === "lose" ? "\u884C\u706F\u306E\u706B\u304C\u843D\u3061\u307E\u3057\u305F\u3002\u6B21\u306E\u4E00\u6226\u3078\u3002" : "\u4E92\u3044\u306B\u8B72\u3089\u306C\u6C7A\u7740\u3068\u306A\u308A\u307E\u3057\u305F\u3002";
     const leftAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "dim");
     const rightAndon = renderAndonSvg(outcome === "win" ? "lit" : outcome === "lose" ? "out" : "out");
+    let bo3BoardHtml = "";
+    if (isBo3 && liveSeries && bo3Score) {
+      const renderWinDots = (wins, sideCls) => [0, 1].map((i) => `<span class="bo3-win-dot ${sideCls} ${i < wins ? "is-won" : ""}"></span>`).join("");
+      const nextDraftSide = getDraftFirstForGame(liveSeries.game1DraftFirst, liveSeries.gameNumber + 1);
+      const nextOrderNote = isBo3Ongoing ? `<div class="bo3-next-order">\u6B21\u6226\uFF08\u7B2C${liveSeries.gameNumber + 1}\u6226\uFF09\u306E\u30C9\u30E9\u30D5\u30C8\u5148\u624B\uFF1A${nextDraftSide === me ? "\u3042\u306A\u305F\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09" : `${escapeHtml(opponentShortLabel())}\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09`}</div>` : "";
+      const drawNote = liveSeries.draws > 0 ? `<div class="bo3-draw-note">\u5F15\u304D\u5206\u3051\uFF1A${liveSeries.draws}\u6226\uFF08\u52DD\u6570\u52A0\u7B97\u306A\u3057${liveSeries.draws >= 2 && isBo3Ongoing ? "\u30FB2\u672C\u5148\u53D6\u307E\u3067\u4E0A\u9650\u306A\u3057\u3067\u7D99\u7D9A" : ""}\uFF09</div>` : "";
+      bo3BoardHtml = `
+      <div class="bo3-result-board" data-bo3-result-board="1">
+        <div class="bo3-result-head">BO3\uFF082\u672C\u5148\u53D6\uFF09\u30FB\u7B2C${liveSeries.gameNumber}\u6226${isBo3Decided ? "\u3067\u6C7A\u7740" : "\u7D42\u4E86"}</div>
+        <div class="bo3-result-score-row">
+          <span class="bo3-side-name">\u3042\u306A\u305F</span>
+          <span class="bo3-dots">${renderWinDots(bo3Score.myWins, "mine")}</span>
+          <span class="bo3-score-num" data-bo3-result-score="${bo3Score.compact}">${bo3Score.myWins} - ${bo3Score.oppWins}</span>
+          <span class="bo3-dots">${renderWinDots(bo3Score.oppWins, "opp")}</span>
+          <span class="bo3-side-name">${escapeHtml(opponentShortLabel())}</span>
+        </div>
+        ${drawNote}
+        ${nextOrderNote}
+      </div>
+    `;
+    }
     let ctaHtml = "";
     if (isOnlineMode()) {
-      const canRematch = ui.online.connected && !ui.online.opponentLeft;
-      const peerNote = ui.online.opponentLeft ? '<div class="online-rematch-note is-warn">\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u3092\u9000\u51FA\u3057\u307E\u3057\u305F</div>' : ui.online.rematchRequestedByPeer ? '<div class="online-rematch-note is-ready">\u76F8\u624B\u304C\u518D\u6226\u3092\u5E0C\u671B\u3057\u3066\u3044\u307E\u3059\uFF01</div>' : ui.online.rematchWaiting ? '<div class="online-rematch-note">\u30DB\u30B9\u30C8\u306E\u518D\u6226\u958B\u59CB\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>' : "";
-      const mainBtn = ui.online.role === "host" ? `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch ? "" : "disabled"}>\u3082\u3046\u4E00\u6226\uFF08\u518D\u6226\u3092\u958B\u59CB\uFF09</button>` : `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canRematch && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u518D\u6226\u30EA\u30AF\u30A8\u30B9\u30C8\u9001\u4FE1\u6E08\u307F\u2026" : "\u518D\u6226\u3092\u30EA\u30AF\u30A8\u30B9\u30C8"}</button>`;
+      const canProceed = ui.online.connected && !ui.online.opponentLeft;
+      const isGuestDisconnected = ui.online.role === "guest" && ui.online.peerDisconnected && !ui.online.opponentLeft;
+      const isHostWaitingReconnect = ui.online.role === "host" && ui.online.peerDisconnected && !ui.online.opponentLeft;
+      const peerNote = ui.online.opponentLeft ? '<div class="online-rematch-note is-warn">\u76F8\u624B\u304C\u30EB\u30FC\u30E0\u3092\u9000\u51FA\u3057\u307E\u3057\u305F</div>' : isHostWaitingReconnect ? '<div class="online-rematch-note is-warn">\u30B2\u30B9\u30C8\u3068\u306E\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\uFF08\u518D\u63A5\u7D9A\u5F85\u6A5F\u4E2D\u2026\uFF09</div>' : isGuestDisconnected ? '<div class="online-rematch-note is-warn">\u30DB\u30B9\u30C8\u3068\u306E\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\u3002\u300C\u518D\u63A5\u7D9A\u3092\u8A66\u3059\u300D\u3067\u5FA9\u5E30\u3067\u304D\u307E\u3059\u3002</div>' : isBo3Ongoing ? ui.online.nextGameReadyByPeer ? '<div class="online-rematch-note is-ready">\u76F8\u624B\u304C\u6B21\u6226\u306E\u6E96\u5099\u3092\u5B8C\u4E86\u3057\u307E\u3057\u305F\uFF01</div>' : ui.online.nextGameWaiting ? '<div class="online-rematch-note">\u30DB\u30B9\u30C8\u306E\u6B21\u6226\u958B\u59CB\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>' : "" : ui.online.rematchRequestedByPeer ? '<div class="online-rematch-note is-ready">\u76F8\u624B\u304C\u518D\u6226\u3092\u5E0C\u671B\u3057\u3066\u3044\u307E\u3059\uFF01</div>' : ui.online.rematchWaiting ? '<div class="online-rematch-note">\u30DB\u30B9\u30C8\u306E\u518D\u6226\u958B\u59CB\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>' : "";
+      const mainBtn = isGuestDisconnected ? '<button class="btn btn-primary result-cta-main" data-action="online-guest-reconnect">\u518D\u63A5\u7D9A\u3092\u8A66\u3059</button>' : isBo3Ongoing && liveSeries ? ui.online.role === "host" ? `<button class="btn btn-primary result-cta-main" data-action="online-next-game" ${canProceed ? "" : "disabled"}>\u6B21\u306E\u30B2\u30FC\u30E0\u3078\uFF08\u7B2C${liveSeries.gameNumber + 1}\u6226\u3092\u958B\u59CB\uFF09</button>` : `<button class="btn btn-primary result-cta-main" data-action="online-next-game-ready" ${canProceed && !ui.online.nextGameWaiting ? "" : "disabled"}>${ui.online.nextGameWaiting ? "\u6B21\u6226\u6E96\u5099\u5B8C\u4E86\u30FB\u958B\u59CB\u5F85\u3061\u2026" : `\u7B2C${liveSeries.gameNumber + 1}\u6226\u306E\u6E96\u5099\u5B8C\u4E86`}</button>` : ui.online.role === "host" ? `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canProceed ? "" : "disabled"}>${isBo3 ? "\u540C\u4E00\u8A2D\u5B9A\u3067\u3082\u3046\u4E00\u5EA6BO3\uFF08\u518D\u6226\uFF09" : "\u3082\u3046\u4E00\u6226\uFF08\u518D\u6226\u3092\u958B\u59CB\uFF09"}</button>` : `<button class="btn btn-primary result-cta-main" data-action="online-rematch" ${canProceed && !ui.online.rematchWaiting ? "" : "disabled"}>${ui.online.rematchWaiting ? "\u518D\u6226\u30EA\u30AF\u30A8\u30B9\u30C8\u9001\u4FE1\u6E08\u307F\u2026" : "\u518D\u6226\u3092\u30EA\u30AF\u30A8\u30B9\u30C8"}</button>`;
       ctaHtml = `
       <div class="result-cta-stack">
         ${peerNote}
@@ -15973,6 +16444,8 @@
           </div>
 
           <div class="result-reason-box">${escapeHtml(reason.detail)}</div>
+
+          ${bo3BoardHtml}
 
           <div class="result-stats-row">
             <div class="result-stat-chip">
@@ -16203,6 +16676,8 @@
     if (ui.modal === "settings") {
       if (isOnlineMode()) {
         const cfg = ui.online.syncedConfig ?? getCurrentOnlineConfig();
+        const s = ui.online.series;
+        const bo3Line = s && s.matchFormat === "bo3" ? `<br>BO3\u9032\u884C\uFF1A\u7B2C${s.gameNumber}\u6226\uFF08\u30B9\u30B3\u30A2 ${formatSeriesScoreFromPerspective(s, localSide()).withDraws}\uFF09` : "";
         return `
         <div class="modal-backdrop" data-action="close-modal">
           <div class="modal-sheet" data-stop-prop="1">
@@ -16214,7 +16689,8 @@
               <div class="detail-effect-box">
                 <strong>\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\uFF1A${escapeHtml(ui.online.roomCode)}</strong>\uFF08${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"}\uFF09<br>
                 \u4F7F\u7528\u5F3E\uFF1A${escapeHtml(formatActiveExpansionsSummary(cfg.expansionIds))}<br>
-                \u62BD\u9078\u65B9\u5F0F\uFF1A${cfg.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078" : "\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0"} \uFF0F \u52DD\u5229\u6761\u4EF6\uFF1A${cfg.killsToWin === 3 ? "3\u4F53\u5168\u6EC5" : "2\u4F53\u7834\u58CA\u6226"}
+                \u62BD\u9078\u65B9\u5F0F\uFF1A${cfg.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078" : "\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0"} \uFF0F \u52DD\u5229\u6761\u4EF6\uFF1A${cfg.killsToWin === 3 ? "3\u4F53\u5168\u6EC5" : "2\u4F53\u7834\u58CA\u6226"}<br>
+                \u5BFE\u6226\u5F62\u5F0F\uFF1A${escapeHtml(onlineMatchFormatLabel(cfg.matchFormat))}${bo3Line}
               </div>
               <button class="btn btn-primary" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9000\u51FA\u3057\u3066\u5BFE\u6226\u9078\u629E\u3078</button>
               <button class="btn" data-action="go-title">\u30BF\u30A4\u30C8\u30EB\u753B\u9762\u3078\u623B\u308B</button>
@@ -16596,12 +17072,13 @@
   }
   function renderOnlineLobbyScreen() {
     const on = ui.online;
-    const cfg = on.syncedConfig ?? getCurrentOnlineConfig();
+    const cfg = normalizeOnlineMatchConfig(on.syncedConfig ?? getCurrentOnlineConfig());
     const poolTotal = getTotalCardsForExpansions(cfg.expansionIds);
     const expSummary = formatActiveExpansionsSummary(cfg.expansionIds);
     const lotteryLabel = cfg.lottery === "competitive" ? "\u7AF6\u6280\u62BD\u9078\uFF08\u5BFE\u7B56\u4FDD\u8A3C\uFF09" : `\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0\uFF08\u5168${poolTotal}\u679A\uFF09`;
     const killsLabel = cfg.killsToWin === 3 ? "3\u4F53\u5168\u6EC5\uFF08\u6A19\u6E96\uFF09" : "2\u4F53\u7834\u58CA\u6226";
-    const orderLabel = draftFirstPrefLabel(cfg.draftFirstPref);
+    const formatLabel = onlineMatchFormatLabel(cfg.matchFormat);
+    const orderLabel = cfg.matchFormat === "bo3" ? `${draftFirstPrefLabel(cfg.draftFirstPref)}\u30FB\u6BCE\u6226\u4EA4\u4EE3` : draftFirstPrefLabel(cfg.draftFirstPref);
     let bodyHtml = "";
     if (on.lobbyView === "host-creating") {
       bodyHtml = `
@@ -16612,46 +17089,121 @@
       </section>
     `;
     } else if (on.lobbyView === "host-waiting") {
+      const activeExpSet = new Set(ui.activeExpansions);
+      const hostPoolTotal = getTotalCardsForExpansions(ui.activeExpansions);
+      const expEntries = getImplementedExpansionEntries();
+      const expChipsHtml = expEntries.map((entry) => {
+        const isOn = activeExpSet.has(entry.id);
+        const isLockedLast = isOn && activeExpSet.size === 1;
+        return `
+          <button
+            type="button"
+            class="online-exp-chip ${isOn ? "is-on" : "is-off"} ${isLockedLast ? "is-last-on" : ""}"
+            data-action="toggle-expansion"
+            data-exp-id="${entry.id}"
+            aria-pressed="${isOn}"
+            title="${escapeHtml(entry.title)}\uFF08${entry.cardCount}\u679A\uFF09"
+          >
+            <span class="online-exp-chip-badge">${escapeHtml(entry.badge)}</span>
+            <span class="online-exp-chip-name">${escapeHtml(entry.shortName)}</span>
+            <span class="online-exp-chip-state">${isOn ? "ON" : "OFF"}</span>
+          </button>
+        `;
+      }).join("");
+      const canStart = on.connected && on.guestAgreed && !on.versionMismatchError;
+      const statusCls = on.versionMismatchError ? "is-error" : canStart ? "is-connected" : on.connected ? "is-consent-wait" : "is-waiting";
+      const statusAttr = on.versionMismatchError ? "version-mismatch" : canStart ? "ready" : on.connected ? "connected" : "waiting";
+      const statusText = on.versionMismatchError ? "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\uFF1A\u958B\u59CB\u3067\u304D\u307E\u305B\u3093" : canStart ? "\u30B2\u30B9\u30C8\u304C\u8A2D\u5B9A\u306B\u540C\u610F\u3057\u307E\u3057\u305F\uFF01\u5BFE\u5C40\u3092\u958B\u59CB\u3067\u304D\u307E\u3059" : on.connected ? "\u30B2\u30B9\u30C8\u53C2\u52A0\u6E08\u30FB\u8A2D\u5B9A\u3078\u306E\u540C\u610F\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026" : "\u30B2\u30B9\u30C8\u306E\u53C2\u52A0\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026";
+      const startBtnText = on.versionMismatchError ? "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408\u306E\u305F\u3081\u958B\u59CB\u4E0D\u53EF" : canStart ? "\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B" : on.connected ? "\u30B2\u30B9\u30C8\u306E\u8A2D\u5B9A\u540C\u610F\u5F85\u3061\u2026" : "\u30B2\u30B9\u30C8\u53C2\u52A0\u5F85\u3061\u2026";
       bodyHtml = `
-      <section class="mode-card online-lobby-card">
-        <div class="online-room-code-box">
-          <div class="online-room-code-label">\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9\uFF08\u76F8\u624B\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044\uFF09</div>
-          <div class="online-room-code-row">
+      <section class="mode-card online-lobby-card is-host-config-card">
+        <div class="online-room-code-box is-compact">
+          <div class="online-room-code-top">
+            <span class="online-room-code-label">\u30EB\u30FC\u30E0\u30B3\u30FC\u30C9</span>
             <span class="online-room-code-val" data-room-code="${escapeHtml(on.roomCode)}">${escapeHtml(on.roomCode)}</span>
             <button type="button" class="btn btn-compact online-copy-btn" data-action="online-copy-code">
               ${on.copiedToast ? "\u30B3\u30D4\u30FC\u6E08 \u2713" : "\u30B3\u30D4\u30FC"}
             </button>
           </div>
-          <div class="online-status-pill ${on.connected ? "is-connected" : "is-waiting"}" data-online-status="${on.connected ? "connected" : "waiting"}">
-            ${on.connected ? "\u30B2\u30B9\u30C8\u304C\u53C2\u52A0\u3057\u307E\u3057\u305F\uFF01\u5BFE\u5C40\u3092\u958B\u59CB\u3067\u304D\u307E\u3059" : "\u30B2\u30B9\u30C8\u306E\u53C2\u52A0\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026"}
+          <div class="online-status-pill ${statusCls}" data-online-status="${statusAttr}">
+            ${escapeHtml(statusText)}
           </div>
         </div>
 
-        <div class="online-config-summary">
-          <div class="online-config-row"><span class="online-cfg-key">\u4F7F\u7528\u5F3E</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
-          <div class="online-config-row"><span class="online-cfg-key">\u62BD\u9078\u65B9\u5F0F</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
-          <div class="online-config-row"><span class="online-cfg-key">\u52DD\u5229\u6761\u4EF6</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
-        </div>
+        ${on.versionMismatchError ? `<div class="online-error-box" role="alert" data-online-version-error="1">${escapeHtml(on.versionMismatchError)}</div>` : ""}
 
-        <div class="mode-option-group">
-          <div class="mode-option-label">\u30C9\u30E9\u30D5\u30C8\u5148\u624B\uFF08\u30DB\u30B9\u30C8\u6C7A\u5B9A\u30FB\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09</div>
-          <div class="seg-group seg-group-3" role="radiogroup" aria-label="\u30C9\u30E9\u30D5\u30C8\u5148\u624B">
-            <button type="button" class="seg-btn ${ui.draftFirstPref === "random" ? "active" : ""}" data-action="set-draft-first-pref" data-value="random">
-              <span class="seg-main">\u30E9\u30F3\u30C0\u30E0</span>
-            </button>
-            <button type="button" class="seg-btn ${ui.draftFirstPref === "host" ? "active" : ""}" data-action="set-draft-first-pref" data-value="host">
-              <span class="seg-main">\u30DB\u30B9\u30C8\u5148\u624B</span>
-            </button>
-            <button type="button" class="seg-btn ${ui.draftFirstPref === "guest" ? "active" : ""}" data-action="set-draft-first-pref" data-value="guest">
-              <span class="seg-main">\u30B2\u30B9\u30C8\u5148\u624B</span>
-            </button>
+        <div class="online-host-settings-panel" data-host-config-panel="1">
+          <div class="online-exp-section">
+            <div class="online-opt-head">
+              <span class="mode-option-label">\u30AB\u30FC\u30C9\u30BB\u30C3\u30C8\uFF08ON/OFF\uFF09</span>
+              <span class="exp-board-pool-pill" data-online-pool-total="${hostPoolTotal}">${ui.activeExpansions.length}\u5F3E\u30FB\u5168${hostPoolTotal}\u679A</span>
+            </div>
+            <div class="online-exp-grid">${expChipsHtml}</div>
+            ${ui.expansionMinWarn ? '<div class="exp-min-warn" role="status">\u6700\u4F4E1\u5F3E\u306FON\u5FC5\u9808\u3067\u3059</div>' : ""}
+          </div>
+
+          <div class="online-rules-2col">
+            <div class="mode-option-group">
+              <div class="mode-option-label">\u62BD\u9078\u65B9\u5F0F</div>
+              <div class="seg-group seg-compact" role="radiogroup" aria-label="\u62BD\u9078\u65B9\u5F0F">
+                <button type="button" class="seg-btn ${ui.lottery === "competitive" ? "active" : ""}" data-action="set-lottery" data-value="competitive">
+                  <span class="seg-main">\u7AF6\u6280\u62BD\u9078</span>
+                </button>
+                <button type="button" class="seg-btn ${ui.lottery === "random" ? "active" : ""}" data-action="set-lottery" data-value="random">
+                  <span class="seg-main">\u5B8C\u5168\u30E9\u30F3\u30C0\u30E0</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mode-option-group">
+              <div class="mode-option-label">\u52DD\u5229\u6761\u4EF6</div>
+              <div class="seg-group seg-compact" role="radiogroup" aria-label="\u52DD\u5229\u6761\u4EF6">
+                <button type="button" class="seg-btn ${ui.killsToWin === 3 ? "active" : ""}" data-action="set-kills" data-value="3">
+                  <span class="seg-main">3\u4F53\u5168\u6EC5</span>
+                </button>
+                <button type="button" class="seg-btn ${ui.killsToWin === 2 ? "active" : ""}" data-action="set-kills" data-value="2">
+                  <span class="seg-main">2\u4F53\u7834\u58CA\u6226</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mode-option-group">
+            <div class="mode-option-label">\u5BFE\u6226\u5F62\u5F0F</div>
+            <div class="seg-group seg-compact" role="radiogroup" aria-label="\u5BFE\u6226\u5F62\u5F0F">
+              <button type="button" class="seg-btn ${ui.onlineMatchFormat === "bo1" ? "active" : ""}" data-action="set-online-match-format" data-value="bo1">
+                <span class="seg-main">1\u672C\u52DD\u8CA0</span>
+                <span class="seg-sub">BO1\u30FB\u5358\u767A\u5BFE\u5C40</span>
+              </button>
+              <button type="button" class="seg-btn ${ui.onlineMatchFormat === "bo3" ? "active" : ""}" data-action="set-online-match-format" data-value="bo3">
+                <span class="seg-main">BO3\uFF082\u672C\u5148\u53D6\uFF09</span>
+                <span class="seg-sub">\u6BCE\u6226\u30C9\u30E9\u30D5\u30C8\uFF06\u5148\u5F8C\u4EA4\u4EE3</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mode-option-group">
+            <div class="mode-option-label">\u30C9\u30E9\u30D5\u30C8\u5148\u624B${ui.onlineMatchFormat === "bo3" ? "\uFF08\u7B2C1\u6226\uFF0F2\u6226\u76EE\u4EE5\u964D\u306F\u4EA4\u4EE3\uFF09" : "\uFF08\u30D0\u30C8\u30EB\u5F8C\u653B\uFF09"}</div>
+            <div class="seg-group seg-group-3" role="radiogroup" aria-label="\u30C9\u30E9\u30D5\u30C8\u5148\u624B">
+              <button type="button" class="seg-btn ${ui.draftFirstPref === "random" ? "active" : ""}" data-action="set-draft-first-pref" data-value="random">
+                <span class="seg-main">\u30E9\u30F3\u30C0\u30E0</span>
+              </button>
+              <button type="button" class="seg-btn ${ui.draftFirstPref === "host" ? "active" : ""}" data-action="set-draft-first-pref" data-value="host">
+                <span class="seg-main">\u30DB\u30B9\u30C8\u5148\u624B</span>
+              </button>
+              <button type="button" class="seg-btn ${ui.draftFirstPref === "guest" ? "active" : ""}" data-action="set-draft-first-pref" data-value="guest">
+                <span class="seg-main">\u30B2\u30B9\u30C8\u5148\u624B</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary mode-start-btn" data-action="online-host-start" ${on.connected ? "" : "disabled"}>
-          ${on.connected ? "\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B" : "\u30B2\u30B9\u30C8\u53C2\u52A0\u5F85\u3061\u2026"}
-        </button>
-        <button type="button" class="btn" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9589\u3058\u3066\u5BFE\u6226\u9078\u629E\u3078</button>
+        <div class="online-host-footer-actions">
+          <button type="button" class="btn btn-primary mode-start-btn" data-action="online-host-start" ${canStart ? "" : "disabled"}>
+            ${escapeHtml(startBtnText)}
+          </button>
+          <button type="button" class="btn online-leave-sub-btn" data-action="online-leave">\u30EB\u30FC\u30E0\u3092\u9589\u3058\u3066\u623B\u308B</button>
+        </div>
       </section>
     `;
     } else if (on.lobbyView === "guest-join" || on.lobbyView === "guest-connecting") {
@@ -16690,38 +17242,44 @@
           </button>
         </div>
 
-        <p class="online-lobby-note">\u5BFE\u6226\u8A2D\u5B9A\uFF08\u4F7F\u7528\u5F3E\u30FB\u62BD\u9078\u65B9\u5F0F\u30FB\u52DD\u5229\u6761\u4EF6\u30FB\u5148\u624B\uFF09\u306F\u30DB\u30B9\u30C8\u306E\u8A2D\u5B9A\u304C\u81EA\u52D5\u540C\u671F\u3055\u308C\u307E\u3059\u3002</p>
+        <p class="online-lobby-note">\u5165\u5BA4\u5F8C\u306B\u30DB\u30B9\u30C8\u306E\u5BFE\u6226\u8A2D\u5B9A\uFF08\u30AB\u30FC\u30C9\u30BB\u30C3\u30C8\u30FB\u62BD\u9078\u30FB\u52DD\u5229\u6761\u4EF6\u30FB\u5BFE\u6226\u5F62\u5F0F\uFF09\u3092\u78BA\u8A8D\u3057\u3001\u540C\u610F\u3057\u3066\u304B\u3089\u958B\u59CB\u3067\u304D\u307E\u3059\u3002</p>
         <button type="button" class="btn" data-action="online-leave">\u5BFE\u6226\u9078\u629E\u3078\u623B\u308B</button>
       </section>
     `;
     } else if (on.lobbyView === "guest-waiting") {
+      const hasConfig = Boolean(on.syncedConfig);
       bodyHtml = `
       <section class="mode-card online-lobby-card">
-        <div class="online-status-pill is-connected" data-online-status="connected">
+        <div class="online-status-pill is-connected" data-online-status="${on.guestAgreed ? "ready" : "connected"}">
           \u30EB\u30FC\u30E0 [${escapeHtml(on.roomCode)}] \u306B\u63A5\u7D9A\u3057\u307E\u3057\u305F\uFF01
         </div>
 
         <div class="online-config-summary" data-guest-synced-config="1">
           <div class="online-config-head">\u30DB\u30B9\u30C8\u306E\u5BFE\u6226\u8A2D\u5B9A\uFF08\u540C\u671F\u6E08\uFF09</div>
-          <div class="online-config-row"><span class="online-cfg-key">\u4F7F\u7528\u5F3E</span><span class="online-cfg-val">${escapeHtml(expSummary)}</span></div>
-          <div class="online-config-row"><span class="online-cfg-key">\u62BD\u9078\u65B9\u5F0F</span><span class="online-cfg-val">${escapeHtml(lotteryLabel)}</span></div>
-          <div class="online-config-row"><span class="online-cfg-key">\u52DD\u5229\u6761\u4EF6</span><span class="online-cfg-val">${escapeHtml(killsLabel)}</span></div>
-          <div class="online-config-row"><span class="online-cfg-key">\u30C9\u30E9\u30D5\u30C8\u5148\u624B</span><span class="online-cfg-val">${escapeHtml(orderLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u30AB\u30FC\u30C9\u30BB\u30C3\u30C8</span><span class="online-cfg-val" data-guest-cfg="expansions">${escapeHtml(expSummary)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u62BD\u9078\u65B9\u5F0F</span><span class="online-cfg-val" data-guest-cfg="lottery">${escapeHtml(lotteryLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u52DD\u5229\u6761\u4EF6</span><span class="online-cfg-val" data-guest-cfg="kills">${escapeHtml(killsLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u5BFE\u6226\u5F62\u5F0F</span><span class="online-cfg-val" data-guest-cfg="format">${escapeHtml(formatLabel)}</span></div>
+          <div class="online-config-row"><span class="online-cfg-key">\u30C9\u30E9\u30D5\u30C8\u5148\u624B</span><span class="online-cfg-val" data-guest-cfg="order">${escapeHtml(orderLabel)}</span></div>
         </div>
 
-        <div class="online-status-banner is-loading">\u30DB\u30B9\u30C8\u304C\u300C\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B\u300D\u3092\u62BC\u3059\u306E\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>
-        <button type="button" class="btn" data-action="online-leave">\u9000\u51FA\u3057\u3066\u5BFE\u6226\u9078\u629E\u3078\u623B\u308B</button>
+        ${on.configChangedNotice ? '<div class="online-config-changed-notice" role="status">\u30DB\u30B9\u30C8\u304C\u8A2D\u5B9A\u3092\u5909\u66F4\u3057\u307E\u3057\u305F\u3002\u5185\u5BB9\u3092\u78BA\u8A8D\u3057\u3066\u518D\u5EA6\u540C\u610F\u3057\u3066\u304F\u3060\u3055\u3044\u3002</div>' : ""}
+
+        ${on.guestAgreed ? '<div class="online-status-banner is-agreed" data-guest-agreed="1">\u8A2D\u5B9A\u306B\u540C\u610F\u6E08\u307F \u2713 \u30DB\u30B9\u30C8\u304C\u300C\u5BFE\u5C40\u3092\u958B\u59CB\u3059\u308B\u300D\u3092\u62BC\u3059\u306E\u3092\u5F85\u3063\u3066\u3044\u307E\u3059\u2026</div>' : `<button type="button" class="btn btn-primary mode-start-btn" data-action="online-guest-agree" ${hasConfig ? "" : "disabled"}>\u3053\u306E\u8A2D\u5B9A\u306B\u540C\u610F\u3057\u3066\u6E96\u5099\u5B8C\u4E86</button>`}
+
+        <button type="button" class="btn" data-action="online-leave">\u8A2D\u5B9A\u304C\u5408\u308F\u306A\u3044\u305F\u3081\u9000\u51FA</button>
       </section>
     `;
     } else {
+      const isVersionErr = Boolean(on.versionMismatchError);
       bodyHtml = `
-      <section class="mode-card online-lobby-card is-error-card" data-online-error="1">
+      <section class="mode-card online-lobby-card is-error-card" data-online-error="1" ${isVersionErr ? 'data-online-version-error="1"' : ""}>
         <div class="mode-card-head">
           <div>
-            <h2 class="mode-card-title">\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F</h2>
-            <p class="mode-card-desc">\u30AA\u30D5\u30E9\u30A4\u30F3\u74B0\u5883\u307E\u305F\u306F\u901A\u4FE1\u969C\u5BB3\u306E\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059</p>
+            <h2 class="mode-card-title">${isVersionErr ? "\u30D0\u30FC\u30B8\u30E7\u30F3\u4E0D\u6574\u5408" : "\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F"}</h2>
+            <p class="mode-card-desc">${isVersionErr ? "\u30DB\u30B9\u30C8\u3068\u30B2\u30B9\u30C8\u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u304C\u7570\u306A\u308B\u305F\u3081\u958B\u59CB\u3067\u304D\u307E\u305B\u3093" : "\u30AA\u30D5\u30E9\u30A4\u30F3\u74B0\u5883\u307E\u305F\u306F\u901A\u4FE1\u969C\u5BB3\u306E\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059"}</p>
           </div>
-          <span class="shikomi-stamp">\u901A\u4FE1\u30A8\u30E9\u30FC</span>
+          <span class="shikomi-stamp">${isVersionErr ? "Ver\u4E0D\u4E00\u81F4" : "\u901A\u4FE1\u30A8\u30E9\u30FC"}</span>
         </div>
         <div class="online-error-box" role="alert">${escapeHtml(on.errorMessage || "\u30AA\u30F3\u30E9\u30A4\u30F3\u63A5\u7D9A\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002")}</div>
         <div class="online-entry-row">
@@ -17770,10 +18328,30 @@
           ui.draftFirstPref = v;
           persistSettings();
           sfx.playWoodClack(560, 0.14);
-          if (ui.online.active && ui.online.role === "host") {
-            ui.online.syncedConfig = getCurrentOnlineConfig();
-            if (ui.online.connected) sendOnlineRoomConfig();
-          }
+          onHostOnlineConfigChanged();
+          render();
+        }
+        return;
+      }
+      if (act === "set-online-match-format") {
+        const v = actionEl.dataset.value === "bo3" ? "bo3" : "bo1";
+        ui.onlineMatchFormat = v;
+        persistSettings();
+        sfx.playWoodClack(560, 0.14);
+        onHostOnlineConfigChanged();
+        render();
+        return;
+      }
+      if (act === "online-guest-agree") {
+        if (ui.online.active && ui.online.role === "guest" && ui.online.connected && !ui.online.versionMismatchError && ui.online.syncedConfig) {
+          ui.online.guestAgreed = true;
+          ui.online.configChangedNotice = false;
+          peerClient?.send({
+            type: "GUEST_READY",
+            ready: true,
+            configRevision: ui.online.configRevision
+          });
+          sfx.playWoodClack(620, 0.15);
           render();
         }
         return;
@@ -17845,10 +18423,32 @@
         navigateTo("match-select");
         return;
       }
+      if (act === "online-next-game") {
+        if (!isOnlineMode() || !ui.online.connected || ui.online.opponentLeft) return;
+        if (ui.online.role === "host") {
+          sfx.playWoodClack(460, 0.2);
+          hostStartNextSeriesGame();
+        }
+        return;
+      }
+      if (act === "online-next-game-ready") {
+        if (!isOnlineMode() || !ui.online.connected || ui.online.opponentLeft) return;
+        if (ui.online.role === "guest" && ui.online.series) {
+          ui.online.nextGameWaiting = true;
+          peerClient?.send({
+            type: "NEXT_GAME_READY",
+            matchId: ui.online.matchId ?? "",
+            gameNumber: ui.online.series.gameNumber
+          });
+          sfx.playWoodClack(580, 0.14);
+          render();
+        }
+        return;
+      }
       if (act === "online-rematch") {
         if (!isOnlineMode() || !ui.online.connected || ui.online.opponentLeft) return;
         if (ui.online.role === "host") {
-          hostStartOnlineMatch();
+          hostStartOnlineMatch({ isRematch: true });
         } else {
           ui.online.rematchWaiting = true;
           peerClient?.send({
@@ -17875,6 +18475,7 @@
         ui.lottery = val;
         persistSettings();
         sfx.playWoodClack(560, 0.14);
+        onHostOnlineConfigChanged();
         render();
         return;
       }
@@ -17883,6 +18484,7 @@
         ui.killsToWin = val;
         persistSettings();
         sfx.playWoodClack(560, 0.14);
+        onHostOnlineConfigChanged();
         render();
         return;
       }
@@ -18503,6 +19105,7 @@
       animSpeed: ui.animSpeed,
       activeExpansions: [...ui.activeExpansions],
       draftFirstPref: ui.draftFirstPref,
+      onlineMatchFormat: ui.onlineMatchFormat,
       lottery: ui.lottery,
       killsToWin: ui.killsToWin,
       storyFirstClear: ui.storyFirstClear,
@@ -18540,9 +19143,23 @@
       opponentLeft: ui.online.opponentLeft,
       matchId: ui.online.matchId,
       actionSeq: ui.online.actionSeq,
+      configRevision: ui.online.configRevision,
+      guestAgreed: ui.online.guestAgreed,
+      versionMismatchError: ui.online.versionMismatchError,
+      series: cloneOnlineSeries(ui.online.series),
       syncedConfig: ui.online.syncedConfig,
       errorMessage: ui.online.errorMessage
     }),
+    forceDropPeerForTest: () => {
+      if (peerClient) {
+        peerClient.destroy();
+        peerClient = null;
+        ui.online.connected = false;
+        ui.online.peerDisconnected = true;
+        ui.online.disconnectMessage = "\u30C6\u30B9\u30C8\u5207\u65AD\u30B7\u30DF\u30E5\u30EC\u30FC\u30B7\u30E7\u30F3";
+        render();
+      }
+    },
     getStoryState: () => ({
       activeEpisodeId: ui.activeStoryEpisodeId,
       storyArcTab: ui.storyArcTab,
