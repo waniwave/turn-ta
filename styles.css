@@ -4139,18 +4139,20 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px 6px;
 }
 
 .story-arc-tabs {
-  flex: 1 1 auto;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
 .story-arc-tab {
-  padding: 5px 6px;
-  font-size: 11px;
+  padding: 5px 4px;
+  font-size: 10.5px;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .story-arc-tab.is-arc-locked:not(.active) {
@@ -4201,6 +4203,25 @@ html, body {
   background: rgba(108, 200, 189, 0.16);
   border-color: var(--accent-teal);
   color: var(--accent-teal);
+}
+
+@media (max-width: 560px) {
+  .story-select-bar {
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .story-arc-tabs {
+    flex: 1 0 100%;
+  }
+  .story-arc-tab {
+    padding: 5px 3px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .story-progress-pill {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
 }
 
 .story-ep-list {
@@ -4590,6 +4611,54 @@ html, body {
     var(--bg-night);
 }
 
+/* Combo Ep1: Arcade Cabinets in Tatami Dojo (CRT Teal Glow + Warm Lantern) */
+.story-vn-stage.scene-combo_entrance {
+  background:
+    radial-gradient(circle at 28% 54%, rgba(108, 200, 189, 0.24) 0%, rgba(108, 200, 189, 0.06) 34%, transparent 62%),
+    radial-gradient(circle at 72% 42%, rgba(242, 182, 72, 0.24) 0%, rgba(242, 182, 72, 0.06) 36%, transparent 65%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(108, 200, 189, 0.03) 0px,
+      rgba(108, 200, 189, 0.03) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.38) 66%, rgba(239, 230, 208, 0.14) 100%),
+    var(--bg-night);
+}
+
+/* Combo Ep2: Ruler-Measured Distance & Vermilion Threat Tension */
+.story-vn-stage.scene-combo_ruler {
+  background:
+    radial-gradient(circle at 50% 52%, rgba(226, 85, 63, 0.24) 0%, rgba(108, 200, 189, 0.08) 42%, rgba(23, 26, 46, 0) 72%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(239, 230, 208, 0.05) 0px,
+      rgba(239, 230, 208, 0.05) 1px,
+      transparent 1px,
+      transparent 28px
+    ),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.36) 64%, rgba(226, 85, 63, 0.12) 100%),
+    var(--bg-night);
+}
+
+/* Combo Ep3: Five Gods Cushion & Counter Cards */
+.story-vn-stage.scene-combo_fivegods {
+  background:
+    radial-gradient(circle at 50% 62%, rgba(226, 85, 63, 0.22) 0%, rgba(242, 182, 72, 0.1) 36%, rgba(23, 26, 46, 0) 70%),
+    radial-gradient(circle at 24% 34%, rgba(108, 200, 189, 0.16) 0%, transparent 48%),
+    linear-gradient(180deg, #171a2e 0%, rgba(74, 78, 105, 0.38) 60%, rgba(239, 230, 208, 0.14) 100%),
+    var(--bg-night);
+}
+
+/* Combo Ep4: Innermost Quiet Cabinet & Legend Aura */
+.story-vn-stage.scene-combo_innermost {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(108, 200, 189, 0.24) 0%, rgba(242, 182, 72, 0.12) 34%, rgba(23, 26, 46, 0) 68%),
+    linear-gradient(180deg, #171a2e 0%, #171a2e 56%, rgba(239, 230, 208, 0.13) 60%, rgba(74, 78, 105, 0.24) 100%),
+    var(--bg-night);
+}
+
 .story-vn-stage.mood-dark,
 .story-vn-stage.mood-finale {
   background:
@@ -4641,6 +4710,14 @@ html, body {
   font-size: 15px;
   border-color: var(--accent-amber);
   color: var(--accent-amber);
+}
+
+.story-vn-noren.is-combo .story-vn-noren-panel {
+  width: 40px;
+  height: 50px;
+  font-size: 16px;
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
 }
 
 .story-vn-steam {
@@ -7326,8 +7403,374 @@ html, body {
   color: var(--accent-vermilion);
 }
 
+/* ===== Online Host Options, Guest Consent & BO3 Scoreboard ===== */
+.online-lobby-card.is-host-config-card {
+  gap: 8px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.online-room-code-box.is-compact {
+  padding: 7px 10px;
+  gap: 5px;
+}
+
+.online-room-code-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.online-room-code-box.is-compact .online-room-code-val {
+  font-size: 22px;
+  letter-spacing: 0.14em;
+}
+
+.online-status-pill.is-consent-wait {
+  background: var(--amber-18);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber);
+}
+
+.online-status-pill.is-error {
+  background: var(--vermilion-25);
+  color: var(--surface-wood);
+  border: 1px solid var(--accent-vermilion);
+}
+
+.online-host-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.online-exp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.online-opt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.online-exp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.online-exp-chip {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-muted);
+  background: rgba(23, 26, 46, 0.06);
+  color: var(--ink-muted);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.online-exp-chip:active {
+  transform: scale(0.98);
+}
+
+.online-exp-chip.is-on {
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border-color: var(--bg-night);
+  box-shadow: inset 0 0 0 1.5px var(--accent-amber);
+}
+
+.online-exp-chip-badge {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.1;
+}
+
+.online-exp-chip.is-on .online-exp-chip-badge {
+  color: var(--accent-amber);
+}
+
+.online-exp-chip-name {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-exp-chip-state {
+  align-self: flex-end;
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 8.5px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(74, 78, 105, 0.22);
+  color: var(--ink-muted);
+  line-height: 1.1;
+}
+
+.online-exp-chip.is-on .online-exp-chip-state {
+  background: var(--accent-teal);
+  color: var(--bg-night);
+}
+
+.online-rules-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.online-host-settings-panel .seg-group.seg-compact {
+  width: 100%;
+  gap: 5px;
+}
+
+.online-host-settings-panel .seg-group.seg-compact .seg-btn {
+  padding: 5px 4px;
+  gap: 1px;
+}
+
+.online-host-settings-panel .seg-group.seg-compact .seg-main {
+  font-size: 11px;
+}
+
+.online-host-settings-panel .seg-group.seg-compact .seg-sub {
+  font-size: 8.5px;
+}
+
+.online-host-footer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.online-leave-sub-btn {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.online-config-changed-notice {
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: var(--amber-18);
+  border: 1.5px solid var(--accent-amber);
+  color: var(--bg-night);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.online-status-banner.is-agreed {
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+}
+
+/* Header BO3 Score Pill */
+.bo3-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent-teal);
+  background: var(--teal-20);
+  color: var(--surface-wood);
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+@media (min-width: 860px) {
+  .bo3-score-pill {
+    font-size: 12px;
+    padding: 3px 9px;
+  }
+}
+
+/* Result Plaque BO3 Scoreboard */
+.bo3-result-board {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--bg-night);
+  color: var(--surface-wood);
+  border: 2px solid var(--accent-amber);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.match-result-overlay.outcome-lose .bo3-result-board {
+  border-color: var(--ink-muted);
+  background: rgba(74, 78, 105, 0.22);
+}
+
+.bo3-result-head {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-amber);
+  letter-spacing: 0.08em;
+}
+
+.bo3-result-score-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bo3-side-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wood-90);
+}
+
+.bo3-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bo3-win-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-muted);
+  background: transparent;
+  display: inline-block;
+}
+
+.bo3-win-dot.mine.is-won {
+  border-color: var(--accent-teal);
+  background: var(--accent-teal);
+}
+
+.bo3-win-dot.opp.is-won {
+  border-color: var(--accent-vermilion);
+  background: var(--accent-vermilion);
+}
+
+.bo3-score-num {
+  font-family: 'Dela Gothic One', sans-serif;
+  font-weight: 400;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+  min-width: 56px;
+  text-align: center;
+}
+
+.bo3-draw-note {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--wood-90);
+  background: rgba(74, 78, 105, 0.35);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.bo3-next-order {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-teal);
+}
+
 /* Compact iPhone SE (375x667) tuning for zero-scroll Match Select & Online Lobby */
 @media (max-height: 700px) and (max-width: 859px) {
+  .online-lobby-screen {
+    padding: 6px 10px;
+  }
+
+  .online-lobby-screen .sub-screen-inner {
+    gap: 5px;
+  }
+
+  .online-lobby-screen .sub-header {
+    padding-bottom: 4px;
+  }
+
+  .online-lobby-card.is-host-config-card {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+
+  .online-room-code-box.is-compact {
+    padding: 5px 8px;
+    gap: 3px;
+  }
+
+  .online-room-code-box.is-compact .online-room-code-val {
+    font-size: 19px;
+  }
+
+  .online-status-pill {
+    font-size: 10.5px;
+    padding: 3px 8px;
+  }
+
+  .online-host-settings-panel {
+    gap: 4px;
+  }
+
+  .online-exp-chip {
+    padding: 3.5px 5px;
+    gap: 1px;
+  }
+
+  .online-exp-chip-name {
+    font-size: 10px;
+  }
+
+  .online-host-settings-panel .seg-group.seg-compact .seg-btn,
+  .online-host-settings-panel .seg-group.seg-group-3 .seg-btn {
+    padding: 4px 3px;
+  }
+
+  .online-host-settings-panel .seg-main {
+    font-size: 10.5px;
+  }
+
+  .online-host-settings-panel .seg-sub {
+    font-size: 7.5px;
+  }
+
+  .online-host-footer-actions {
+    gap: 4px;
+  }
+
+  .online-host-footer-actions .mode-start-btn {
+    padding: 7px 8px;
+    font-size: 12.5px;
+  }
+
+  .online-leave-sub-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
   .match-select-screen {
     padding: 6px 10px;
   }
