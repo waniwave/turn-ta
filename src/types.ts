@@ -13,6 +13,8 @@ export type ExpansionPreset = 'exp01' | 'exp02' | 'mixed';
 
 export type DraftFirstPref = 'random' | 'host' | 'guest';
 
+export type OnlineMatchFormat = 'bo1' | 'bo3';
+
 export interface ExpansionSlotMeta {
   id: string;
   order: number;
