@@ -9,6 +9,7 @@ import type {
   GameEvent,
   GameState,
   LotteryMode,
+  MoveType,
   OnlineMatchFormat,
   Side,
   UnitState,
@@ -157,6 +158,31 @@ import {
   type TutorialLine,
 } from './data/tutorialEp1.ts';
 import { loadPersistedSettings, savePersistedSettings } from './storage/settings.ts';
+import {
+  renderPermanentInspectorPanel,
+  renderPermanentSideBanzuke,
+} from './ui/pcPanels.ts';
+import {
+  getTutorialLesson,
+  TUTORIAL_LESSONS,
+  type TutorialLesson,
+} from './data/tutorialDojo.ts';
+import {
+  buildChallengeState,
+  chooseChallengeDefenderAction,
+  findWinningActions,
+} from './challenges/engine.ts';
+import {
+  getAllChallengePacks,
+  getAllChallengePuzzles,
+  getChallengePack,
+  getChallengePuzzle,
+} from './challenges/registry.ts';
+import {
+  CHALLENGE_DIFFICULTY_META,
+  type ChallengeDifficulty,
+  type ChallengeRuntime,
+} from './challenges/types.ts';
 
 interface DefeatedGhost {
   unit: UnitState;
@@ -187,10 +213,13 @@ type Screen =
   | 'settings'
   | 'story-select'
   | 'story-adv'
+  | 'tutorial-dojo'
+  | 'challenge-select'
   | 'game';
 type DexTab = 'cards' | 'glossary';
 type DexFilter = 'all' | 'threat' | 'counter' | 'standard';
 type DexExpansionTab = string;
+type DexSortKey = 'name' | 'expansion' | 'category' | 'hp' | 'move' | 'text';
 type SettingsTab = 'general' | 'rules' | 'credits';
 
 type OnlineLobbyView =
@@ -290,10 +319,31 @@ interface UiState {
   titleShowcase: [string, string, string];
   /** Recently flipped showcase slot index for flip animation */
   titleFlippedSlot: number | null;
-  /** Card Dex tab & category filter */
+  /** Card Dex tab, filters, table sort & permanent preview */
   dexTab: DexTab;
   dexFilter: DexFilter;
   dexExpansion: DexExpansionTab;
+  dexMoveFilter: 'all' | MoveType;
+  dexSearch: string;
+  dexSortKey: DexSortKey;
+  dexSortDir: 'asc' | 'desc';
+  dexSelectedCardId: string | null;
+  /** PC permanent hover preview (updates right panel without mutating board selection) */
+  hoverCardId: string | null;
+  hoverUnitUid: string | null;
+  hoverOwnerSide: Side | null;
+  /** Expanded Tutorial Dojo (8 interactive rule lessons) */
+  tutorialDojoCleared: string[];
+  activeTutorialLessonId: string | null;
+  tutorialLessonCompleted: boolean;
+  tutorialLessonHintShown: boolean;
+  /** Challenge Mode (Tsume-Shogi) */
+  challengeCleared: string[];
+  challengePackTab: string;
+  challengeDiffFilter: 'all' | ChallengeDifficulty;
+  challengeMixFilter: 'all' | 'pure' | 'mixed';
+  challengeStatusFilter: 'all' | 'uncleared' | 'cleared';
+  challengeRuntime: ChallengeRuntime | null;
   /** Settings screen tab */
   settingsTab: SettingsTab;
   /** Story progression & onboarding flags (persisted in localStorage) */
@@ -437,6 +487,8 @@ function persistSettings(): void {
     storyClearedEpisodes: [...ui.storyClearedEpisodes],
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
     arcadeBest: { ...ui.arcadeBest },
+    tutorialDojoCleared: [...ui.tutorialDojoCleared],
+    challengeCleared: [...ui.challengeCleared],
   });
 }
 
@@ -463,7 +515,25 @@ const ui: UiState = {
   titleFlippedSlot: null,
   dexTab: 'cards',
   dexFilter: 'all',
-  dexExpansion: 'exp01',
+  dexExpansion: 'all',
+  dexMoveFilter: 'all',
+  dexSearch: '',
+  dexSortKey: 'expansion',
+  dexSortDir: 'asc',
+  dexSelectedCardId: 'maap',
+  hoverCardId: null,
+  hoverUnitUid: null,
+  hoverOwnerSide: null,
+  tutorialDojoCleared: [...initialSettings.tutorialDojoCleared],
+  activeTutorialLessonId: null,
+  tutorialLessonCompleted: false,
+  tutorialLessonHintShown: false,
+  challengeCleared: [...initialSettings.challengeCleared],
+  challengePackTab: 'exp01',
+  challengeDiffFilter: 'all',
+  challengeMixFilter: 'all',
+  challengeStatusFilter: 'all',
+  challengeRuntime: null,
   settingsTab: 'general',
   storyFirstClear: initialSettings.storyFirstClear,
   storyClearedEpisodes: [...initialSettings.storyClearedEpisodes],
@@ -532,8 +602,208 @@ function isArcadeMode(): boolean {
     ui.arcadeRun !== null &&
     ui.arcadeActiveMatchStage !== null &&
     !isOnlineMode() &&
-    ui.activeStoryEpisodeId === null
+    ui.activeStoryEpisodeId === null &&
+    ui.challengeRuntime === null &&
+    ui.activeTutorialLessonId === null
   );
+}
+
+function isChallengeMode(): boolean {
+  return ui.challengeRuntime !== null && !isOnlineMode();
+}
+
+function isTutorialDojoMode(): boolean {
+  return ui.activeTutorialLessonId !== null && !isOnlineMode();
+}
+
+function getActiveTutorialLesson(): TutorialLesson | null {
+  return ui.activeTutorialLessonId ? (getTutorialLesson(ui.activeTutorialLessonId) ?? null) : null;
+}
+
+function markTutorialLessonCleared(lessonId: string): void {
+  if (!ui.tutorialDojoCleared.includes(lessonId)) {
+    ui.tutorialDojoCleared = [...ui.tutorialDojoCleared, lessonId];
+    persistSettings();
+  }
+}
+
+function markChallengeCleared(puzzleId: string): void {
+  if (!ui.challengeCleared.includes(puzzleId)) {
+    ui.challengeCleared = [...ui.challengeCleared, puzzleId];
+    persistSettings();
+  }
+}
+
+function startChallengePuzzle(puzzleId: string): void {
+  const puzzle = getChallengePuzzle(puzzleId);
+  if (!puzzle) return;
+  cleanupOnlineSession(true);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  const initSt = buildChallengeState(puzzle);
+  ui.activeStoryEpisodeId = null;
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
+  ui.activeTutorialLessonId = null;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
+
+  ui.challengePackTab = puzzle.packId;
+  ui.challengeRuntime = {
+    puzzle,
+    initialState: initSt,
+    history: [],
+    playerMovesUsed: 0,
+    hintsRevealed: 0,
+    hintActionLabel: null,
+    status: 'playing',
+    failReason: null,
+  };
+  ui.screen = 'game';
+  ui.game = initSt;
+  ui.draftFocusId = null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = null;
+  ui.selectedUnitUid = null;
+  ui.deployMode = false;
+  const firstOwn = aliveUnits(initSt, 'A')[0];
+  ui.inspectedUnitUid = firstOwn?.uid ?? null;
+  ui.inspectedCardId = firstOwn?.cardId ?? null;
+  ui.inspectedReserveSide = null;
+  ui.hoverCardId = null;
+  ui.hoverUnitUid = null;
+  ui.hoverOwnerSide = null;
+  ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  render();
+}
+
+function undoChallengeMove(): void {
+  const rt = ui.challengeRuntime;
+  if (!rt || rt.history.length === 0) return;
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  const prev = rt.history.pop()!;
+  rt.playerMovesUsed = Math.max(0, rt.playerMovesUsed - 1);
+  rt.status = 'playing';
+  rt.failReason = null;
+  rt.hintActionLabel = null;
+  if (rt.hintsRevealed === 2) rt.hintsRevealed = 1;
+  ui.game = prev;
+  ui.selectedUnitUid = null;
+  ui.deployMode = false;
+  ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  sfx.playWoodClack(480, 0.14);
+  render();
+}
+
+function resetChallengePuzzle(): void {
+  const rt = ui.challengeRuntime;
+  if (!rt) return;
+  sfx.playWoodClack(460, 0.16);
+  startChallengePuzzle(rt.puzzle.id);
+}
+
+function revealChallengeHint(): void {
+  const rt = ui.challengeRuntime;
+  if (!rt || rt.status !== 'playing') return;
+  if (rt.hintsRevealed === 0) {
+    rt.hintsRevealed = 1;
+    sfx.playWoodClack(600, 0.14);
+    render();
+    return;
+  }
+  const rem = Math.max(1, rt.puzzle.maxPlayerMoves - rt.playerMovesUsed);
+  const res = findWinningActions(ui.game, rem, 25000);
+  rt.hintsRevealed = 2;
+  rt.hintActionLabel =
+    res.winning.length > 0
+      ? res.winning[0].label
+      : 'この局面からは残り手数で詰みません。「1手戻す」または「やり直し」をお試しください。';
+  sfx.playWoodClack(660, 0.15);
+  render();
+}
+
+function startTutorialLesson(lessonId: string): void {
+  const lesson = getTutorialLesson(lessonId);
+  if (!lesson) return;
+  cleanupOnlineSession(true);
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+
+  const initSt = lesson.buildState();
+  ui.activeStoryEpisodeId = null;
+  ui.arcadeActiveMatchStage = null;
+  ui.arcadeMatchRecorded = false;
+  ui.challengeRuntime = null;
+  ui.tutorialLines = [];
+  ui.tutorialLineIndex = 0;
+  ui.tutorialActionHint = null;
+  ui.ep2ErosionWarningShown = false;
+  ui.ep2ErosionWarningVisible = false;
+
+  ui.activeTutorialLessonId = lesson.id;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
+  ui.screen = 'game';
+  ui.game = initSt;
+  ui.draftFocusId = initSt.phase === 'draft' ? (initSt.pool[0] ?? initSt.initialPool[0] ?? null) : null;
+  ui.placeSlots = [null, null, null];
+  ui.placeSelectedCardId = initSt.phase === 'place' ? (initSt.picks.A[0] ?? null) : null;
+  ui.selectedUnitUid = null;
+  ui.deployMode = false;
+  const firstOwn = aliveUnits(initSt, 'A')[0];
+  ui.inspectedUnitUid = firstOwn?.uid ?? null;
+  ui.inspectedCardId =
+    firstOwn?.cardId ?? ui.draftFocusId ?? ui.placeSelectedCardId ?? initSt.picks.A[0] ?? null;
+  ui.inspectedReserveSide = null;
+  ui.hoverCardId = null;
+  ui.hoverUnitUid = null;
+  ui.hoverOwnerSide = null;
+  ui.actionSubMode = 'move';
+  ui.nekoRushDest = null;
+  ui.modal = null;
+  ui.animEvents = [];
+  ui.destroyedGhosts = [];
+  ui.resultOverlayReady = false;
+  ui.resultOverlayDismissed = false;
+  render();
+}
+
+function skipTutorialLesson(): void {
+  const lesson = getActiveTutorialLesson();
+  if (!lesson) return;
+  clearCpuTimer();
+  clearResultOverlayTimer();
+  clearTransientAnimations();
+  markTutorialLessonCleared(lesson.id);
+  const next = TUTORIAL_LESSONS.find((l) => l.order === lesson.order + 1);
+  if (next) {
+    startTutorialLesson(next.id);
+  } else {
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    navigateTo('tutorial-dojo');
+  }
 }
 
 function commitArcadeBestIfNeeded(run: ArcadeRunState): void {
@@ -698,6 +968,8 @@ function opponentShortLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'ゲスト' : 'ホスト';
   }
+  if (isChallengeMode()) return '詰将棋';
+  if (isTutorialDojoMode()) return '稽古相手';
   if (isArcadeMode() && ui.arcadeActiveMatchStage) {
     return `${ui.arcadeActiveMatchStage.stage}人目・${ui.arcadeActiveMatchStage.persona.name}`;
   }
@@ -709,6 +981,8 @@ function opponentFullLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'フレンド（ゲスト）' : 'フレンド（ホスト）';
   }
+  if (isChallengeMode()) return '詰将棋（防衛CPU）';
+  if (isTutorialDojoMode()) return '道場稽古相手';
   if (isArcadeMode() && ui.arcadeActiveMatchStage) {
     return `${ui.arcadeActiveMatchStage.stage}人目：${ui.arcadeActiveMatchStage.persona.name}（${ui.arcadeActiveMatchStage.tier.rankName}）`;
   }
@@ -910,6 +1184,10 @@ function beginOnlineMatchFromInit(msg: Extract<OnlineMessage, { type: 'MATCH_INI
   ui.activeStoryEpisodeId = null;
   ui.arcadeActiveMatchStage = null;
   ui.arcadeMatchRecorded = false;
+  ui.challengeRuntime = null;
+  ui.activeTutorialLessonId = null;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
@@ -1641,14 +1919,27 @@ function navigateTo(screen: Screen, opts?: { reshuffleTitle?: boolean }): void {
   ui.modal = null;
   ui.animEvents = [];
   ui.destroyedGhosts = [];
-  if (screen === 'title' || screen === 'match-select' || screen === 'story-select') {
+  if (
+    screen === 'title' ||
+    screen === 'match-select' ||
+    screen === 'story-select' ||
+    screen === 'tutorial-dojo' ||
+    screen === 'challenge-select'
+  ) {
     ui.activeStoryEpisodeId = null;
+    ui.challengeRuntime = null;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
     ui.ep2ErosionWarningShown = false;
     ui.ep2ErosionWarningVisible = false;
   }
+  ui.hoverCardId = null;
+  ui.hoverUnitUid = null;
+  ui.hoverOwnerSide = null;
   if (screen === 'title' && opts?.reshuffleTitle !== false) {
     ui.titleShowcase = pickTitleShowcaseCards();
     ui.titleFlippedSlot = null;
@@ -1913,6 +2204,10 @@ function startNewGame(opts?: {
   ui.activeStoryEpisodeId = null;
   ui.arcadeActiveMatchStage = null;
   ui.arcadeMatchRecorded = false;
+  ui.challengeRuntime = null;
+  ui.activeTutorialLessonId = null;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
@@ -2034,10 +2329,54 @@ function dispatch(
     }
   }
 
+  // Challenge Mode: track player move count & snapshot state before Side A moves
+  const chRt = ui.challengeRuntime;
+  if (chRt && chRt.status === 'playing' && prevState.phase === 'battle' && prevState.turnSide === 'A') {
+    chRt.history.push(prevState);
+    chRt.playerMovesUsed++;
+    chRt.hintActionLabel = null;
+  }
+
   ui.game = next;
   ui.animEvents = next.lastEvents;
   ui.destroyedGhosts = ghosts;
   ui.deployMode = false;
+
+  // Tutorial Dojo: detect lesson completion immediately
+  const tutLesson = getActiveTutorialLesson();
+  if (tutLesson && !ui.tutorialLessonCompleted && tutLesson.isCompleted(next, action)) {
+    ui.tutorialLessonCompleted = true;
+    markTutorialLessonCleared(tutLesson.id);
+    clearCpuTimer();
+    sfx.playMatchEnd('win');
+  }
+
+  // Challenge Mode: detect win or failure (any legal winning line counts!)
+  if (chRt && chRt.status === 'playing') {
+    if (next.winner === 'A' && chRt.playerMovesUsed <= chRt.puzzle.maxPlayerMoves) {
+      chRt.status = 'won';
+      chRt.failReason = null;
+      markChallengeCleared(chRt.puzzle.id);
+      clearCpuTimer();
+      sfx.playMatchEnd('win');
+    } else if (next.phase === 'end') {
+      chRt.status = 'failed';
+      chRt.failReason =
+        next.winner === 'draw'
+          ? '引き分けになってしまいました。別の手順を試してみましょう。'
+          : '敗北してしまいました。別の手順を試してみましょう。';
+      clearCpuTimer();
+      sfx.playMatchEnd('lose');
+    } else if (
+      next.turnSide === 'A' &&
+      chRt.playerMovesUsed >= chRt.puzzle.maxPlayerMoves
+    ) {
+      chRt.status = 'failed';
+      chRt.failReason = `規定の${chRt.puzzle.maxPlayerMoves}手以内に勝利条件を満たせませんでした。`;
+      clearCpuTimer();
+      sfx.playMatchEnd('lose');
+    }
+  }
 
   // Trigger audio cues from structured events
   playEventSounds(next.lastEvents);
@@ -2120,8 +2459,9 @@ function dispatch(
   syncEp2ErosionWarning(next);
 
   // Handle match end overlay timing so player sees the final blow first
+  // (Challenge Mode and Tutorial Dojo render their own dedicated non-blocking result banner)
   const animDuration = estimateActionAnimDuration(next.lastEvents);
-  if (next.phase === 'end' && next.winner) {
+  if (next.phase === 'end' && next.winner && !isChallengeMode() && !isTutorialDojoMode()) {
     if (isOnlineMode() && ui.online.series) {
       ui.online.series = recordSeriesGameResult(ui.online.series, next.winner);
     }
@@ -2251,6 +2591,24 @@ function runPendingCpuStepNow(): void {
     }
     return;
   }
+  if (isChallengeMode() && ui.challengeRuntime) {
+    const rt = ui.challengeRuntime;
+    if (rt.status !== 'playing') return;
+    if (st.phase === 'battle' && st.turnSide === 'B') {
+      const rem = Math.max(0, rt.puzzle.maxPlayerMoves - rt.playerMovesUsed);
+      const act = chooseChallengeDefenderAction(ui.game, rem);
+      dispatch(act);
+    }
+    return;
+  }
+  if (isTutorialDojoMode()) {
+    if (ui.tutorialLessonCompleted) return;
+    if (st.phase === 'battle' && st.turnSide === 'B') {
+      const act = chooseChallengeDefenderAction(ui.game, 2);
+      dispatch(act);
+    }
+    return;
+  }
   if (isArcadeMode() && ui.arcadeActiveMatchStage) {
     const profile = {
       tier: ui.arcadeActiveMatchStage.tier.tier,
@@ -2287,6 +2645,8 @@ function scheduleCpuIfNeeded(afterPrevAnimMs = 0): void {
   clearCpuTimer();
   const st = ui.game;
   if (st.winner || st.mode !== 'cpu') return;
+  if (isChallengeMode() && ui.challengeRuntime?.status !== 'playing') return;
+  if (isTutorialDojoMode() && ui.tutorialLessonCompleted) return;
 
   if (st.phase === 'draft' && st.pickTurn === 'B') {
     ui.cpuAnimPending = true;
@@ -3802,15 +4162,26 @@ function renderHeader(st: GameState): string {
       : '';
   const brandSub = isOnlineMode()
     ? `オンライン・${ui.online.role === 'host' ? 'ホスト' : 'ゲスト'} [${ui.online.roomCode}]${bo3Series && bo3Score ? ` ・ BO3 第${bo3Series.gameNumber}戦(${bo3Score.withDraws})` : ''}`
-    : isArcadeMode() && ui.arcadeActiveMatchStage
-      ? `連戦${ui.arcadeActiveMatchStage.stage}戦目・${ui.arcadeActiveMatchStage.persona.name}（${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? '・2体戦' : ''}）`
-      : storyEp
-        ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ''}${storyEp.numeral}・${storyEp.opponentShort}戦`
-        : `宿場番付合戦 ${APP_VERSION}`;
+    : isChallengeMode() && ui.challengeRuntime
+      ? `詰将棋 ${ui.challengeRuntime.puzzle.id.toUpperCase()}・${CHALLENGE_DIFFICULTY_META[ui.challengeRuntime.puzzle.difficulty].label}（${ui.challengeRuntime.puzzle.maxPlayerMoves}手詰め）`
+      : isTutorialDojoMode() && getActiveTutorialLesson()
+        ? `チュートリアル道場・${getActiveTutorialLesson()!.badge} ${getActiveTutorialLesson()!.title}`
+        : isArcadeMode() && ui.arcadeActiveMatchStage
+          ? `連戦${ui.arcadeActiveMatchStage.stage}戦目・${ui.arcadeActiveMatchStage.persona.name}（${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? '・2体戦' : ''}）`
+          : storyEp
+            ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ''}${storyEp.numeral}・${storyEp.opponentShort}戦`
+            : `宿場番付合戦 ${APP_VERSION}`;
+
+  const backShortcutBtn = isChallengeMode()
+    ? `<button class="icon-btn" data-action="open-challenge-select" title="詰将棋一覧へ戻る">← 詰将棋一覧</button>`
+    : isTutorialDojoMode()
+      ? `<button class="icon-btn" data-action="open-tutorial-dojo" title="講座一覧へ戻る">← 講座一覧</button>`
+      : '';
 
   return `
     <header class="top-header">
       <div class="brand-block">
+        ${backShortcutBtn}
         <span class="brand-title">ターンタ</span>
         <span class="brand-sub">${escapeHtml(brandSub)}</span>
       </div>
@@ -4152,7 +4523,7 @@ function renderDraftPool(st: GameState): string {
 
       return `
         <div class="draft-card ${c.threat ? 'is-threat' : ''} ${ownerCls} ${isFocused ? 'focused' : ''} ${isRecommended ? 'is-story-rec' : ''} ${tutCls}"
-             data-action="focus-draft-card" data-card-id="${cid}">
+             data-action="focus-draft-card" data-card-id="${cid}" data-hover-card="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
               <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
@@ -4160,9 +4531,12 @@ function renderDraftPool(st: GameState): string {
             <div class="draft-card-meta">
               <div class="draft-card-stats">
                 <span class="hp-badge"><span class="hp-heart">♥</span>${c.hp}</span>
-                ${renderMoveDotsSVG(c.move, 'move-dots')}
+                <span class="draft-move-pill" title="${escapeHtml(MOVE_DETAIL[c.move])}">
+                  ${renderMoveDotsSVG(c.move, 'move-dots draft-move-svg')}
+                  <span class="draft-move-label">${escapeHtml(MOVE_LABEL[c.move])}</span>
+                </span>
               </div>
-              ${isTutTarget ? '<span class="tut-pick-badge">ここを選択</span>' : c.threat ? '<span class="threat-stamp-mini">要注意</span>' : isRecommended ? '<span class="story-rec-tag">推奨</span>' : ''}
+              ${isTutTarget ? '<span class="tut-pick-badge">ここを選択</span>' : c.threat ? '<span class="threat-stamp-mini">要注意</span>' : c.counters && c.counters.length > 0 ? '<span class="counter-stamp-mini">対策</span>' : isRecommended ? '<span class="story-rec-tag">推奨</span>' : ''}
             </div>
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
@@ -5712,8 +6086,8 @@ function renderBoard(st: GameState): string {
           ${rangeOverlaySvg}
           ${comboOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
-          ${pieceDockHtml}
         </div>
+        ${pieceDockHtml}
         ${enemyThreatBannerHtml || comboPressureBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
@@ -5730,14 +6104,24 @@ function renderBoard(st: GameState): string {
   `;
 }
 
-function renderCardInspector(st: GameState): string {
+function renderCardInspector(st: GameState, includeActionDeck = true): string {
   const me = localSide();
   const opp = remoteSide();
   let cardId: string | null = null;
   let unit: UnitState | undefined;
   let ownerSide: Side | null = null;
+  const isHoverPreview = Boolean(ui.hoverCardId || ui.hoverUnitUid);
 
-  if (st.phase === 'draft') {
+  if (isHoverPreview) {
+    if (ui.hoverUnitUid) {
+      unit = st.units.find((u) => u.uid === ui.hoverUnitUid && u.hp > 0);
+    }
+    cardId = unit?.cardId ?? ui.hoverCardId;
+    ownerSide =
+      unit?.side ??
+      ui.hoverOwnerSide ??
+      (st.phase === 'draft' && cardId ? sidePickedOwner(st, cardId) : null);
+  } else if (st.phase === 'draft') {
     cardId = ui.draftFocusId || st.initialPool[0] || null;
     if (cardId) ownerSide = sidePickedOwner(st, cardId);
   } else if (st.phase === 'place') {
@@ -5756,117 +6140,31 @@ function renderCardInspector(st: GameState): string {
       (cardId && st.picks[opp].includes(cardId) ? opp : me);
   }
 
-  if (!cardId) return '';
-  const c = getCard(cardId);
-  const displayName = unitDisplayTitle(cardId, unit?.isCurry);
-  const displayArt = unitArtPath(cardId, unit?.isCurry);
-  const displayText = unit?.isCurry
-    ? '『カレー』に変身済み（最大HP6／2マス以内の敵1体に2ダメージ、隣接なら3ダメージ）'
-    : c.text;
-  const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
+  return renderPermanentInspectorPanel(st, cardId, unit, {
+    localSide: me,
+    isHoverPreview,
+    ownerSide,
+    actionDeckHtml: includeActionDeck ? renderActionDeck(st) : '',
+  });
+}
 
-  const statusNotes: string[] = [];
-  if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
-    statusNotes.push('控え（未出撃）');
-  }
-  if (unit?.isCurry) statusNotes.push('変身済');
-  if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`次の攻撃 +${unit.nextAtkBonus}`);
-  if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
-    if (isChougouActive(st, unit)) statusNotes.push('調合可');
-    else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push('調合封じ中');
-  }
-  if (unit && st.phase === 'battle') {
-    const oppOfUnit = otherSide(unit.side);
-    if (isComboMarkedTarget(st, oppOfUnit, unit.uid)) {
-      statusNotes.push(
-        isComboBlockedForSide(st, oppOfUnit) ? '連繋対象（封じ中）' : '連繋対象',
-      );
+function refreshHoverInspectorDOM(): void {
+  if (ui.screen === 'game') {
+    const slot = rootEl.querySelector('[data-pc-inspector-slot="1"]');
+    if (slot) {
+      slot.innerHTML = renderCardInspector(ui.game, ui.game.phase === 'draft');
     }
-    if (isComboCard(unit.cardId) && isComboBlockedForSide(st, unit.side)) {
-      statusNotes.push('連繋封じ中');
+  } else if (ui.screen === 'dex' && ui.dexTab === 'cards') {
+    const slot = rootEl.querySelector('[data-dex-preview-slot="1"]');
+    if (slot) {
+      const cid = ui.hoverCardId ?? ui.dexSelectedCardId;
+      slot.innerHTML = renderPermanentInspectorPanel(ui.game, cid, undefined, {
+        localSide: 'A',
+        isHoverPreview: Boolean(ui.hoverCardId),
+        ownerSide: null,
+      });
     }
   }
-  if (unit?.charged) statusNotes.push('チャージ中');
-  if (unit && unit.sealed > 0) statusNotes.push('効果封じ中');
-  if (unit && (unit.buffSealed ?? 0) > 0) statusNotes.push('強化・パッシブ封じ中');
-  if (unit && unit.moveLock > 0) statusNotes.push('移動不可');
-  if (unit && unit.cardId === 'sasaki' && unit.centerCount > 0) {
-    statusNotes.push(`中央カウント ${unit.centerCount}/3`);
-  }
-
-  const storyEp = getActiveStoryEpisode();
-  const isStoryFixedEnemyFocus =
-    st.phase === 'draft' && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
-
-  const sideTag =
-    ownerSide === me
-      ? '<span class="inspector-tag tag-A">自分</span>'
-      : ownerSide === opp
-        ? '<span class="inspector-tag tag-B">相手</span>'
-        : isStoryFixedEnemyFocus
-          ? '<span class="inspector-tag tag-B">相手固定</span>'
-          : '';
-
-  const shape = getPieceShapeForCard(c.id);
-  const moveMeta = MOVE_BADGE_META[c.move];
-  const showLargeMoveBox = st.phase === 'draft' || st.phase === 'place';
-  const hpState = unit ? getHpBarState(unit.hp, unit.maxhp) : 'high';
-  const liveHpBarHtml = unit
-    ? `<span class="inspector-hp-bar is-${hpState}" aria-hidden="true">${Array.from(
-        { length: Math.max(1, unit.maxhp) },
-        (_, i) =>
-          `<span class="ihp-seg ${i < Math.max(0, unit.hp) ? `is-filled is-${hpState}` : 'is-empty'}"></span>`,
-      ).join('')}</span>`
-    : '';
-  const unitRangeBadge =
-    unit && st.phase === 'battle'
-      ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>`
-      : '';
-  const headDetailBtn =
-    st.phase !== 'draft'
-      ? `<button type="button" class="inspector-detail-btn" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''}>詳細</button>`
-      : '';
-
-  return `
-    <div class="banzuke-card phase-${st.phase} ${c.threat ? 'is-threat' : ''}">
-      <div class="inspector-row">
-        <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ''} title="拡大して確認">
-          <img src="${displayArt}" alt="${escapeHtml(displayName)}">
-        </div>
-        <div class="inspector-body">
-          <div class="inspector-head">
-            <span class="inspector-name">${escapeHtml(displayName)}</span>
-            ${sideTag}
-            ${c.threat ? '<span class="inspector-tag tag-threat">要注意</span>' : ''}
-            ${headDetailBtn}
-          </div>
-          <div class="inspector-stats">
-            <span class="inspector-hp-wrap is-${hpState}">♥ HP ${hpText}${liveHpBarHtml}</span>
-            ${
-              !showLargeMoveBox
-                ? `<span class="inspector-move-inline">
-                     ${renderMoveDotsSVG(c.move, 'move-dots')}
-                     <span>${MOVE_LABEL[c.move]}</span>
-                   </span>`
-                : `<span class="move-tone-pill tone-${moveMeta.tone}">${escapeHtml(moveMeta.tag)}・${escapeHtml(moveMeta.short)}</span>`
-            }
-            ${unitRangeBadge}
-            ${statusNotes.length ? `<span>【${statusNotes.join('・')}】</span>` : ''}
-          </div>
-          <div class="inspector-text">${escapeHtml(displayText)}</div>
-        </div>
-        ${
-          showLargeMoveBox
-            ? `<div class="inspector-move-box tone-${moveMeta.tone}" data-action="open-detail" data-card-id="${c.id}" title="移動範囲：${escapeHtml(MOVE_DETAIL[c.move])}">
-                 ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: 'inspector-move-svg' })}
-                 <span class="inspector-move-cap">${escapeHtml(moveMeta.tag)}</span>
-               </div>`
-            : ''
-        }
-      </div>
-      ${renderActionDeck(st)}
-    </div>
-  `;
 }
 
 function renderActionDeck(st: GameState): string {
@@ -6932,19 +7230,38 @@ function renderTitleScreen(): string {
     best.bestStreak > 0
       ? `CPU連戦・最高 ${best.bestStreak}連勝（第${best.bestStage}戦到達）`
       : 'CPU連戦・勝ち抜き番付';
+  const totalChallenges = getAllChallengePuzzles().length;
+  const clearedChallenges = ui.challengeCleared.length;
+  const clearedDojo = ui.tutorialDojoCleared.length;
+  const totalDojo = TUTORIAL_LESSONS.length;
 
   return `
     <div class="title-screen">
-      <div class="title-inner">
-        <header class="title-hero">
-          <h1 class="title-logo-lockup" aria-label="ターンタ（TURN-TA）">
-            <img class="title-logo-img" src="assets/logo.png" alt="ターンタ TURN-TA">
-          </h1>
-          <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
-          <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
-        </header>
+      <div class="title-inner pc-title-grid">
+        <div class="pc-title-hero-col">
+          <header class="title-hero">
+            <h1 class="title-logo-lockup" aria-label="ターンタ（TURN-TA）">
+              <img class="title-logo-img" src="assets/logo.png" alt="ターンタ TURN-TA">
+            </h1>
+            <p class="title-catchcopy">強さ議論スレの宿・番付合戦</p>
+            <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
+          </header>
 
-        <nav class="title-menu" aria-label="メインメニュー">
+          <div class="pc-title-showcase" aria-label="登場する札（クリックで裏返し）">
+            ${ui.titleShowcase.map((cid, idx) => renderTitleShowcasePiece(cid, idx)).join('')}
+          </div>
+          <p class="pc-title-showcase-hint">駒をクリックすると別の札に裏返せます</p>
+
+          <footer class="title-footer">
+            <button type="button" class="title-sound-toggle ${sfx.muted ? 'is-muted' : ''}" data-action="toggle-mute">
+              <span class="title-sound-dot"></span>
+              <span>音 ${sfx.muted ? 'OFF' : 'ON'}</span>
+            </button>
+            <span class="title-version">${APP_VERSION} / PC大画面版</span>
+          </footer>
+        </div>
+
+        <nav class="title-menu pc-title-menu-col" aria-label="メインメニュー">
           <button
             type="button"
             class="kifuda-btn ${storyDisabled ? 'is-disabled' : ''} ${showOnboarding ? 'is-onboarding' : ''}"
@@ -6953,7 +7270,7 @@ function renderTitleScreen(): string {
           >
             <div class="kifuda-text">
               <span class="kifuda-main">ストーリー</span>
-              <span class="kifuda-sub">宿の座学・チュートリアル</span>
+              <span class="kifuda-sub">宿の座学・全12話（${ui.storyClearedEpisodes.length}/12クリア）</span>
             </div>
             ${
               storyDisabled
@@ -6965,6 +7282,28 @@ function renderTitleScreen(): string {
                 ? '<span class="kifuda-onboarding-badge">まずはここから</span>'
                 : ''
             }
+          </button>
+
+          <button type="button" class="kifuda-btn is-dojo-entry" data-action="open-tutorial-dojo">
+            <div class="kifuda-text">
+              <span class="kifuda-main">チュートリアル道場</span>
+              <span class="kifuda-sub">ルール別 段階演習（ドラフト・控え・侵食・調合・連繋・特殊勝利）</span>
+            </div>
+            <div class="kifuda-right-pack">
+              <span class="kifuda-progress-chip ${clearedDojo >= totalDojo ? 'is-done' : ''}">${clearedDojo}/${totalDojo}課</span>
+              <span class="kifuda-arrow">▸</span>
+            </div>
+          </button>
+
+          <button type="button" class="kifuda-btn is-challenge-entry" data-action="open-challenge-select">
+            <div class="kifuda-text">
+              <span class="kifuda-main">チャレンジ（詰将棋）</span>
+              <span class="kifuda-sub">指定手数で詰ます実戦詰め問題・全${totalChallenges}問</span>
+            </div>
+            <div class="kifuda-right-pack">
+              <span class="kifuda-progress-chip ${clearedChallenges >= totalChallenges ? 'is-done' : ''}">${clearedChallenges}/${totalChallenges}問</span>
+              <span class="kifuda-arrow">▸</span>
+            </div>
           </button>
 
           <button type="button" class="kifuda-btn is-arcade-entry" data-action="open-arcade">
@@ -6985,7 +7324,7 @@ function renderTitleScreen(): string {
           <button type="button" class="kifuda-btn" data-action="open-match-select">
             <div class="kifuda-text">
               <span class="kifuda-main">対戦</span>
-              <span class="kifuda-sub">CPU戦・フレンド戦</span>
+              <span class="kifuda-sub">CPU戦・フレンド戦（オンラインBO3対応）</span>
             </div>
             <span class="kifuda-arrow">▸</span>
           </button>
@@ -6994,7 +7333,7 @@ function renderTitleScreen(): string {
             <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-dex">
               <div class="kifuda-text">
                 <span class="kifuda-main">札一覧</span>
-                <span class="kifuda-sub">カード・用語</span>
+                <span class="kifuda-sub">比較表・用語解説</span>
               </div>
               <span class="kifuda-arrow">▸</span>
             </button>
@@ -7002,20 +7341,12 @@ function renderTitleScreen(): string {
             <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-settings-screen">
               <div class="kifuda-text">
                 <span class="kifuda-main">設定</span>
-                <span class="kifuda-sub">音・ルール</span>
+                <span class="kifuda-sub">音・ルール・クレジット</span>
               </div>
               <span class="kifuda-arrow">▸</span>
             </button>
           </div>
         </nav>
-
-        <footer class="title-footer">
-          <button type="button" class="title-sound-toggle ${sfx.muted ? 'is-muted' : ''}" data-action="toggle-mute">
-            <span class="title-sound-dot"></span>
-            <span>音 ${sfx.muted ? 'OFF' : 'ON'}</span>
-          </button>
-          <span class="title-version">${APP_VERSION}</span>
-        </footer>
       </div>
     </div>
   `;
@@ -7813,47 +8144,194 @@ function renderDexScreen(): string {
       : registeredIds.includes(ui.dexExpansion)
         ? [ui.dexExpansion]
         : ['exp01'];
-  const allCards = getCardsForExpansions(dexIds);
-  const threatCards = allCards.filter((c) => getCardCategory(c) === 'threat');
-  const counterCards = allCards.filter((c) => getCardCategory(c) === 'counter');
-  const standardCards = allCards.filter((c) => getCardCategory(c) === 'standard');
+  const poolCards = getCardsForExpansions(dexIds);
+  const threatCount = poolCards.filter((c) => getCardCategory(c) === 'threat').length;
+  const counterCount = poolCards.filter((c) => getCardCategory(c) === 'counter').length;
+  const standardCount = poolCards.filter((c) => getCardCategory(c) === 'standard').length;
+
+  const query = ui.dexSearch.trim().toLowerCase();
+  const filteredCards = poolCards.filter((c) => {
+    if (ui.dexFilter !== 'all' && getCardCategory(c) !== ui.dexFilter) return false;
+    if (ui.dexMoveFilter !== 'all' && c.move !== ui.dexMoveFilter) return false;
+    if (query) {
+      const hay = `${c.name} ${c.text} ${c.role ?? ''} ${(c.keywords ?? []).join(' ')} ${MOVE_LABEL[c.move]}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const catOrder: Record<'threat' | 'counter' | 'standard', number> = {
+    threat: 1,
+    counter: 2,
+    standard: 3,
+  };
+  const moveOrder: Record<MoveType, number> = {
+    orth: 1,
+    side: 2,
+    diag: 3,
+    jump: 4,
+    warp: 5,
+    none: 6,
+  };
+  const dirMult = ui.dexSortDir === 'asc' ? 1 : -1;
+  const sortedCards = [...filteredCards].sort((a, b) => {
+    let cmp = 0;
+    switch (ui.dexSortKey) {
+      case 'name':
+        cmp = a.name.localeCompare(b.name, 'ja');
+        break;
+      case 'expansion':
+        cmp = a.expansionId.localeCompare(b.expansionId) || catOrder[getCardCategory(a)] - catOrder[getCardCategory(b)];
+        break;
+      case 'category':
+        cmp = catOrder[getCardCategory(a)] - catOrder[getCardCategory(b)];
+        break;
+      case 'hp':
+        cmp = a.hp - b.hp;
+        break;
+      case 'move':
+        cmp = moveOrder[a.move] - moveOrder[b.move];
+        break;
+      case 'text':
+        cmp = a.text.localeCompare(b.text, 'ja');
+        break;
+    }
+    if (cmp === 0) cmp = a.name.localeCompare(b.name, 'ja');
+    return cmp * dirMult;
+  });
+
+  const previewCardId =
+    ui.hoverCardId ??
+    (ui.dexSelectedCardId && sortedCards.some((c) => c.id === ui.dexSelectedCardId)
+      ? ui.dexSelectedCardId
+      : sortedCards[0]?.id ?? poolCards[0]?.id ?? null);
+
+  const sortHeader = (key: DexSortKey, label: string, cls = '') => {
+    const active = ui.dexSortKey === key;
+    const arrow = active ? (ui.dexSortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
+    return `<th class="${cls}"><button type="button" class="dex-sort-btn ${active ? 'is-active' : ''}" data-action="set-dex-sort" data-value="${key}">${escapeHtml(label)}<span class="dex-sort-arrow">${arrow}</span></button></th>`;
+  };
 
   let bodyHtml = '';
   if (ui.dexTab === 'cards') {
-    const sections: Array<{ key: DexFilter; title: string; badgeCls: string; cards: typeof allCards }> = [
-      { key: 'threat', title: `要注意カード（${threatCards.length}枚）`, badgeCls: 'cat-threat', cards: threatCards },
-      { key: 'counter', title: `対策カード（${counterCards.length}枚）`, badgeCls: 'cat-counter', cards: counterCards },
-      { key: 'standard', title: `標準・役割カード（${standardCards.length}枚）`, badgeCls: 'cat-standard', cards: standardCards },
+    const moveFilters: Array<{ key: 'all' | MoveType; label: string }> = [
+      { key: 'all', label: '移動:すべて' },
+      { key: 'orth', label: '前後左右1' },
+      { key: 'side', label: '左右1' },
+      { key: 'diag', label: '斜め1' },
+      { key: 'jump', label: '2マス跳躍' },
+      { key: 'warp', label: 'ワープ' },
+      { key: 'none', label: '移動不可' },
     ];
-    const visibleSections =
-      ui.dexFilter === 'all' ? sections : sections.filter((s) => s.key === ui.dexFilter);
+
+    const rowsHtml = sortedCards
+      .map((c) => {
+        const cat = getCardCategory(c);
+        const catLabel = cat === 'threat' ? '要注意' : cat === 'counter' ? '対策' : '標準';
+        const expLabel =
+          c.expansionId === 'exp03'
+            ? '第3弾・格ゲー'
+            : c.expansionId === 'exp02'
+              ? '第2弾・カレー'
+              : '第1弾・基本';
+        const isSel = previewCardId === c.id;
+        return `
+          <tr class="dex-table-row ${c.threat ? 'is-threat' : ''} cat-${cat} ${isSel ? 'is-selected' : ''}"
+              data-action="select-dex-card"
+              data-card-id="${c.id}"
+              data-hover-card="${c.id}">
+            <td class="dex-col-name">
+              <div class="dex-row-name-cell">
+                <img class="dex-row-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+                <div>
+                  <div class="dex-row-title">${escapeHtml(c.name)}</div>
+                  ${c.role ? `<div class="dex-row-role">${escapeHtml(c.role)}</div>` : ''}
+                </div>
+              </div>
+            </td>
+            <td class="dex-col-exp"><span class="dex-exp-pill exp-${c.expansionId}">${expLabel}</span></td>
+            <td class="dex-col-cat"><span class="dex-cat-badge cat-${cat}">${catLabel}</span></td>
+            <td class="dex-col-hp"><span class="hp-badge"><span class="hp-heart">♥</span>${c.hp}</span></td>
+            <td class="dex-col-move">
+              <span class="dex-move-pill">
+                ${renderMoveDotsSVG(c.move, 'move-dots dex-move-dots')}
+                <span>${MOVE_LABEL[c.move]}</span>
+              </span>
+            </td>
+            <td class="dex-col-text">${escapeHtml(c.text)}</td>
+          </tr>
+        `;
+      })
+      .join('');
 
     bodyHtml = `
-      <div class="dex-filter-bar" role="group" aria-label="区分フィルタ">
-        <button type="button" class="filter-chip ${ui.dexFilter === 'all' ? 'active' : ''}" data-action="set-dex-filter" data-value="all">すべて(${allCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === 'threat' ? 'active' : ''}" data-action="set-dex-filter" data-value="threat">要注意(${threatCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === 'counter' ? 'active' : ''}" data-action="set-dex-filter" data-value="counter">対策(${counterCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === 'standard' ? 'active' : ''}" data-action="set-dex-filter" data-value="standard">標準(${standardCards.length})</button>
+      <div class="dex-controls-panel">
+        <div class="dex-filter-row">
+          <div class="dex-filter-bar" role="group" aria-label="区分フィルタ">
+            <button type="button" class="filter-chip ${ui.dexFilter === 'all' ? 'active' : ''}" data-action="set-dex-filter" data-value="all">すべて(${poolCards.length})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === 'threat' ? 'active' : ''}" data-action="set-dex-filter" data-value="threat">要注意(${threatCount})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === 'counter' ? 'active' : ''}" data-action="set-dex-filter" data-value="counter">対策(${counterCount})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === 'standard' ? 'active' : ''}" data-action="set-dex-filter" data-value="standard">標準(${standardCount})</button>
+          </div>
+          <div class="dex-search-wrap">
+            <input
+              type="search"
+              id="dex-search-input"
+              class="dex-search-input"
+              placeholder="札名・効果・役割・キーワードで絞り込み…"
+              value="${escapeHtml(ui.dexSearch)}"
+              aria-label="札を検索"
+            >
+            <span class="dex-count-badge">${sortedCards.length} / ${poolCards.length}枚表示</span>
+          </div>
+        </div>
+        <div class="dex-filter-bar dex-move-filter-bar" role="group" aria-label="移動タイプフィルタ">
+          ${moveFilters
+            .map(
+              (m) =>
+                `<button type="button" class="filter-chip is-sm ${ui.dexMoveFilter === m.key ? 'active' : ''}" data-action="set-dex-move-filter" data-value="${m.key}">${escapeHtml(m.label)}</button>`,
+            )
+            .join('')}
+        </div>
       </div>
-      <div class="dex-scroll-body">
-        ${visibleSections
-          .map(
-            (sec) => `
-              <section class="dex-section">
-                <h2 class="dex-section-head ${sec.badgeCls}">${sec.title}</h2>
-                <div class="dex-grid">
-                  ${sec.cards.map((c) => renderDexCardItem(c)).join('')}
-                </div>
-              </section>
-            `,
-          )
-          .join('')}
+
+      <div class="dex-pc-layout">
+        <div class="dex-table-wrap">
+          <table class="dex-table" aria-label="カード比較表">
+            <thead>
+              <tr>
+                ${sortHeader('name', '札名', 'dex-col-name')}
+                ${sortHeader('expansion', '収録弾', 'dex-col-exp')}
+                ${sortHeader('category', '区分', 'dex-col-cat')}
+                ${sortHeader('hp', 'HP', 'dex-col-hp')}
+                ${sortHeader('move', '移動', 'dex-col-move')}
+                ${sortHeader('text', '効果', 'dex-col-text')}
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                rowsHtml ||
+                `<tr><td colspan="6" class="dex-empty-row">条件に一致する札がありません</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="dex-preview-col" aria-label="札の詳細プレビュー">
+          <div class="dex-preview-sticky" data-dex-preview-slot="1">
+            ${renderPermanentInspectorPanel(ui.game, previewCardId, undefined, {
+              localSide: 'A',
+              isHoverPreview: Boolean(ui.hoverCardId),
+              ownerSide: null,
+            })}
+          </div>
+        </aside>
       </div>
     `;
   } else {
     bodyHtml = `
       <div class="dex-scroll-body">
-        <div class="glossary-list">
+        <div class="glossary-list pc-glossary-grid">
           ${GLOSSARY_ENTRIES.map(
             (g) => `
               <article class="glossary-item">
@@ -7877,12 +8355,12 @@ function renderDexScreen(): string {
 
   return `
     <div class="sub-screen dex-screen">
-      <div class="sub-screen-inner">
-        ${renderSubScreenHeader('札一覧', '全カード・用語解説')}
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader('札一覧', '比較テーブル・詳細図・用語解説')}
         <div class="dex-top-controls">
           ${renderDexExpansionTabBar()}
           <div class="sub-tabs" role="tablist">
-            <button type="button" class="sub-tab-btn ${ui.dexTab === 'cards' ? 'active' : ''}" data-action="set-dex-tab" data-value="cards">全${allCards.length}枚</button>
+            <button type="button" class="sub-tab-btn ${ui.dexTab === 'cards' ? 'active' : ''}" data-action="set-dex-tab" data-value="cards">札比較表 (${poolCards.length}枚)</button>
             <button type="button" class="sub-tab-btn ${ui.dexTab === 'glossary' ? 'active' : ''}" data-action="set-dex-tab" data-value="glossary">用語解説</button>
           </div>
         </div>
@@ -8085,14 +8563,325 @@ function renderStorySelectScreen(): string {
           <div class="exp-tab-bar story-arc-tabs" role="tablist" aria-label="ストーリー編選択">
             ${arcTabsHtml}
           </div>
-          <span class="story-progress-pill ${arcAllCleared ? 'is-complete' : ''}">
-            ${arcAllCleared ? `全${arcEpisodes.length}話クリア済` : `進行 ${arcClearedCount} / ${arcEpisodes.length}話`}
-          </span>
+          <div class="story-select-bar-right">
+            <button type="button" class="btn btn-teal story-dojo-shortcut" data-action="open-tutorial-dojo">
+              チュートリアル道場（${ui.tutorialDojoCleared.length}/${TUTORIAL_LESSONS.length}課）▸
+            </button>
+            <span class="story-progress-pill ${arcAllCleared ? 'is-complete' : ''}">
+              ${arcAllCleared ? `全${arcEpisodes.length}話クリア済` : `進行 ${arcClearedCount} / ${arcEpisodes.length}話`}
+            </span>
+          </div>
         </div>
-        <div class="story-ep-list" role="list">
+        <div class="story-ep-list pc-story-grid" role="list">
           ${episodesHtml}
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderTutorialDojoScreen(): string {
+  const clearedSet = new Set(ui.tutorialDojoCleared);
+  const total = TUTORIAL_LESSONS.length;
+  const clearedCount = TUTORIAL_LESSONS.filter((l) => clearedSet.has(l.id)).length;
+
+  const cardsHtml = TUTORIAL_LESSONS.map((lesson) => {
+    const done = clearedSet.has(lesson.id);
+    return `
+      <article class="dojo-card ${done ? 'is-done' : ''}">
+        <div class="dojo-card-head">
+          <div class="dojo-card-badges">
+            <span class="dojo-num-pill">${escapeHtml(lesson.badge)}</span>
+            <span class="dojo-cat-pill">${escapeHtml(lesson.category)}</span>
+          </div>
+          ${done ? '<span class="dojo-clear-stamp">修得済</span>' : '<span class="dojo-new-tag">未修得</span>'}
+        </div>
+        <h2 class="dojo-card-title">${escapeHtml(lesson.title)}</h2>
+        <p class="dojo-card-summary">${escapeHtml(lesson.summary)}</p>
+        <ul class="dojo-points">
+          ${lesson.keyPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
+        </ul>
+        <div class="dojo-card-foot">
+          <button type="button" class="btn ${done ? 'btn-teal' : 'btn-primary'}" data-action="start-tutorial-lesson" data-lesson-id="${lesson.id}">
+            ${done ? 'もう一度演習する' : 'この課を始める ▸'}
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  return `
+    <div class="sub-screen dojo-screen">
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader('チュートリアル道場', 'ルール要素別の段階的インタラクティブ講座（全8課・いつでもスキップ可）')}
+        <div class="dojo-hero-bar">
+          <div class="dojo-hero-text">
+            <strong>修得進捗：${clearedCount} / ${total}課</strong>
+            <span>各課は1〜2手で完結する短編演習です。ストーリー第1話の固定チュートリアルとあわせて全ルールを体得できます。</span>
+          </div>
+          <div class="dojo-hero-actions">
+            <button type="button" class="btn btn-primary" data-action="start-tutorial-lesson" data-lesson-id="${TUTORIAL_LESSONS.find((l) => !clearedSet.has(l.id))?.id ?? TUTORIAL_LESSONS[0].id}">
+              ${clearedCount >= total ? '第1課から復習する' : '未修得の課から開始 ▸'}
+            </button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">詰将棋（チャレンジ）へ ▸</button>
+          </div>
+        </div>
+        <div class="dojo-grid">
+          ${cardsHtml}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderChallengeSelectScreen(): string {
+  const packs = getAllChallengePacks();
+  const clearedSet = new Set(ui.challengeCleared);
+  const allPuzzles = getAllChallengePuzzles();
+  const totalCleared = allPuzzles.filter((p) => clearedSet.has(p.id)).length;
+  const activePack = getChallengePack(ui.challengePackTab) ?? packs[0];
+
+  const packTabsHtml = packs
+    .map((pack) => {
+      const pCleared = pack.puzzles.filter((p) => clearedSet.has(p.id)).length;
+      const active = pack.id === activePack.id;
+      return `
+        <button type="button" class="exp-tab challenge-pack-tab ${active ? 'active' : ''}" role="tab" aria-selected="${active}" data-action="set-challenge-pack" data-value="${pack.id}">
+          <span>${escapeHtml(pack.title.replace(' 詰将棋', ''))}</span>
+          <span class="challenge-pack-count">${pCleared}/${pack.puzzles.length}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  const filtered = activePack.puzzles.filter((p) => {
+    if (ui.challengeDiffFilter !== 'all' && p.difficulty !== ui.challengeDiffFilter) return false;
+    if (ui.challengeMixFilter === 'pure' && p.isMixed) return false;
+    if (ui.challengeMixFilter === 'mixed' && !p.isMixed) return false;
+    if (ui.challengeStatusFilter === 'cleared' && !clearedSet.has(p.id)) return false;
+    if (ui.challengeStatusFilter === 'uncleared' && clearedSet.has(p.id)) return false;
+    return true;
+  });
+
+  const diffKeys: Array<'all' | ChallengeDifficulty> = [
+    'all',
+    'novice',
+    'beginner',
+    'intermediate',
+    'advanced',
+    'master',
+  ];
+
+  const cardsHtml = filtered
+    .map((p) => {
+      const cleared = clearedSet.has(p.id);
+      const diffMeta = CHALLENGE_DIFFICULTY_META[p.difficulty];
+      return `
+        <button type="button" class="challenge-card ${cleared ? 'is-cleared' : ''} ${diffMeta.badgeClass}" data-action="start-challenge" data-puzzle-id="${p.id}">
+          <div class="challenge-card-top">
+            <span class="challenge-num">#${String(p.numberInPack).padStart(2, '0')}</span>
+            <span class="challenge-diff-pill ${diffMeta.badgeClass}">${diffMeta.label}</span>
+            <span class="challenge-moves-pill">${p.maxPlayerMoves}手詰め</span>
+            ${p.isMixed ? '<span class="challenge-mix-pill">混合</span>' : ''}
+            ${cleared ? '<span class="challenge-clear-stamp">済</span>' : ''}
+          </div>
+          <div class="challenge-card-title">${escapeHtml(p.title)}</div>
+          <div class="challenge-card-meta">
+            <span class="challenge-theme-tag">${escapeHtml(p.theme)}</span>
+          </div>
+          <p class="challenge-card-prompt">${escapeHtml(p.prompt)}</p>
+        </button>
+      `;
+    })
+    .join('');
+
+  const packClearedCount = activePack.puzzles.filter((p) => clearedSet.has(p.id)).length;
+  const pctTotal = Math.round((totalCleared / Math.max(1, allPuzzles.length)) * 100);
+
+  return `
+    <div class="sub-screen challenge-select-screen">
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader('チャレンジモード（詰将棋）', `全${allPuzzles.length}問・全問ソルバー検証済み（別解も正解扱い）`)}
+
+        <div class="challenge-overview-bar">
+          <div class="challenge-progress-block">
+            <div class="challenge-progress-head">
+              <strong>総合進捗：${totalCleared} / ${allPuzzles.length}問クリア（${pctTotal}%）</strong>
+              <span>選択中パック：${escapeHtml(activePack.title)}（${packClearedCount}/${activePack.puzzles.length}）</span>
+            </div>
+            <div class="challenge-progress-track">
+              <div class="challenge-progress-fill" style="width:${pctTotal}%"></div>
+            </div>
+          </div>
+          <div class="challenge-pack-tabs-row" role="tablist" aria-label="収録弾パック">
+            ${packTabsHtml}
+          </div>
+        </div>
+
+        <div class="challenge-filter-panel">
+          <div class="dex-filter-bar" role="group" aria-label="難易度フィルタ">
+            ${diffKeys
+              .map((dk) => {
+                const label = dk === 'all' ? '難易度:すべて' : CHALLENGE_DIFFICULTY_META[dk].label;
+                return `<button type="button" class="filter-chip ${ui.challengeDiffFilter === dk ? 'active' : ''}" data-action="set-challenge-diff" data-value="${dk}">${label}</button>`;
+              })
+              .join('')}
+          </div>
+          <div class="dex-filter-bar" role="group" aria-label="問題種別と進捗フィルタ">
+            ${
+              activePack.mixedCount > 0
+                ? `<button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === 'all' ? 'active' : ''}" data-action="set-challenge-mix" data-value="all">種別:すべて</button>
+                   <button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === 'pure' ? 'active' : ''}" data-action="set-challenge-mix" data-value="pure">単独(${activePack.pureCount})</button>
+                   <button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === 'mixed' ? 'active' : ''}" data-action="set-challenge-mix" data-value="mixed">混合(${activePack.mixedCount})</button>`
+                : ''
+            }
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === 'all' ? 'active' : ''}" data-action="set-challenge-status" data-value="all">進捗:すべて</button>
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === 'uncleared' ? 'active' : ''}" data-action="set-challenge-status" data-value="uncleared">未クリア</button>
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === 'cleared' ? 'active' : ''}" data-action="set-challenge-status" data-value="cleared">クリア済</button>
+            <span class="dex-count-badge">${filtered.length}問表示</span>
+          </div>
+        </div>
+
+        <div class="challenge-grid">
+          ${cardsHtml || '<div class="challenge-empty">条件に一致する問題がありません。</div>'}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderTutorialDojoBanner(): string {
+  const lesson = getActiveTutorialLesson();
+  if (!lesson) return '';
+  const nextLesson = TUTORIAL_LESSONS.find((l) => l.order === lesson.order + 1);
+
+  if (ui.tutorialLessonCompleted) {
+    return `
+      <div class="mode-top-banner is-dojo is-won" data-tutorial-dojo-banner="1">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="dojo-num-pill">${escapeHtml(lesson.badge)} 修得！</span>
+            <strong class="mode-banner-title">${escapeHtml(lesson.title)} クリア</strong>
+          </div>
+          <div class="mode-banner-actions">
+            ${
+              nextLesson
+                ? `<button type="button" class="btn btn-primary" data-action="start-tutorial-lesson" data-lesson-id="${nextLesson.id}">次の課（${escapeHtml(nextLesson.badge)}）へ ▸</button>`
+                : `<button type="button" class="btn btn-primary" data-action="open-challenge-select">詰将棋（チャレンジ）に挑戦 ▸</button>`
+            }
+            <button type="button" class="btn btn-ghost" data-action="open-tutorial-dojo">講座一覧へ</button>
+          </div>
+        </div>
+        <p class="mode-banner-body">${escapeHtml(lesson.successText)}</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="mode-top-banner is-dojo" data-tutorial-dojo-banner="1">
+      <div class="mode-banner-head">
+        <div class="mode-banner-tags">
+          <span class="dojo-num-pill">${escapeHtml(lesson.badge)}</span>
+          <strong class="mode-banner-title">${escapeHtml(lesson.title)}</strong>
+          <span class="mode-goal-pill">目標：${escapeHtml(lesson.goalText)}</span>
+        </div>
+        <div class="mode-banner-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-tutorial-hint">ヒント</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="reset-tutorial-lesson">やり直し</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="skip-tutorial-lesson">スキップ ▸▸</button>
+        </div>
+      </div>
+      <p class="mode-banner-body"><strong>${escapeHtml(lesson.introSpeaker)}：</strong>${escapeHtml(lesson.introText)}</p>
+      ${
+        ui.tutorialLessonHintShown
+          ? `<div class="mode-hint-box"><strong>ヒント：</strong>${escapeHtml(lesson.hintText)}</div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+function renderChallengeBanner(): string {
+  const rt = ui.challengeRuntime;
+  if (!rt) return '';
+  const p = rt.puzzle;
+  const diffMeta = CHALLENGE_DIFFICULTY_META[p.difficulty];
+  const remMoves = Math.max(0, p.maxPlayerMoves - rt.playerMovesUsed);
+  const pack = getChallengePack(p.packId);
+  const nextPuzzle = pack?.puzzles.find((x) => x.numberInPack === p.numberInPack + 1) ?? null;
+
+  if (rt.status === 'won') {
+    return `
+      <div class="mode-top-banner is-challenge is-won" data-challenge-banner="won">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="challenge-clear-stamp is-lg">詰み達成！</span>
+            <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, '0')} ${escapeHtml(p.title)}（${rt.playerMovesUsed}手で勝利）</strong>
+          </div>
+          <div class="mode-banner-actions">
+            ${
+              nextPuzzle
+                ? `<button type="button" class="btn btn-primary" data-action="start-challenge" data-puzzle-id="${nextPuzzle.id}">次の問題（#${String(nextPuzzle.numberInPack).padStart(2, '0')}）へ ▸</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-ghost" data-action="challenge-reset">もう一度</button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">問題一覧へ</button>
+          </div>
+        </div>
+        <p class="mode-banner-body"><strong>解説：</strong>${escapeHtml(p.explanation)}</p>
+      </div>
+    `;
+  }
+
+  if (rt.status === 'failed') {
+    return `
+      <div class="mode-top-banner is-challenge is-failed" data-challenge-banner="failed">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="challenge-fail-stamp">詰み失敗</span>
+            <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, '0')} ${escapeHtml(p.title)}</strong>
+          </div>
+          <div class="mode-banner-actions">
+            <button type="button" class="btn btn-primary" data-action="challenge-undo" ${rt.history.length === 0 ? 'disabled' : ''}>1手戻す</button>
+            <button type="button" class="btn btn-teal" data-action="challenge-reset">最初からやり直す</button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">問題一覧へ</button>
+          </div>
+        </div>
+        <p class="mode-banner-body">${escapeHtml(rt.failReason ?? '規定手数以内に詰みませんでした。')}</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="mode-top-banner is-challenge" data-challenge-banner="playing">
+      <div class="mode-banner-head">
+        <div class="mode-banner-tags">
+          <span class="challenge-diff-pill ${diffMeta.badgeClass}">${diffMeta.label}</span>
+          <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, '0')} ${escapeHtml(p.title)}</strong>
+          <span class="challenge-rem-pill ${remMoves <= 1 ? 'is-last' : ''}">残り自手数：${remMoves} / ${p.maxPlayerMoves}</span>
+          <span class="challenge-theme-tag">${escapeHtml(p.theme)}</span>
+        </div>
+        <div class="mode-banner-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-hint">
+            ${rt.hintsRevealed === 0 ? 'ヒント（考え方）' : 'ヒント（1手目表示）'}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-undo" ${rt.history.length === 0 ? 'disabled' : ''}>1手戻す</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-reset">やり直し</button>
+        </div>
+      </div>
+      <p class="mode-banner-body">${escapeHtml(p.prompt)}</p>
+      ${
+        rt.hintsRevealed >= 1
+          ? `<div class="mode-hint-box">
+               <div><strong>ヒント1（狙い）：</strong>${escapeHtml(p.hint)}</div>
+               ${
+                 rt.hintsRevealed >= 2 && rt.hintActionLabel
+                   ? `<div class="mode-hint-step1"><strong>ヒント2（次の一手）：</strong>${escapeHtml(rt.hintActionLabel)}</div>`
+                   : ''
+               }
+             </div>`
+          : ''
+      }
     </div>
   `;
 }
@@ -8339,45 +9128,100 @@ function render(): void {
     return;
   }
 
+  if (ui.screen === 'tutorial-dojo') {
+    rootEl.innerHTML = `${renderTutorialDojoScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
+  if (ui.screen === 'challenge-select') {
+    rootEl.innerHTML = `${renderChallengeSelectScreen()}${renderModal(ui.game)}`;
+    return;
+  }
+
   if (ui.screen === 'settings') {
     rootEl.innerHTML = `${renderSettingsScreen()}${renderModal(ui.game)}`;
     return;
   }
 
   const st = ui.game;
-  const latestLog = st.log[st.log.length - 1] || '';
+  const me = localSide();
+  const opp = remoteSide();
   const isFixedTut = isEp1TutorialActive();
   const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : '';
   const ep2WarnHtml = !isFixedTut ? renderEp2ErosionWarningBar() : '';
+  const challengeBannerHtml = isChallengeMode() ? renderChallengeBanner() : '';
+  const dojoBannerHtml = isTutorialDojoMode() ? renderTutorialDojoBanner() : '';
+  const topModeBanner = challengeBannerHtml || dojoBannerHtml || tutBarHtml || ep2WarnHtml;
 
-  const stageHtml =
-    st.phase === 'draft'
-      ? `${renderDraftRibbon(st)}${tutBarHtml}${renderDraftPool(st)}`
-      : `
+  if (st.phase === 'draft') {
+    rootEl.innerHTML = `
+      ${renderHeader(st)}
+      <main class="main-workspace pc-draft-workspace">
+        <section class="stage-col pc-draft-stage">
+          ${renderDraftRibbon(st)}
+          ${topModeBanner}
+          ${renderDraftPool(st)}
+        </section>
+        <aside class="side-panel pc-right-inspector">
+          <div class="banzuke-roof">札 詳 細</div>
+          <div class="side-panel-inner">
+            <div class="pc-inspector-slot" data-pc-inspector-slot="1">
+              ${renderCardInspector(st, true)}
+            </div>
+            ${renderDesktopLog(st)}
+          </div>
+        </aside>
+      </main>
+      ${renderOnlineDisconnectOverlay(st)}
+      ${renderModal(st)}
+    `;
+    return;
+  }
+
+  const canDeploySelf =
+    st.phase === 'battle' &&
+    st.turnSide === me &&
+    st.reserve[me] !== null &&
+    (!isChallengeMode() || ui.challengeRuntime?.status === 'playing') &&
+    (!isTutorialDojoMode() || !ui.tutorialLessonCompleted) &&
+    !isTutorialReadingDialogue();
+
+  const banzukeOpts = {
+    localSide: me,
+    opponentLabel: opponentShortLabel(),
+    selectedUnitUid: ui.selectedUnitUid,
+    deployMode: ui.deployMode,
+    canDeploySelf,
+  };
+
+  const leftBanzukeHtml = `
+    <aside class="pc-left-banzuke" aria-label="両軍の番付・控え・侵食">
+      <div class="banzuke-roof">両 軍 番 付</div>
+      <div class="pc-left-banzuke-inner">
+        ${renderPermanentSideBanzuke(st, opp, banzukeOpts)}
         ${renderErosionHud(st)}
-        ${
-          isFixedTut
-            ? tutBarHtml
-            : ep2WarnHtml ||
-              `<div class="log-ticker" data-action="open-log">
-                 <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
-                 <span class="log-ticker-btn">記録 ▸</span>
-               </div>`
-        }
-        ${renderBoard(st)}
-      `;
+        ${renderPermanentSideBanzuke(st, me, banzukeOpts)}
+      </div>
+    </aside>
+  `;
 
   rootEl.innerHTML = `
     ${renderHeader(st)}
-    <main class="main-workspace">
-      <section class="stage-col">
-        ${stageHtml}
+    <main class="main-workspace pc-battle-workspace">
+      ${leftBanzukeHtml}
+      <section class="stage-col pc-board-center">
+        ${topModeBanner}
+        ${renderBoard(st)}
+        <div class="pc-center-action-deck">
+          ${renderActionDeck(st)}
+        </div>
       </section>
-      <aside class="side-panel">
-        <div class="banzuke-roof">番 付</div>
+      <aside class="side-panel pc-right-inspector">
+        <div class="banzuke-roof">札 詳 細 ・ 記 録</div>
         <div class="side-panel-inner">
-          ${renderCardInspector(st)}
-          ${st.phase !== 'draft' ? renderDesktopRoster(st) : ''}
+          <div class="pc-inspector-slot" data-pc-inspector-slot="1">
+            ${renderCardInspector(st, false)}
+          </div>
           ${renderDesktopLog(st)}
         </div>
       </aside>
@@ -8872,6 +9716,154 @@ rootEl.addEventListener('click', (e) => {
       }
       return;
     }
+    if (act === 'open-tutorial-dojo') {
+      sfx.playWoodClack(520, 0.16);
+      navigateTo('tutorial-dojo');
+      return;
+    }
+    if (act === 'start-tutorial-lesson') {
+      const lid = actionEl.dataset.lessonId;
+      if (lid) {
+        sfx.playWoodClack(540, 0.18);
+        startTutorialLesson(lid);
+      }
+      return;
+    }
+    if (act === 'skip-tutorial-lesson') {
+      sfx.playWoodClack(480, 0.14);
+      skipTutorialLesson();
+      return;
+    }
+    if (act === 'reset-tutorial-lesson') {
+      if (ui.activeTutorialLessonId) {
+        sfx.playWoodClack(460, 0.14);
+        startTutorialLesson(ui.activeTutorialLessonId);
+      }
+      return;
+    }
+    if (act === 'toggle-tutorial-hint') {
+      ui.tutorialLessonHintShown = !ui.tutorialLessonHintShown;
+      sfx.playWoodClack(580, 0.12);
+      render();
+      return;
+    }
+    if (act === 'open-challenge-select') {
+      sfx.playWoodClack(520, 0.16);
+      navigateTo('challenge-select');
+      return;
+    }
+    if (act === 'set-challenge-pack') {
+      const v = actionEl.dataset.value;
+      if (v && getChallengePack(v)) {
+        ui.challengePackTab = v;
+        ui.challengeMixFilter = 'all';
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-challenge-diff') {
+      const v = actionEl.dataset.value;
+      if (
+        v === 'all' ||
+        v === 'novice' ||
+        v === 'beginner' ||
+        v === 'intermediate' ||
+        v === 'advanced' ||
+        v === 'master'
+      ) {
+        ui.challengeDiffFilter = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-challenge-mix') {
+      const v = actionEl.dataset.value;
+      if (v === 'all' || v === 'pure' || v === 'mixed') {
+        ui.challengeMixFilter = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-challenge-status') {
+      const v = actionEl.dataset.value;
+      if (v === 'all' || v === 'uncleared' || v === 'cleared') {
+        ui.challengeStatusFilter = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'start-challenge') {
+      const pid = actionEl.dataset.puzzleId;
+      if (pid) {
+        sfx.playWoodClack(520, 0.18);
+        startChallengePuzzle(pid);
+      }
+      return;
+    }
+    if (act === 'challenge-undo') {
+      undoChallengeMove();
+      return;
+    }
+    if (act === 'challenge-reset') {
+      resetChallengePuzzle();
+      return;
+    }
+    if (act === 'challenge-hint') {
+      revealChallengeHint();
+      return;
+    }
+    if (act === 'set-dex-sort') {
+      const v = actionEl.dataset.value as DexSortKey | undefined;
+      if (
+        v === 'name' ||
+        v === 'expansion' ||
+        v === 'category' ||
+        v === 'hp' ||
+        v === 'move' ||
+        v === 'text'
+      ) {
+        if (ui.dexSortKey === v) {
+          ui.dexSortDir = ui.dexSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          ui.dexSortKey = v;
+          ui.dexSortDir = v === 'hp' ? 'desc' : 'asc';
+        }
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'set-dex-move-filter') {
+      const v = actionEl.dataset.value;
+      if (
+        v === 'all' ||
+        v === 'orth' ||
+        v === 'side' ||
+        v === 'diag' ||
+        v === 'warp' ||
+        v === 'jump' ||
+        v === 'none'
+      ) {
+        ui.dexMoveFilter = v;
+        sfx.playWoodClack(560, 0.12);
+        render();
+      }
+      return;
+    }
+    if (act === 'select-dex-card') {
+      const cid = actionEl.dataset.cardId;
+      if (cid) {
+        ui.dexSelectedCardId = cid;
+        ui.hoverCardId = null;
+        sfx.playWoodClack(540, 0.12);
+        render();
+      }
+      return;
+    }
     if (act === 'set-dex-expansion') {
       const v = actionEl.dataset.value;
       const validIds = getAllExpansions().map((e) => e.id);
@@ -9350,6 +10342,14 @@ rootEl.addEventListener('click', (e) => {
     return;
   }
 
+  // Block board input when Challenge puzzle is finished or Tutorial Dojo lesson is complete
+  if (
+    (isChallengeMode() && ui.challengeRuntime?.status !== 'playing') ||
+    (isTutorialDojoMode() && ui.tutorialLessonCompleted)
+  ) {
+    return;
+  }
+
   // Battle cell deploy / move / active execution
   if (ui.game.phase === 'battle' && ui.game.turnSide === me) {
     const deployCell = target.closest('[data-cell-deploy]') as HTMLElement | null;
@@ -9504,9 +10504,21 @@ rootEl.addEventListener('click', (e) => {
   }
 });
 
-// Room code input normalization & Enter-key submit
+// Room code input normalization & Dex search filter
 rootEl.addEventListener('input', (e) => {
   const el = e.target as HTMLElement;
+  if (el && el.id === 'dex-search-input') {
+    const input = el as HTMLInputElement;
+    const caret = input.selectionStart ?? input.value.length;
+    ui.dexSearch = input.value;
+    render();
+    const nextInput = document.getElementById('dex-search-input') as HTMLInputElement | null;
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.setSelectionRange(caret, caret);
+    }
+    return;
+  }
   if (el && el.id === 'online-code-input') {
     const input = el as HTMLInputElement;
     const normalized = normalizeRoomCode(input.value);
@@ -9528,6 +10540,69 @@ rootEl.addEventListener('keydown', (e) => {
     e.preventDefault();
     const input = el as HTMLInputElement;
     void connectGuestToRoom(input.value);
+  }
+});
+
+// PC Hover-to-Inspect: instantaneously updates the permanent right-hand Card Detail Panel
+// without re-rendering the board or disturbing active selections/animations!
+rootEl.addEventListener('pointerover', (e) => {
+  if (ui.modal !== null) return;
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+
+  if (ui.screen === 'game') {
+    const unitEl = target.closest('[data-hover-uid], .piece-wrap[data-uid]') as HTMLElement | null;
+    if (unitEl) {
+      const uid = unitEl.dataset.hoverUid || unitEl.dataset.uid || null;
+      const unit = uid ? ui.game.units.find((u) => u.uid === uid && u.hp > 0) : undefined;
+      if (unit && (ui.hoverUnitUid !== unit.uid || ui.hoverCardId !== unit.cardId)) {
+        ui.hoverUnitUid = unit.uid;
+        ui.hoverCardId = unit.cardId;
+        ui.hoverOwnerSide = unit.side;
+        refreshHoverInspectorDOM();
+      }
+      return;
+    }
+    const cardEl = target.closest('[data-hover-card], .draft-card[data-card-id], .pick-slot[data-card-id], .reserve-slot[data-card-id]') as HTMLElement | null;
+    if (cardEl) {
+      const cid = cardEl.dataset.hoverCard || cardEl.dataset.cardId || null;
+      const rSide = cardEl.dataset.reserveSide as Side | undefined;
+      if (cid && (ui.hoverCardId !== cid || ui.hoverUnitUid !== null)) {
+        ui.hoverUnitUid = null;
+        ui.hoverCardId = cid;
+        ui.hoverOwnerSide = rSide ?? (ui.game.phase === 'draft' ? sidePickedOwner(ui.game, cid) : null);
+        refreshHoverInspectorDOM();
+      }
+      return;
+    }
+    // Moving off hoverable elements onto empty workspace clears hover preview back to selected unit
+    if ((ui.hoverCardId || ui.hoverUnitUid) && !target.closest('.pc-right-inspector')) {
+      ui.hoverCardId = null;
+      ui.hoverUnitUid = null;
+      ui.hoverOwnerSide = null;
+      refreshHoverInspectorDOM();
+    }
+  } else if (ui.screen === 'dex' && ui.dexTab === 'cards') {
+    const rowEl = target.closest('.dex-table-row[data-card-id]') as HTMLElement | null;
+    if (rowEl) {
+      const cid = rowEl.dataset.cardId || null;
+      if (cid && ui.hoverCardId !== cid) {
+        ui.hoverCardId = cid;
+        refreshHoverInspectorDOM();
+      }
+    } else if (ui.hoverCardId && !target.closest('.dex-preview-col')) {
+      ui.hoverCardId = null;
+      refreshHoverInspectorDOM();
+    }
+  }
+});
+
+rootEl.addEventListener('pointerleave', () => {
+  if (ui.hoverCardId || ui.hoverUnitUid) {
+    ui.hoverCardId = null;
+    ui.hoverUnitUid = null;
+    ui.hoverOwnerSide = null;
+    refreshHoverInspectorDOM();
   }
 });
 
@@ -9562,7 +10637,34 @@ window.addEventListener('keydown', (e) => {
     storyClearedEpisodes: [...ui.storyClearedEpisodes],
     battleSoftGuardSeen: ui.battleSoftGuardSeen,
     arcadeBest: { ...ui.arcadeBest },
+    tutorialDojoCleared: [...ui.tutorialDojoCleared],
+    challengeCleared: [...ui.challengeCleared],
   }),
+  getChallengeState: () => ({
+    cleared: [...ui.challengeCleared],
+    packTab: ui.challengePackTab,
+    runtime: ui.challengeRuntime
+      ? {
+          puzzleId: ui.challengeRuntime.puzzle.id,
+          status: ui.challengeRuntime.status,
+          playerMovesUsed: ui.challengeRuntime.playerMovesUsed,
+          maxPlayerMoves: ui.challengeRuntime.puzzle.maxPlayerMoves,
+          hintsRevealed: ui.challengeRuntime.hintsRevealed,
+          hintActionLabel: ui.challengeRuntime.hintActionLabel,
+        }
+      : null,
+  }),
+  startChallengeForTest: (puzzleId: string) => {
+    startChallengePuzzle(puzzleId);
+  },
+  getTutorialDojoState: () => ({
+    cleared: [...ui.tutorialDojoCleared],
+    activeLessonId: ui.activeTutorialLessonId,
+    completed: ui.tutorialLessonCompleted,
+  }),
+  startTutorialLessonForTest: (lessonId: string) => {
+    startTutorialLesson(lessonId);
+  },
   getArcadeState: () => ({
     best: { ...ui.arcadeBest },
     run: ui.arcadeRun,
