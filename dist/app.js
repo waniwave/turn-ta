@@ -11489,17 +11489,19 @@
     const picks = st.picks[side];
     const aliveCount = aliveUnits(st, side).length;
     const reserveId = st.reserve[side];
+    const rosterIds = reserveId && !picks.includes(reserveId) ? [...picks, reserveId] : picks;
     const comboMarkBySide = st.comboState?.[side] ?? null;
     const comboMarkedEnemy = comboMarkBySide && comboMarkBySide.targetUids.length > 0 ? st.units.find((u) => u.hp > 0 && comboMarkBySide.targetUids.includes(u.uid)) : void 0;
     const comboBlocked = isComboBlockedForSide(st, side);
-    const sideTitle = isSelf ? "\u81EA\u8ECD\u756A\u4ED8\uFF08\u3042\u306A\u305F\uFF09" : `\u6575\u8ECD\u756A\u4ED8\uFF08${opts.opponentLabel}\uFF09`;
+    const selfName = opts.selfLabel ?? "\u3042\u306A\u305F";
+    const sideTitle = isSelf ? `\u81EA\u8ECD\u756A\u4ED8\uFF08${selfName}\uFF09` : `\u6575\u8ECD\u756A\u4ED8\uFF08${opts.opponentLabel}\uFF09`;
     const turnBadge = st.phase === "battle" && st.turnSide === side ? '<span class="pc-bz-turn-pill">\u624B\u756A\u4E2D</span>' : "";
     const comboBannerHtml = comboMarkedEnemy || comboBlocked ? `<div class="pc-bz-combo-row ${comboBlocked ? "is-blocked" : "is-active"}">
            <span class="pc-bz-combo-label">\u9023\u7E4B</span>
            <span class="pc-bz-combo-val">${comboBlocked ? "\u5C01\u3058\u4E2D" : comboMarkedEnemy ? `\u6A19\u7684\uFF1A${esc(displayTitle(comboMarkedEnemy.cardId, comboMarkedEnemy.isCurry))}` : "\u306A\u3057"}</span>
          </div>` : "";
     const usedUids = /* @__PURE__ */ new Set();
-    const rowsHtml = picks.map((cid) => {
+    const rowsHtml = rosterIds.map((cid) => {
       const c = getCard(cid);
       const unit = st.units.find((u) => u.side === side && u.cardId === cid && !usedUids.has(u.uid));
       if (unit) usedUids.add(unit.uid);
@@ -11513,6 +11515,9 @@
       const hpState = isDead ? "low" : getHpBarState(curHp, maxHp);
       const tags = [];
       if (isReserve) tags.push('<span class="pc-bz-tag is-reserve">\u63A7\u3048</span>');
+      if (isSelf && isReserve && st.phase === "battle" && aliveCount === 1) {
+        tags.push('<span class="pc-bz-tag is-danger-warn">\u26A0\u6B8B1\u4F53\u30FB\u5168\u6EC5\u6557\u5317</span>');
+      }
       if (isDead) tags.push('<span class="pc-bz-tag is-dead">\u7834\u58CA</span>');
       if (unit && !isDead) {
         if (unit.isCurry) tags.push('<span class="pc-bz-tag is-curry">\u5909\u8EAB</span>');
@@ -11533,14 +11538,41 @@
         const filled = !isDead && i < curHp;
         return `<span class="pc-bz-hp-seg ${filled ? `is-filled is-${hpState}` : "is-empty"}"></span>`;
       }).join("");
-      const canDeployThis = isSelf && isReserve && opts.canDeploySelf;
-      const deployDests = canDeployThis ? getDeployDestinations(st, side) : [];
-      const deployActionAttr = canDeployThis ? `data-action="toggle-deploy" data-reserve-side="${side}"` : unit && !isDead ? `data-hover-uid="${unit.uid}" data-uid="${unit.uid}"` : `data-action="inspect-reserve" data-card-id="${cid}" data-reserve-side="${side}"`;
+      const isSelfReserve = isSelf && isReserve;
+      const isMyBattleTurn = st.phase === "battle" && st.turnSide === side;
+      const deployDests = isSelfReserve && isMyBattleTurn ? getDeployDestinations(st, side) : [];
+      const canDeployNow = isSelfReserve && opts.canDeploySelf && deployDests.length > 0;
+      const isBackRowFull = isSelfReserve && opts.canDeploySelf && deployDests.length === 0;
+      const hasExplicitBlock = isSelfReserve && !opts.canDeploySelf && Boolean(opts.deployBlockedReason);
+      const isWaitingTurn = isSelfReserve && st.phase === "battle" && !isMyBattleTurn;
+      const isDeployActive = isSelfReserve && opts.canDeploySelf && opts.deployMode;
+      const isTutTarget = Boolean(isSelfReserve && opts.tutReserveTarget);
+      const isTutMasked = Boolean(isSelfReserve && opts.tutReserveMasked);
+      let deployStatusHtml = "";
+      if (isSelfReserve) {
+        if (isDeployActive && canDeployNow) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-deploying">\u51FA\u6483\u5148\u3092\u9078\u629E\u4E2D\uFF08\u7A7A\u304D${deployDests.length}\uFF09</span>`;
+        } else if (isDeployActive && isBackRowFull) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-blocked">\u51FA\u6483\u4E0D\u53EF\uFF1A\u6700\u5F8C\u5217\u6E80\u54E1</span>';
+        } else if (canDeployNow) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-ready">${isTutTarget ? "\u3053\u3053\u3092\u30AF\u30EA\u30C3\u30AF\u3067\u51FA\u6483 \u25B8" : `\u51FA\u6483\u53EF\uFF08\u7A7A\u304D${deployDests.length}\uFF09\u25B8`}</span>`;
+        } else if (isBackRowFull) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-blocked">\u51FA\u6483\u4E0D\u53EF\uFF1A\u6700\u5F8C\u5217\u6E80\u54E1</span>';
+        } else if (hasExplicitBlock) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-blocked">\u51FA\u6483\u4E0D\u53EF\uFF1A${esc(opts.deployBlockedReason)}</span>`;
+        } else if (isWaitingTurn) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-waiting">\u51FA\u6483\u5F85\u6A5F\uFF08\u76F8\u624B\u624B\u756A\uFF09</span>';
+        }
+      }
+      const reserveStateAttr = isSelfReserve ? `data-reserve-state="${canDeployNow ? "ready" : isBackRowFull || hasExplicitBlock ? "blocked" : "waiting"}"` : isReserve ? 'data-reserve-state="ready"' : "";
+      const actionAttrs = isSelfReserve ? `data-action="tap-own-reserve" data-card-id="${cid}" data-side="${side}" data-reserve-side="${side}"` : isReserve ? `data-action="inspect-reserve" data-card-id="${cid}" data-side="${side}" data-reserve-side="${side}"` : unit && !isDead ? `data-uid="${unit.uid}" data-hover-uid="${unit.uid}"` : `data-action="open-detail" data-card-id="${cid}"`;
+      const titleAttr = isSelfReserve ? canDeployNow ? "\u30AF\u30EA\u30C3\u30AF\u3067\u81EA\u9663\u6700\u5F8C\u5217\u306E\u51FA\u6483\u5148\u3092\u8868\u793A\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09" : isBackRowFull ? "\u81EA\u9663\u6700\u5F8C\u5217\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u305F\u3081\u51FA\u6483\u4E0D\u53EF\uFF08\u30AF\u30EA\u30C3\u30AF\u3067\u8A73\u7D30\u30FB\u7406\u7531\u3092\u8868\u793A\uFF09" : isWaitingTurn ? "\u76F8\u624B\u306E\u624B\u756A\u4E2D\u306F\u51FA\u6483\u3067\u304D\u307E\u305B\u3093\uFF08\u30AF\u30EA\u30C3\u30AF\u3067\u80FD\u529B\u78BA\u8A8D\uFF09" : "\u63A7\u3048\u30AB\u30FC\u30C9\u306E\u8A73\u7D30\u3092\u78BA\u8A8D" : isReserve ? "\u30AF\u30EA\u30C3\u30AF\u3067\u6575\u306E\u63A7\u3048\u80FD\u529B\u3092\u78BA\u8A8D" : "";
       return `
-        <div class="pc-bz-card ${c.threat ? "is-threat" : ""} ${isDead ? "is-dead" : ""} ${isReserve ? "is-reserve" : ""} ${isSelected ? "is-selected" : ""} ${canDeployThis && opts.deployMode ? "is-deploy-active" : ""}"
+        <div class="pc-bz-card ${c.threat ? "is-threat" : ""} ${isDead ? "is-dead" : ""} ${isReserve ? "is-reserve" : ""} ${isSelected ? "is-selected" : ""} ${canDeployNow ? "is-can-deploy" : ""} ${isDeployActive ? "is-deploy-active" : ""} ${isBackRowFull || hasExplicitBlock ? "is-deploy-blocked" : ""} ${isTutTarget ? "tut-target-reserve" : ""} ${isTutMasked ? "tut-masked" : ""}"
              data-hover-card="${cid}"
-             ${unit && !isDead ? `data-hover-uid="${unit.uid}"` : ""}
-             ${deployActionAttr}
+             ${actionAttrs}
+             ${reserveStateAttr}
+             ${titleAttr ? `title="${esc(titleAttr)}"` : ""}
              role="button"
              tabindex="0">
           <div class="pc-bz-thumb">
@@ -11555,9 +11587,9 @@
               <span class="pc-bz-hp-num is-${hpState}">\u2665${isDead ? 0 : curHp}/${maxHp}</span>
               <span class="pc-bz-hp-bar">${hpSegs}</span>
             </div>
-            ${tags.length > 0 || canDeployThis ? `<div class="pc-bz-tags">
+            ${tags.length > 0 || deployStatusHtml ? `<div class="pc-bz-tags">
                      ${tags.join("")}
-                     ${canDeployThis ? `<span class="pc-bz-deploy-cta">${opts.deployMode ? "\u51FA\u6483\u5148\u3092\u9078\u629E\u4E2D\u2026" : deployDests.length > 0 ? "\u30AF\u30EA\u30C3\u30AF\u3067\u51FA\u6483 \u25B8" : "\u6700\u5F8C\u5217\u6E80\u54E1"}</span>` : ""}
+                     ${deployStatusHtml}
                    </div>` : ""}
           </div>
         </div>
@@ -11623,6 +11655,18 @@
     const statusNotes = [];
     if (!unit && opts.ownerSide && st.reserve[opts.ownerSide] === cardId) {
       statusNotes.push("\u63A7\u3048\uFF08\u672A\u51FA\u6483\uFF09");
+      if (opts.ownerSide === opts.localSide && st.phase === "battle") {
+        if (st.turnSide === opts.localSide) {
+          const dests = getDeployDestinations(st, opts.localSide);
+          if (dests.length > 0) {
+            statusNotes.push(`\u51FA\u6483\u53EF\u80FD\uFF08\u6700\u5F8C\u5217\u7A7A\u304D${dests.length}\u30DE\u30B9\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09`);
+          } else {
+            statusNotes.push("\u51FA\u6483\u4E0D\u53EF\uFF08\u81EA\u9663\u6700\u5F8C\u5217\u304C\u6E80\u54E1\uFF09");
+          }
+        } else {
+          statusNotes.push("\u51FA\u6483\u5F85\u6A5F\uFF08\u76F8\u624B\u306E\u624B\u756A\uFF09");
+        }
+      }
     }
     if (unit?.isCurry) statusNotes.push("\u5909\u8EAB\u6E08");
     if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`\u6B21\u306E\u653B\u6483 +${unit.nextAtkBonus}`);
@@ -14910,6 +14954,10 @@
     ui.arcadeActiveMatchStage = cfg;
     ui.arcadeMatchRecorded = false;
     ui.activeStoryEpisodeId = null;
+    ui.challengeRuntime = null;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
@@ -14995,7 +15043,13 @@
     }
   }
   function localSide() {
-    return ui.online.active ? ui.online.localSide : "A";
+    if (ui.online.active) return ui.online.localSide;
+    if (ui.game.mode === "hotseat") {
+      if (ui.game.phase === "draft") return ui.game.pickTurn;
+      if (ui.game.phase === "place") return ui.game.placeTurn ?? "A";
+      if (ui.game.phase === "battle") return ui.game.turnSide;
+    }
+    return "A";
   }
   function remoteSide() {
     return otherSide(localSide());
@@ -15006,6 +15060,9 @@
   function opponentShortLabel() {
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30B2\u30B9\u30C8" : "\u30DB\u30B9\u30C8";
+    }
+    if (ui.game.mode === "hotseat") {
+      return localSide() === "A" ? "2P" : "1P";
     }
     if (isChallengeMode()) return "\u8A70\u5C06\u68CB";
     if (isTutorialDojoMode()) return "\u7A3D\u53E4\u76F8\u624B";
@@ -15018,6 +15075,9 @@
   function opponentFullLabel() {
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30D5\u30EC\u30F3\u30C9\uFF08\u30B2\u30B9\u30C8\uFF09" : "\u30D5\u30EC\u30F3\u30C9\uFF08\u30DB\u30B9\u30C8\uFF09";
+    }
+    if (ui.game.mode === "hotseat") {
+      return localSide() === "A" ? "2P\uFF08\u5F8C\u624B\u5074\uFF09" : "1P\uFF08\u5148\u624B\u5074\uFF09";
     }
     if (isChallengeMode()) return "\u8A70\u5C06\u68CB\uFF08\u9632\u885BCPU\uFF09";
     if (isTutorialDojoMode()) return "\u9053\u5834\u7A3D\u53E4\u76F8\u624B";
@@ -15973,6 +16033,10 @@
     ui.arcadeActiveMatchStage = null;
     ui.arcadeMatchRecorded = false;
     ui.activeStoryEpisodeId = ep.id;
+    ui.challengeRuntime = null;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
     ui.storyArcTab = ep.arc;
     ui.screen = "game";
     ui.tutorialLines = [];
@@ -16221,7 +16285,7 @@
     }
     playEventSounds(next.lastEvents);
     const me = localSide();
-    if (prevPhase === "draft" && next.phase === "place") {
+    if (prevPhase === "draft" && next.phase === "place" || prevPhase === "place" && next.phase === "place" && prevState.placeTurn !== next.placeTurn && next.mode === "hotseat") {
       ui.placeSlots = [null, null, null];
       ui.placeSelectedCardId = next.picks[me][0] ?? null;
       ui.inspectedCardId = next.picks[me][0] ?? null;
@@ -18846,14 +18910,23 @@
       return !p.blockedByCrow && p.target.side === me && p.immediateChasers.length > 0 ? p : null;
     })() : null;
     const deployCells = /* @__PURE__ */ new Set();
+    const deployBlockedCells = /* @__PURE__ */ new Set();
     if (ui.deployMode && st.phase === "battle" && st.turnSide === me && st.reserve[me]) {
       if (isFixedTut) {
         if (tutBattleGuide && tutBattleGuide.step.kind === "DEPLOY") {
           deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
         }
       } else {
-        for (const d of getDeployDestinations(st, me)) {
-          deployCells.add(`${d.x},${d.y}`);
+        const dests = getDeployDestinations(st, me);
+        if (dests.length > 0) {
+          for (const d of dests) {
+            deployCells.add(`${d.x},${d.y}`);
+          }
+        } else {
+          const by = backRow(me);
+          for (let bx = 0; bx < BOARD_W; bx++) {
+            deployBlockedCells.add(`${bx},${by}`);
+          }
         }
       }
     }
@@ -19011,6 +19084,8 @@
             if (isTutTargetBattleCell) classes.push("tut-target-cell");
             cellAction = `data-cell-deploy="${key}"`;
             targetTagHtml = `<span class="cell-target-tag is-deploy">\u51FA\u6483</span>`;
+          } else if (deployBlockedCells.has(key)) {
+            classes.push("hl-deploy-blocked");
           } else if (hl.moveCells.has(key)) {
             classes.push("hl-move");
             if (isInOwnRange) {
@@ -19418,7 +19493,7 @@
       if (ui.deployMode && st.reserve[me]) {
         const resCard = getCard(st.reserve[me]);
         const deployDests = getDeployDestinations(st, me);
-        const hintHtml = deployDests.length > 0 ? `<span class="deck-hint is-deploy">\u9752\u7DD1\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3067\u300C${escapeHtml(resCard.name)}\u300D\u3092\u51FA\u6483\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09</span>` : `<span class="deck-hint is-warn">\u81EA\u9663\u6700\u5F8C\u5217\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u305F\u3081\u51FA\u6483\u4E0D\u53EF</span>`;
+        const hintHtml = deployDests.length > 0 ? `<span class="deck-hint is-deploy">\u9752\u7DD1\u306B\u5149\u308B\u81EA\u9663\u6700\u5F8C\u5217\u30DE\u30B9\uFF08\u7A7A\u304D${deployDests.length}\uFF09\u3092\u30AF\u30EA\u30C3\u30AF\u3067\u300C${escapeHtml(resCard.name)}\u300D\u3092\u51FA\u6483\uFF081\u624B\u756A\u6D88\u8CBB\u30FB\u51FA\u6483\u30BF\u30FC\u30F3\u884C\u52D5\u4E0D\u53EF\uFF09</span>` : `<span class="deck-hint is-warn">\u51FA\u6483\u4E0D\u53EF\uFF1A\u81EA\u9663\u6700\u5F8C\u52173\u30DE\u30B9\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u307E\u3059\uFF08\u99D2\u3092\u52D5\u304B\u3057\u3066\u7A7A\u304D\u30DE\u30B9\u3092\u4F5C\u3063\u3066\u304F\u3060\u3055\u3044\uFF09</span>`;
         return `
         <div class="action-deck">
           ${hintHtml}
@@ -19431,16 +19506,16 @@
       const buttons = [];
       if (isFixedTut) {
         const guide = getTutorialPlayerBattleGuide(st);
-        const guideText = guide ? guide.step.kind === "DEPLOY" ? "\u4E0B\u306E\u5149\u308B\u81EA\u63A7\u3048\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u30BF\u30C3\u30D7\u3057\u3066\u53F3\u7AEF(C5)\u3078\u51FA\u6483" : !u ? `\u5149\u308B\u99D2\uFF08${getCard(guide.step.cardId).name}\uFF09\u3092\u30BF\u30C3\u30D7\u3057\u3066\u304F\u3060\u3055\u3044` : guide.step.kind === "MOVE" ? "\u9752\u7DD1\u306B\u5149\u308B\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3057\u3066\u79FB\u52D5" : "\u6731\u8272\u306B\u5149\u308B\u5BFE\u8C61\uFF08\u307E\u305F\u306F\u99D2\u4E0A\u306E\u767A\u52D5\u30DC\u30BF\u30F3\uFF09\u3092\u30BF\u30C3\u30D7" : "\u5973\u5C06\u306E\u6848\u5185\u306B\u5F93\u3063\u3066\u64CD\u4F5C\u3057\u3066\u304F\u3060\u3055\u3044";
+        const guideText = guide ? guide.step.kind === "DEPLOY" ? "\u5149\u308B\u81EA\u63A7\u3048\u300E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300F\u3092\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u53F3\u7AEF(C5)\u3078\u51FA\u6483" : !u ? `\u5149\u308B\u99D2\uFF08${getCard(guide.step.cardId).name}\uFF09\u3092\u30BF\u30C3\u30D7\u3057\u3066\u304F\u3060\u3055\u3044` : guide.step.kind === "MOVE" ? "\u9752\u7DD1\u306B\u5149\u308B\u30DE\u30B9\u3092\u30BF\u30C3\u30D7\u3057\u3066\u79FB\u52D5" : "\u6731\u8272\u306B\u5149\u308B\u5BFE\u8C61\uFF08\u307E\u305F\u306F\u99D2\u4E0A\u306E\u767A\u52D5\u30DC\u30BF\u30F3\uFF09\u3092\u30BF\u30C3\u30D7" : "\u5973\u5C06\u306E\u6848\u5185\u306B\u5F93\u3063\u3066\u64CD\u4F5C\u3057\u3066\u304F\u3060\u3055\u3044";
         buttons.push(`<span class="deck-hint is-active">${escapeHtml(guideText)}</span>`);
         buttons.push(`<button class="btn btn-compact tut-masked" disabled>\u4F11\u6B62(\u6B8B${2 - st.passes.A})</button>`);
         return `<div class="action-deck">${buttons.join("")}</div>`;
       }
       if (!u) {
         const hasRes = Boolean(st.reserve[me]);
-        buttons.push(
-          `<span class="deck-hint">${hasRes ? "\u76E4\u9762\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF0F\u4E0B\u306E\u63A7\u3048\u67A0\u3067\u51FA\u6483" : "\u81EA\u8ECD\u306E\u99D2\u3092\u30BF\u30C3\u30D7\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09"}</span>`
-        );
+        const deployCount = hasRes ? getDeployDestinations(st, me).length : 0;
+        const idleHint = !hasRes ? "\u81EA\u8ECD\u306E\u99D2\u3092\u30AF\u30EA\u30C3\u30AF\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u6575\u306E\u99D2\u3067\u52B9\u679C\u78BA\u8A8D\uFF09" : deployCount > 0 ? `\u76E4\u9762\u306E\u99D2\u3092\u30AF\u30EA\u30C3\u30AF\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF0F\u5DE6\u306E\u81EA\u8ECD\u756A\u4ED8\uFF08\u63A7\u3048\uFF09\u3067\u51FA\u6483\uFF08\u6700\u5F8C\u5217\u7A7A\u304D${deployCount}\u30DE\u30B9\uFF09` : "\u76E4\u9762\u306E\u99D2\u3092\u30AF\u30EA\u30C3\u30AF\u3067\u79FB\u52D5\u30FB\u767A\u52D5\uFF08\u63A7\u3048\u306F\u6700\u5F8C\u5217\u6E80\u54E1\u306E\u305F\u3081\u51FA\u6483\u4E0D\u53EF\uFF09";
+        buttons.push(`<span class="deck-hint">${idleHint}</span>`);
       } else if (!hl.canActivate) {
         buttons.push(
           `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || "\u767A\u52D5\u4E0D\u53EF")}</span>`
@@ -21647,13 +21722,26 @@
     `;
       return;
     }
-    const canDeploySelf = st.phase === "battle" && st.turnSide === me && st.reserve[me] !== null && (!isChallengeMode() || ui.challengeRuntime?.status === "playing") && (!isTutorialDojoMode() || !ui.tutorialLessonCompleted) && !isTutorialReadingDialogue();
+    const tutGuideForBanzuke = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+    const tutReadingForBanzuke = isFixedTut && isTutorialReadingDialogue();
+    const canDeploySelf = st.phase === "battle" && st.turnSide === me && st.reserve[me] !== null && (!isChallengeMode() || ui.challengeRuntime?.status === "playing") && (!isTutorialDojoMode() || !ui.tutorialLessonCompleted) && (!isFixedTut || !tutReadingForBanzuke && tutGuideForBanzuke?.step.kind === "DEPLOY");
+    const deployBlockedReason = isFixedTut && st.phase === "battle" && st.turnSide === me && !canDeploySelf ? tutReadingForBanzuke ? "\u4F1A\u8A71\u3092\u78BA\u8A8D\u4E2D" : "\u6848\u5185\u624B\u9806\u3092\u512A\u5148" : isChallengeMode() && ui.challengeRuntime?.status !== "playing" || isTutorialDojoMode() && ui.tutorialLessonCompleted ? "\u5BFE\u5C40\u7D42\u4E86" : null;
+    const tutReserveTarget = Boolean(
+      isFixedTut && st.phase === "battle" && st.turnSide === "A" && !tutReadingForBanzuke && tutGuideForBanzuke?.step.kind === "DEPLOY" && !ui.deployMode
+    );
+    const tutReserveMasked = Boolean(
+      isFixedTut && st.phase === "battle" && st.turnSide === "A" && (tutReadingForBanzuke || tutGuideForBanzuke && tutGuideForBanzuke.step.kind !== "DEPLOY")
+    );
     const banzukeOpts = {
       localSide: me,
+      selfLabel: st.mode === "hotseat" ? me === "A" ? "1P" : "2P" : "\u3042\u306A\u305F",
       opponentLabel: opponentShortLabel(),
       selectedUnitUid: ui.selectedUnitUid,
       deployMode: ui.deployMode,
-      canDeploySelf
+      canDeploySelf,
+      deployBlockedReason,
+      tutReserveTarget,
+      tutReserveMasked
     };
     const leftBanzukeHtml = `
     <aside class="pc-left-banzuke" aria-label="\u4E21\u8ECD\u306E\u756A\u4ED8\u30FB\u63A7\u3048\u30FB\u4FB5\u98DF">
@@ -22516,8 +22604,9 @@
         return;
       }
       if (act === "inspect-reserve") {
-        const cid = actionEl.dataset.cardId || null;
-        const rSide = actionEl.dataset.side === "B" ? "B" : "A";
+        const cid = actionEl.dataset.cardId || actionEl.dataset.hoverCard || null;
+        const rawSide = actionEl.dataset.side || actionEl.dataset.reserveSide;
+        const rSide = rawSide === "B" ? "B" : "A";
         if (cid) {
           const alreadyInspected = ui.inspectedReserveSide === rSide && ui.inspectedCardId === cid;
           ui.selectedUnitUid = null;
@@ -22526,6 +22615,9 @@
           ui.inspectedUnitUid = null;
           ui.inspectedCardId = cid;
           ui.inspectedReserveSide = rSide;
+          ui.hoverCardId = null;
+          ui.hoverUnitUid = null;
+          ui.hoverOwnerSide = null;
           ui.animEvents = [];
           sfx.playWoodClack(560, 0.1);
           if (alreadyInspected) {
@@ -22537,7 +22629,10 @@
         }
         return;
       }
-      if (act === "tap-own-reserve") {
+      if (act === "tap-own-reserve" || act === "toggle-deploy") {
+        if (isChallengeMode() && ui.challengeRuntime?.status !== "playing" || isTutorialDojoMode() && ui.tutorialLessonCompleted) {
+          return;
+        }
         if (isEp1TutorialActive()) {
           if (isTutorialReadingDialogue()) {
             advanceTutorialDialogue();
@@ -22547,7 +22642,7 @@
           if (!guide || guide.step.kind !== "DEPLOY") return;
         }
         const me2 = localSide();
-        const cid = actionEl.dataset.cardId || null;
+        const cid = actionEl.dataset.cardId || actionEl.dataset.hoverCard || ui.game.reserve[me2] || null;
         if (cid) {
           clearTransientAnimations();
           ui.animEvents = [];
@@ -22555,11 +22650,15 @@
           ui.inspectedUnitUid = null;
           ui.inspectedCardId = cid;
           ui.inspectedReserveSide = me2;
+          ui.hoverCardId = null;
+          ui.hoverUnitUid = null;
+          ui.hoverOwnerSide = null;
           if (ui.game.phase === "battle" && ui.game.turnSide === me2 && ui.game.reserve[me2] === cid) {
             ui.selectedUnitUid = null;
             ui.nekoRushDest = null;
             ui.deployMode = !ui.deployMode;
-            sfx.playWoodClack(ui.deployMode ? 600 : 480, 0.14);
+            const hasDests = getDeployDestinations(ui.game, me2).length > 0;
+            sfx.playWoodClack(hasDests ? ui.deployMode ? 600 : 480 : 340, 0.14);
           } else {
             ui.deployMode = false;
             sfx.playWoodClack(540, 0.1);
@@ -22894,6 +22993,11 @@
       e.preventDefault();
       const input = el;
       void connectGuestToRoom(input.value);
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && el && el.getAttribute("role") === "button" && el.dataset.action) {
+      e.preventDefault();
+      el.click();
     }
   });
   rootEl.addEventListener("pointerover", (e) => {
@@ -22955,6 +23059,13 @@
   });
   window.addEventListener("keydown", (e) => {
     if (ui.modal !== null) return;
+    if (e.key === "Escape" && ui.screen === "game" && ui.deployMode) {
+      e.preventDefault();
+      ui.deployMode = false;
+      sfx.playWoodClack(460, 0.1);
+      render();
+      return;
+    }
     if (e.key === "Enter" || e.key === " ") {
       if (ui.screen === "story-adv") {
         e.preventDefault();
