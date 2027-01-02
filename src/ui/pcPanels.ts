@@ -53,16 +53,23 @@ function expansionBadgeText(expId: string): string {
 
 export interface PermanentSideBanzukeOptions {
   localSide: Side;
+  selfLabel?: string;
   opponentLabel: string;
   selectedUnitUid: string | null;
   deployMode: boolean;
   canDeploySelf: boolean;
+  /** Explicit reason why own reserve cannot deploy right now (when applicable) */
+  deployBlockedReason?: string | null;
+  /** Ep1 fixed tutorial: highlight own reserve card as current required target */
+  tutReserveTarget?: boolean;
+  /** Ep1 fixed tutorial: dim own reserve card during non-deploy steps */
+  tutReserveMasked?: boolean;
 }
 
 /**
  * Permanent PC left-panel Banzuke for one side (Enemy or Self):
  * Shows picked cards, live HP bars, status badges, open reserve slot (with direct deploy button),
- * and 『連繋マーク』 state at a glance.
+ * deploy eligibility/block reason, and 『連繋マーク』 state at a glance.
  */
 export function renderPermanentSideBanzuke(
   st: GameState,
@@ -74,6 +81,7 @@ export function renderPermanentSideBanzuke(
   const picks = st.picks[side];
   const aliveCount = aliveUnits(st, side).length;
   const reserveId = st.reserve[side];
+  const rosterIds = reserveId && !picks.includes(reserveId) ? [...picks, reserveId] : picks;
   const comboMarkBySide = st.comboState?.[side] ?? null;
   const comboMarkedEnemy =
     comboMarkBySide && comboMarkBySide.targetUids.length > 0
@@ -81,7 +89,8 @@ export function renderPermanentSideBanzuke(
       : undefined;
   const comboBlocked = isComboBlockedForSide(st, side);
 
-  const sideTitle = isSelf ? '自軍番付（あなた）' : `敵軍番付（${opts.opponentLabel}）`;
+  const selfName = opts.selfLabel ?? 'あなた';
+  const sideTitle = isSelf ? `自軍番付（${selfName}）` : `敵軍番付（${opts.opponentLabel}）`;
   const turnBadge =
     st.phase === 'battle' && st.turnSide === side
       ? '<span class="pc-bz-turn-pill">手番中</span>'
@@ -103,7 +112,7 @@ export function renderPermanentSideBanzuke(
 
   // Render picked roster rows (board units + reserve + defeated)
   const usedUids = new Set<string>();
-  const rowsHtml = picks
+  const rowsHtml = rosterIds
     .map((cid) => {
       const c = getCard(cid);
       const unit = st.units.find((u) => u.side === side && u.cardId === cid && !usedUids.has(u.uid));
@@ -119,6 +128,9 @@ export function renderPermanentSideBanzuke(
 
       const tags: string[] = [];
       if (isReserve) tags.push('<span class="pc-bz-tag is-reserve">控え</span>');
+      if (isSelf && isReserve && st.phase === 'battle' && aliveCount === 1) {
+        tags.push('<span class="pc-bz-tag is-danger-warn">⚠残1体・全滅敗北</span>');
+      }
       if (isDead) tags.push('<span class="pc-bz-tag is-dead">破壊</span>');
       if (unit && !isDead) {
         if (unit.isCurry) tags.push('<span class="pc-bz-tag is-curry">変身</span>');
@@ -141,19 +153,68 @@ export function renderPermanentSideBanzuke(
         return `<span class="pc-bz-hp-seg ${filled ? `is-filled is-${hpState}` : 'is-empty'}"></span>`;
       }).join('');
 
-      const canDeployThis = isSelf && isReserve && opts.canDeploySelf;
-      const deployDests = canDeployThis ? getDeployDestinations(st, side) : [];
-      const deployActionAttr = canDeployThis
-        ? `data-action="toggle-deploy" data-reserve-side="${side}"`
-        : unit && !isDead
-          ? `data-hover-uid="${unit.uid}" data-uid="${unit.uid}"`
-          : `data-action="inspect-reserve" data-card-id="${cid}" data-reserve-side="${side}"`;
+      const isSelfReserve = isSelf && isReserve;
+      const isMyBattleTurn = st.phase === 'battle' && st.turnSide === side;
+      const deployDests = isSelfReserve && isMyBattleTurn ? getDeployDestinations(st, side) : [];
+      const canDeployNow = isSelfReserve && opts.canDeploySelf && deployDests.length > 0;
+      const isBackRowFull = isSelfReserve && opts.canDeploySelf && deployDests.length === 0;
+      const hasExplicitBlock = isSelfReserve && !opts.canDeploySelf && Boolean(opts.deployBlockedReason);
+      const isWaitingTurn = isSelfReserve && st.phase === 'battle' && !isMyBattleTurn;
+      const isDeployActive = isSelfReserve && opts.canDeploySelf && opts.deployMode;
+      const isTutTarget = Boolean(isSelfReserve && opts.tutReserveTarget);
+      const isTutMasked = Boolean(isSelfReserve && opts.tutReserveMasked);
+
+      let deployStatusHtml = '';
+      if (isSelfReserve) {
+        if (isDeployActive && canDeployNow) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-deploying">出撃先を選択中（空き${deployDests.length}）</span>`;
+        } else if (isDeployActive && isBackRowFull) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-blocked">出撃不可：最後列満員</span>';
+        } else if (canDeployNow) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-ready">${
+            isTutTarget ? 'ここをクリックで出撃 ▸' : `出撃可（空き${deployDests.length}）▸`
+          }</span>`;
+        } else if (isBackRowFull) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-blocked">出撃不可：最後列満員</span>';
+        } else if (hasExplicitBlock) {
+          deployStatusHtml = `<span class="pc-bz-deploy-cta is-blocked">出撃不可：${esc(opts.deployBlockedReason!)}</span>`;
+        } else if (isWaitingTurn) {
+          deployStatusHtml = '<span class="pc-bz-deploy-cta is-waiting">出撃待機（相手手番）</span>';
+        }
+      }
+
+      const reserveStateAttr = isSelfReserve
+        ? `data-reserve-state="${canDeployNow ? 'ready' : isBackRowFull || hasExplicitBlock ? 'blocked' : 'waiting'}"`
+        : isReserve
+          ? 'data-reserve-state="ready"'
+          : '';
+
+      const actionAttrs = isSelfReserve
+        ? `data-action="tap-own-reserve" data-card-id="${cid}" data-side="${side}" data-reserve-side="${side}"`
+        : isReserve
+          ? `data-action="inspect-reserve" data-card-id="${cid}" data-side="${side}" data-reserve-side="${side}"`
+          : unit && !isDead
+            ? `data-uid="${unit.uid}" data-hover-uid="${unit.uid}"`
+            : `data-action="open-detail" data-card-id="${cid}"`;
+
+      const titleAttr = isSelfReserve
+        ? canDeployNow
+          ? 'クリックで自陣最後列の出撃先を表示（1手番消費・出撃ターン行動不可）'
+          : isBackRowFull
+            ? '自陣最後列がすべて埋まっているため出撃不可（クリックで詳細・理由を表示）'
+            : isWaitingTurn
+              ? '相手の手番中は出撃できません（クリックで能力確認）'
+              : '控えカードの詳細を確認'
+        : isReserve
+          ? 'クリックで敵の控え能力を確認'
+          : '';
 
       return `
-        <div class="pc-bz-card ${c.threat ? 'is-threat' : ''} ${isDead ? 'is-dead' : ''} ${isReserve ? 'is-reserve' : ''} ${isSelected ? 'is-selected' : ''} ${canDeployThis && opts.deployMode ? 'is-deploy-active' : ''}"
+        <div class="pc-bz-card ${c.threat ? 'is-threat' : ''} ${isDead ? 'is-dead' : ''} ${isReserve ? 'is-reserve' : ''} ${isSelected ? 'is-selected' : ''} ${canDeployNow ? 'is-can-deploy' : ''} ${isDeployActive ? 'is-deploy-active' : ''} ${isBackRowFull || hasExplicitBlock ? 'is-deploy-blocked' : ''} ${isTutTarget ? 'tut-target-reserve' : ''} ${isTutMasked ? 'tut-masked' : ''}"
              data-hover-card="${cid}"
-             ${unit && !isDead ? `data-hover-uid="${unit.uid}"` : ''}
-             ${deployActionAttr}
+             ${actionAttrs}
+             ${reserveStateAttr}
+             ${titleAttr ? `title="${esc(titleAttr)}"` : ''}
              role="button"
              tabindex="0">
           <div class="pc-bz-thumb">
@@ -169,20 +230,10 @@ export function renderPermanentSideBanzuke(
               <span class="pc-bz-hp-bar">${hpSegs}</span>
             </div>
             ${
-              tags.length > 0 || canDeployThis
+              tags.length > 0 || deployStatusHtml
                 ? `<div class="pc-bz-tags">
                      ${tags.join('')}
-                     ${
-                       canDeployThis
-                         ? `<span class="pc-bz-deploy-cta">${
-                             opts.deployMode
-                               ? '出撃先を選択中…'
-                               : deployDests.length > 0
-                                 ? 'クリックで出撃 ▸'
-                                 : '最後列満員'
-                           }</span>`
-                         : ''
-                     }
+                     ${deployStatusHtml}
                    </div>`
                 : ''
             }
@@ -276,6 +327,18 @@ export function renderPermanentInspectorPanel(
   const statusNotes: string[] = [];
   if (!unit && opts.ownerSide && st.reserve[opts.ownerSide] === cardId) {
     statusNotes.push('控え（未出撃）');
+    if (opts.ownerSide === opts.localSide && st.phase === 'battle') {
+      if (st.turnSide === opts.localSide) {
+        const dests = getDeployDestinations(st, opts.localSide);
+        if (dests.length > 0) {
+          statusNotes.push(`出撃可能（最後列空き${dests.length}マス・出撃ターン行動不可）`);
+        } else {
+          statusNotes.push('出撃不可（自陣最後列が満員）');
+        }
+      } else {
+        statusNotes.push('出撃待機（相手の手番）');
+      }
+    }
   }
   if (unit?.isCurry) statusNotes.push('変身済');
   if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`次の攻撃 +${unit.nextAtkBonus}`);
