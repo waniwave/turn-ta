@@ -11378,7 +11378,9 @@
     storyFirstClear: false,
     storyClearedEpisodes: [],
     battleSoftGuardSeen: false,
-    arcadeBest: { ...DEFAULT_ARCADE_BEST }
+    arcadeBest: { ...DEFAULT_ARCADE_BEST },
+    tutorialDojoCleared: [],
+    challengeCleared: []
   };
   function loadPersistedSettings() {
     try {
@@ -11387,7 +11389,9 @@
           ...DEFAULT_SETTINGS,
           activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
           storyClearedEpisodes: [],
-          arcadeBest: { ...DEFAULT_ARCADE_BEST }
+          arcadeBest: { ...DEFAULT_ARCADE_BEST },
+          tutorialDojoCleared: [],
+          challengeCleared: []
         };
       }
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -11396,7 +11400,9 @@
           ...DEFAULT_SETTINGS,
           activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
           storyClearedEpisodes: [],
-          arcadeBest: { ...DEFAULT_ARCADE_BEST }
+          arcadeBest: { ...DEFAULT_ARCADE_BEST },
+          tutorialDojoCleared: [],
+          challengeCleared: []
         };
       }
       const parsed = JSON.parse(raw);
@@ -11421,6 +11427,8 @@
       const bestStage = rawArcade && typeof rawArcade.bestStage === "number" && Number.isFinite(rawArcade.bestStage) ? Math.max(bestStreak > 0 ? bestStreak : 0, Math.floor(rawArcade.bestStage)) : bestStreak;
       const bestDate = rawArcade && typeof rawArcade.bestDate === "string" && rawArcade.bestDate.length <= 32 ? rawArcade.bestDate : null;
       const totalRuns = rawArcade && typeof rawArcade.totalRuns === "number" && Number.isFinite(rawArcade.totalRuns) ? Math.max(0, Math.floor(rawArcade.totalRuns)) : 0;
+      const tutorialDojoCleared = Array.isArray(parsed.tutorialDojoCleared) ? [...new Set(parsed.tutorialDojoCleared.filter((s) => typeof s === "string" && s.length <= 40))] : [];
+      const challengeCleared = Array.isArray(parsed.challengeCleared) ? [...new Set(parsed.challengeCleared.filter((s) => typeof s === "string" && s.length <= 40))] : [];
       return {
         muted: typeof parsed.muted === "boolean" ? parsed.muted : DEFAULT_SETTINGS.muted,
         animSpeed: parsed.animSpeed === "fast" ? "fast" : "normal",
@@ -11437,14 +11445,18 @@
           bestStage,
           bestDate,
           totalRuns
-        }
+        },
+        tutorialDojoCleared,
+        challengeCleared
       };
     } catch {
       return {
         ...DEFAULT_SETTINGS,
         activeExpansions: [...DEFAULT_SETTINGS.activeExpansions],
         storyClearedEpisodes: [],
-        arcadeBest: { ...DEFAULT_ARCADE_BEST }
+        arcadeBest: { ...DEFAULT_ARCADE_BEST },
+        tutorialDojoCleared: [],
+        challengeCleared: []
       };
     }
   }
@@ -11455,6 +11467,3003 @@
     } catch {
     }
   }
+
+  // src/ui/pcPanels.ts
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function displayTitle(cardId, isCurry) {
+    return isCurry ? "\u30AB\u30EC\u30FC" : getCard(cardId).name;
+  }
+  function displayArt(cardId, isCurry) {
+    return isCurry ? CURRY_TRANSFORMED_ART : getCard(cardId).artPath;
+  }
+  function expansionBadgeText(expId) {
+    const slot = EXPANSION_SLOTS.find((s) => s.id === expId);
+    if (!slot) return expId;
+    return `${slot.badge}\u30FB${slot.shortName}`;
+  }
+  function renderPermanentSideBanzuke(st, side, opts) {
+    const isSelf = side === opts.localSide;
+    const oppOfSide = otherSide(side);
+    const picks = st.picks[side];
+    const aliveCount = aliveUnits(st, side).length;
+    const reserveId = st.reserve[side];
+    const comboMarkBySide = st.comboState?.[side] ?? null;
+    const comboMarkedEnemy = comboMarkBySide && comboMarkBySide.targetUids.length > 0 ? st.units.find((u) => u.hp > 0 && comboMarkBySide.targetUids.includes(u.uid)) : void 0;
+    const comboBlocked = isComboBlockedForSide(st, side);
+    const sideTitle = isSelf ? "\u81EA\u8ECD\u756A\u4ED8\uFF08\u3042\u306A\u305F\uFF09" : `\u6575\u8ECD\u756A\u4ED8\uFF08${opts.opponentLabel}\uFF09`;
+    const turnBadge = st.phase === "battle" && st.turnSide === side ? '<span class="pc-bz-turn-pill">\u624B\u756A\u4E2D</span>' : "";
+    const comboBannerHtml = comboMarkedEnemy || comboBlocked ? `<div class="pc-bz-combo-row ${comboBlocked ? "is-blocked" : "is-active"}">
+           <span class="pc-bz-combo-label">\u9023\u7E4B</span>
+           <span class="pc-bz-combo-val">${comboBlocked ? "\u5C01\u3058\u4E2D" : comboMarkedEnemy ? `\u6A19\u7684\uFF1A${esc(displayTitle(comboMarkedEnemy.cardId, comboMarkedEnemy.isCurry))}` : "\u306A\u3057"}</span>
+         </div>` : "";
+    const usedUids = /* @__PURE__ */ new Set();
+    const rowsHtml = picks.map((cid) => {
+      const c = getCard(cid);
+      const unit = st.units.find((u) => u.side === side && u.cardId === cid && !usedUids.has(u.uid));
+      if (unit) usedUids.add(unit.uid);
+      const isReserve = !unit && reserveId === cid;
+      const isDead = Boolean(unit && unit.hp <= 0);
+      const isSelected = Boolean(unit && opts.selectedUnitUid === unit.uid);
+      const name = displayTitle(cid, unit?.isCurry);
+      const art = displayArt(cid, unit?.isCurry);
+      const curHp = unit ? Math.max(0, unit.hp) : c.hp;
+      const maxHp = unit ? unit.maxhp : c.hp;
+      const hpState = isDead ? "low" : getHpBarState(curHp, maxHp);
+      const tags = [];
+      if (isReserve) tags.push('<span class="pc-bz-tag is-reserve">\u63A7\u3048</span>');
+      if (isDead) tags.push('<span class="pc-bz-tag is-dead">\u7834\u58CA</span>');
+      if (unit && !isDead) {
+        if (unit.isCurry) tags.push('<span class="pc-bz-tag is-curry">\u5909\u8EAB</span>');
+        if (unit.charged) tags.push('<span class="pc-bz-tag is-charge">\u6E9C\u3081</span>');
+        if (unit.sealed > 0) tags.push('<span class="pc-bz-tag is-debuff">\u5C01\u3058</span>');
+        if ((unit.buffSealed ?? 0) > 0) tags.push('<span class="pc-bz-tag is-debuff">\u7121\u529B</span>');
+        if (unit.moveLock > 0) tags.push('<span class="pc-bz-tag is-debuff">\u7E1B</span>');
+        if ((unit.nextAtkBonus ?? 0) > 0)
+          tags.push(`<span class="pc-bz-tag is-buff">\u653B+${unit.nextAtkBonus}</span>`);
+        if (unit.cardId === "sasaki" && unit.centerCount > 0)
+          tags.push(`<span class="pc-bz-tag is-sasaki">\u4E2D\u592E${unit.centerCount}/3</span>`);
+        if (isComboMarkedTarget(st, oppOfSide, unit.uid))
+          tags.push('<span class="pc-bz-tag is-marked">\u9023\u7E4B\u6A19\u7684</span>');
+        if (isChougouCard(unit.cardId) && !unit.isCurry && isChougouActive(st, unit))
+          tags.push('<span class="pc-bz-tag is-chougou">\u8ABF\u5408\u53EF</span>');
+      }
+      const hpSegs = Array.from({ length: Math.max(1, maxHp) }, (_, i) => {
+        const filled = !isDead && i < curHp;
+        return `<span class="pc-bz-hp-seg ${filled ? `is-filled is-${hpState}` : "is-empty"}"></span>`;
+      }).join("");
+      const canDeployThis = isSelf && isReserve && opts.canDeploySelf;
+      const deployDests = canDeployThis ? getDeployDestinations(st, side) : [];
+      const deployActionAttr = canDeployThis ? `data-action="toggle-deploy" data-reserve-side="${side}"` : unit && !isDead ? `data-hover-uid="${unit.uid}" data-uid="${unit.uid}"` : `data-action="inspect-reserve" data-card-id="${cid}" data-reserve-side="${side}"`;
+      return `
+        <div class="pc-bz-card ${c.threat ? "is-threat" : ""} ${isDead ? "is-dead" : ""} ${isReserve ? "is-reserve" : ""} ${isSelected ? "is-selected" : ""} ${canDeployThis && opts.deployMode ? "is-deploy-active" : ""}"
+             data-hover-card="${cid}"
+             ${unit && !isDead ? `data-hover-uid="${unit.uid}"` : ""}
+             ${deployActionAttr}
+             role="button"
+             tabindex="0">
+          <div class="pc-bz-thumb">
+            <img src="${art}" alt="${esc(name)}">
+          </div>
+          <div class="pc-bz-body">
+            <div class="pc-bz-name-row">
+              <span class="pc-bz-name">${esc(name)}</span>
+              ${renderMoveDotsSVG(c.move, "move-dots pc-bz-dots")}
+            </div>
+            <div class="pc-bz-hp-row">
+              <span class="pc-bz-hp-num is-${hpState}">\u2665${isDead ? 0 : curHp}/${maxHp}</span>
+              <span class="pc-bz-hp-bar">${hpSegs}</span>
+            </div>
+            ${tags.length > 0 || canDeployThis ? `<div class="pc-bz-tags">
+                     ${tags.join("")}
+                     ${canDeployThis ? `<span class="pc-bz-deploy-cta">${opts.deployMode ? "\u51FA\u6483\u5148\u3092\u9078\u629E\u4E2D\u2026" : deployDests.length > 0 ? "\u30AF\u30EA\u30C3\u30AF\u3067\u51FA\u6483 \u25B8" : "\u6700\u5F8C\u5217\u6E80\u54E1"}</span>` : ""}
+                   </div>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+    return `
+    <section class="pc-bz-panel ${isSelf ? "is-self" : "is-enemy"} ${st.phase === "battle" && st.turnSide === side ? "is-active-turn" : ""}">
+      <header class="pc-bz-head">
+        <div class="pc-bz-title-wrap">
+          <span class="pc-bz-hanko ${isSelf ? "is-self" : "is-enemy"}">${isSelf ? "\u81EA\u5206" : "\u76F8\u624B"}</span>
+          <span class="pc-bz-title">${esc(sideTitle)}</span>
+        </div>
+        <div class="pc-bz-meta">
+          ${turnBadge}
+          <span class="pc-bz-count">\u76E4\u9762${aliveCount}${reserveId ? "\uFF0B\u63A71" : ""}</span>
+        </div>
+      </header>
+      ${comboBannerHtml}
+      <div class="pc-bz-list">
+        ${rowsHtml || '<div class="pc-bz-empty">\u307E\u3060\u672D\u304C\u3042\u308A\u307E\u305B\u3093</div>'}
+      </div>
+    </section>
+  `;
+  }
+  function renderPermanentInspectorPanel(st, cardId, unit, opts) {
+    if (!cardId) {
+      return `
+      <div class="pc-inspector-card is-empty">
+        <div class="pc-inspector-placeholder">
+          \u76E4\u9762\u306E\u99D2\u3084\u672D\u306B\u30DE\u30A6\u30B9\u3092\u5408\u308F\u305B\u308B\u3068\u3001\u52B9\u679C\u30FB\u79FB\u52D5\u7BC4\u56F2\u56F3\u30FB\u5C04\u7A0B\u56F3\u304C\u3053\u3053\u306B\u5E38\u6642\u8868\u793A\u3055\u308C\u307E\u3059\u3002
+        </div>
+        ${opts.actionDeckHtml ?? ""}
+      </div>
+    `;
+    }
+    const c = getCard(cardId);
+    const name = displayTitle(cardId, unit?.isCurry);
+    const art = displayArt(cardId, unit?.isCurry);
+    const text = unit?.isCurry ? "\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u6E08\u307F\uFF08\u6700\u5927HP6\uFF0F2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3001\u96A3\u63A5\u306A\u30893\u30C0\u30E1\u30FC\u30B8\uFF09" : c.text;
+    const shape = getPieceShapeForCard(cardId);
+    const moveMeta = MOVE_BADGE_META[c.move];
+    const curHp = unit ? Math.max(0, unit.hp) : c.hp;
+    const maxHp = unit ? unit.maxhp : c.hp;
+    const hpState = unit ? getHpBarState(curHp, maxHp) : "high";
+    const hpBarHtml = Array.from({ length: Math.max(1, maxHp) }, (_, i) => {
+      const filled = i < curHp;
+      return `<span class="ihp-seg ${filled ? `is-filled is-${hpState}` : "is-empty"}"></span>`;
+    }).join("");
+    const previewUnit = unit ?? {
+      uid: "preview",
+      cardId: c.id,
+      side: "A",
+      x: c.id === "uyu" || c.id === "bad_footsies" ? 0 : 1,
+      y: 3,
+      hp: c.hp,
+      maxhp: c.hp,
+      charged: false,
+      sealed: 0,
+      moveLock: 0,
+      centerCount: 0
+    };
+    const rangeGeom = getUnitRangeGeometry(st, previewUnit);
+    const statusNotes = [];
+    if (!unit && opts.ownerSide && st.reserve[opts.ownerSide] === cardId) {
+      statusNotes.push("\u63A7\u3048\uFF08\u672A\u51FA\u6483\uFF09");
+    }
+    if (unit?.isCurry) statusNotes.push("\u5909\u8EAB\u6E08");
+    if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`\u6B21\u306E\u653B\u6483 +${unit.nextAtkBonus}`);
+    if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
+      if (isChougouActive(st, unit)) statusNotes.push("\u8ABF\u5408\u767A\u52D5\u53EF");
+      else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push("\u8ABF\u5408\u5C01\u3058\u4E2D");
+    }
+    if (unit && st.phase === "battle") {
+      const oppOfUnit = otherSide(unit.side);
+      if (isComboMarkedTarget(st, oppOfUnit, unit.uid)) {
+        statusNotes.push(isComboBlockedForSide(st, oppOfUnit) ? "\u9023\u7E4B\u6A19\u7684\uFF08\u5C01\u3058\u4E2D\uFF09" : "\u9023\u7E4B\u6A19\u7684");
+      }
+      if (isComboCard(unit.cardId) && isComboBlockedForSide(st, unit.side)) {
+        statusNotes.push("\u9023\u7E4B\u5C01\u3058\u4E2D");
+      }
+    }
+    if (unit?.charged) statusNotes.push("\u30C1\u30E3\u30FC\u30B8\u4E2D");
+    if (unit && unit.sealed > 0) statusNotes.push("\u52B9\u679C\u5C01\u3058\u4E2D");
+    if (unit && (unit.buffSealed ?? 0) > 0) statusNotes.push("\u5F37\u5316\u30FB\u30D1\u30C3\u30B7\u30D6\u5C01\u3058\u4E2D");
+    if (unit && unit.moveLock > 0) statusNotes.push("\u79FB\u52D5\u4E0D\u53EF");
+    if (unit && unit.cardId === "sasaki" && unit.centerCount > 0) {
+      statusNotes.push(`\u4E2D\u592E\u30AB\u30A6\u30F3\u30C8 ${unit.centerCount}/3`);
+    }
+    const sideTag = opts.ownerSide === opts.localSide ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : opts.ownerSide ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : "";
+    const catTag = c.threat ? '<span class="inspector-tag tag-threat">\u8981\u6CE8\u610F</span>' : c.counters && c.counters.length > 0 ? '<span class="inspector-tag tag-counter">\u5BFE\u7B56</span>' : '<span class="inspector-tag tag-std">\u6A19\u6E96</span>';
+    return `
+    <div class="banzuke-card pc-inspector-card phase-${st.phase} ${c.threat ? "is-threat" : ""} ${opts.isHoverPreview ? "is-hover-preview" : ""}" data-inspector-card-id="${c.id}">
+      <div class="pc-insp-top">
+        <div class="pc-insp-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ""} title="\u30AF\u30EA\u30C3\u30AF\u3067\u3055\u3089\u306B\u62E1\u5927">
+          <img src="${art}" alt="${esc(name)}">
+        </div>
+        <div class="pc-insp-head-col">
+          <div class="pc-insp-badges">
+            ${sideTag}
+            ${catTag}
+            <span class="pc-insp-exp">${esc(expansionBadgeText(c.expansionId))}</span>
+            ${opts.isHoverPreview ? '<span class="pc-insp-hover-pill">\u30DB\u30D0\u30FC\u4E2D</span>' : ""}
+          </div>
+          <h3 class="pc-insp-name">${esc(name)}</h3>
+          <div class="pc-insp-hp-line">
+            <span class="inspector-hp-wrap is-${hpState}">\u2665 HP ${unit ? `${curHp}/${maxHp}` : `${c.hp}`}</span>
+            <span class="inspector-hp-bar is-${hpState}" aria-hidden="true">${hpBarHtml}</span>
+          </div>
+          ${c.role ? `<div class="pc-insp-role">\u5F79\u5272\uFF1A${esc(c.role)}</div>` : ""}
+        </div>
+      </div>
+
+      ${statusNotes.length > 0 ? `<div class="pc-insp-statuses">${statusNotes.map((s) => `<span class="pc-insp-status-chip">${esc(s)}</span>`).join("")}</div>` : ""}
+
+      <div class="pc-insp-effect-box">
+        <div class="pc-insp-section-label">\u52B9\u679C\u30C6\u30AD\u30B9\u30C8</div>
+        <p class="pc-insp-effect-text">${esc(text)}</p>
+      </div>
+
+      <div class="pc-insp-diagrams">
+        <div class="pc-insp-diagram-card">
+          <div class="pc-insp-diagram-head">
+            <span class="pc-insp-diagram-title">\u79FB\u52D5\u7BC4\u56F2</span>
+            <span class="move-tone-pill tone-${moveMeta.tone}">${esc(MOVE_LABEL[c.move])}</span>
+          </div>
+          <div class="pc-insp-diagram-visual inspector-move-box tone-${moveMeta.tone}">
+            ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: "inspector-move-svg" })}
+          </div>
+          <div class="pc-insp-diagram-cap inspector-move-cap">${esc(moveMeta.tag)}</div>
+          <div class="pc-insp-diagram-sub">${esc(MOVE_DETAIL[c.move])}</div>
+        </div>
+
+        <div class="pc-insp-diagram-card">
+          <div class="pc-insp-diagram-head">
+            <span class="pc-insp-diagram-title">\u6280\u306E\u5C04\u7A0B</span>
+            <span class="pc-insp-range-tag">${esc(rangeGeom.shapeLabel)}</span>
+          </div>
+          <div class="pc-insp-diagram-visual">
+            ${renderCardRangePreviewSVG(c.id)}
+          </div>
+          <div class="pc-insp-diagram-sub">${c.id === "ham" ? "\xD7\u5370\uFF08\u8DDD\u96E21\u301C2\uFF09\u306F\u6B7B\u89D2" : "\u4E0A\u5411\u304D\u653B\u6483\u6642\u306E\u57FA\u6E96\u56F3"}</div>
+        </div>
+      </div>
+
+      ${opts.actionDeckHtml ?? ""}
+    </div>
+  `;
+  }
+
+  // src/challenges/engine.ts
+  function buildChallengeState(puzzle) {
+    const s = puzzle.setup;
+    const expansionIds = normalizeExpansionIds(s.expansionIds);
+    const round = Math.max(1, s.round ?? 1);
+    const parity = s.turnParity ?? "first";
+    const turnCount = (round - 1) * 2 + (parity === "second" ? 1 : 0);
+    const battleFirst = parity === "second" ? "B" : "A";
+    const draftFirst = otherSide(battleFirst);
+    const killsToWin = s.killsToWin ?? 3;
+    const units = s.units.map((u) => {
+      const card = getCard(u.cardId);
+      const maxhp = u.maxhp ?? (u.isCurry ? 6 : card.hp);
+      const hp = u.hp ?? maxhp;
+      return {
+        uid: u.uid,
+        cardId: u.cardId,
+        side: u.side,
+        x: u.x,
+        y: u.y,
+        hp,
+        maxhp,
+        charged: Boolean(u.charged),
+        sealed: u.sealed ?? 0,
+        buffSealed: u.buffSealed ?? 0,
+        moveLock: u.moveLock ?? 0,
+        centerCount: u.centerCount ?? 0,
+        isCurry: Boolean(u.isCurry),
+        nextAtkBonus: u.nextAtkBonus ?? 0
+      };
+    });
+    const reserve = {
+      A: s.reserve?.A ?? null,
+      B: s.reserve?.B ?? null
+    };
+    const picksA = [...units.filter((u) => u.side === "A").map((u) => u.cardId)];
+    if (reserve.A) picksA.push(reserve.A);
+    const picksB = [...units.filter((u) => u.side === "B").map((u) => u.cardId)];
+    if (reserve.B) picksB.push(reserve.B);
+    const traps = (s.traps ?? []).map((t, idx) => ({
+      id: `ctrap_${idx + 1}`,
+      x: t.x,
+      y: t.y,
+      side: t.side,
+      kind: t.kind ?? "ori"
+    }));
+    const comboState = {
+      A: s.comboState?.A ? { ...s.comboState.A, targetUids: [...s.comboState.A.targetUids] } : null,
+      B: s.comboState?.B ? { ...s.comboState.B, targetUids: [...s.comboState.B.targetUids] } : null
+    };
+    return {
+      phase: "battle",
+      mode: "cpu",
+      lottery: "competitive",
+      killsToWin,
+      format: STANDARD_FORMAT,
+      expansionIds,
+      initialPool: [.../* @__PURE__ */ new Set([...picksA, ...picksB])],
+      pool: [],
+      picks: { A: picksA, B: picksB },
+      draftFirst,
+      pickTurn: "A",
+      battleFirst,
+      placeTurn: null,
+      reserve,
+      reserves: {
+        A: reserve.A ? [reserve.A] : [],
+        B: reserve.B ? [reserve.B] : []
+      },
+      units,
+      traps,
+      turnSide: "A",
+      round,
+      turnCount,
+      passes: {
+        A: s.passes?.A ?? 2,
+        B: s.passes?.B ?? 2
+      },
+      kills: {
+        A: s.kills?.A ?? 0,
+        B: s.kills?.B ?? 0
+      },
+      winner: null,
+      winReason: null,
+      winDetail: null,
+      log: [`\u3010\u8A70\u5C06\u68CB\u3011${puzzle.title}\uFF08${puzzle.maxPlayerMoves}\u624B\u4EE5\u5185\u306B\u52DD\u5229\u305B\u3088\uFF09`],
+      lastEvents: [],
+      rngState: 12345,
+      nextUid: units.length + 10,
+      comboState,
+      comboBlockedActive: {
+        A: Boolean(s.comboBlockedActive?.A),
+        B: Boolean(s.comboBlockedActive?.B)
+      },
+      comboBlockedNext: {
+        A: Boolean(s.comboBlockedNext?.A),
+        B: Boolean(s.comboBlockedNext?.B)
+      },
+      comboChain: {
+        A: s.comboChain?.A ?? (comboState.A ? 1 : 0),
+        B: s.comboChain?.B ?? (comboState.B ? 1 : 0)
+      },
+      stats: {
+        karaageHits: 0,
+        nekoHits: 0,
+        chougouCount: 0,
+        curryTransformCount: 0,
+        comboCount: 0,
+        comboResetCount: 0,
+        comboCrowBlocks: 0,
+        comboCounterHits: 0
+      }
+    };
+  }
+  function stateHash(st) {
+    const unitsPart = st.units.filter((u) => u.hp > 0).map(
+      (u) => `${u.uid}@${u.x},${u.y}:${u.hp}/${u.maxhp}:${u.charged ? 1 : 0}:${u.sealed}:${u.buffSealed ?? 0}:${u.moveLock}:${u.centerCount}:${u.isCurry ? 1 : 0}:${u.nextAtkBonus ?? 0}`
+    ).sort().join("|");
+    const trapsPart = st.traps.map((t) => `${t.side}${t.kind ?? "o"}@${t.x},${t.y}`).sort().join("|");
+    const cA = st.comboState?.A ? `${st.comboState.A.initiatorUid}>${st.comboState.A.targetUids.join(",")}` : "";
+    const cB = st.comboState?.B ? `${st.comboState.B.initiatorUid}>${st.comboState.B.targetUids.join(",")}` : "";
+    return `${st.turnSide}|r${st.round}|p${st.turnCount & 1}|k${st.kills.A},${st.kills.B}|ps${st.passes.A},${st.passes.B}|rs${st.reserve.A ?? ""},${st.reserve.B ?? ""}|c${cA};${cB}|cb${st.comboBlockedActive?.A ? 1 : 0}${st.comboBlockedActive?.B ? 1 : 0}${st.comboBlockedNext?.A ? 1 : 0}${st.comboBlockedNext?.B ? 1 : 0}|u:${unitsPart}|t:${trapsPart}`;
+  }
+  function orderActionsForAttacker(actions) {
+    const rank = (a) => {
+      if (a.type === "ACTIVE") return 0;
+      if (a.type === "DEPLOY") return 1;
+      if (a.type === "MOVE") return 2;
+      return 3;
+    };
+    return [...actions].sort((a, b) => rank(a) - rank(b));
+  }
+  function orderActionsForDefender(actions) {
+    const rank = (a) => {
+      if (a.type === "DEPLOY") return 0;
+      if (a.type === "ACTIVE") return 1;
+      if (a.type === "MOVE") return 2;
+      return 3;
+    };
+    return [...actions].sort((a, b) => rank(a) - rank(b));
+  }
+  function canForceWinWithin(state, remainingPlayerMoves, memo, counter) {
+    if (state.winner === "A") return true;
+    if (state.phase === "end") return false;
+    if (remainingPlayerMoves <= 0) return false;
+    if (counter.nodes >= counter.maxNodes) return false;
+    const key = `${remainingPlayerMoves}|${stateHash(state)}`;
+    const cached = memo.get(key);
+    if (cached !== void 0) return cached;
+    counter.nodes++;
+    if (state.turnSide === "A") {
+      const actions = orderActionsForAttacker(getAllActions(state, "A"));
+      for (const act of actions) {
+        const next = reduceGame(state, act);
+        if (next.winner === "A") {
+          memo.set(key, true);
+          return true;
+        }
+        if (next.phase === "end") continue;
+        if (remainingPlayerMoves - 1 <= 0) continue;
+        if (canForceWinWithin(next, remainingPlayerMoves - 1, memo, counter)) {
+          memo.set(key, true);
+          return true;
+        }
+      }
+      memo.set(key, false);
+      return false;
+    } else {
+      const actions = orderActionsForDefender(getAllActions(state, "B"));
+      if (actions.length === 0) {
+        memo.set(key, false);
+        return false;
+      }
+      for (const act of actions) {
+        const next = reduceGame(state, act);
+        if (next.winner === "A") continue;
+        if (next.phase === "end") {
+          memo.set(key, false);
+          return false;
+        }
+        if (!canForceWinWithin(next, remainingPlayerMoves, memo, counter)) {
+          memo.set(key, false);
+          return false;
+        }
+      }
+      memo.set(key, true);
+      return true;
+    }
+  }
+  function findWinningActions(state, maxPlayerMoves, maxNodes = 4e4) {
+    const all = getAllActions(state, "A");
+    if (state.phase !== "battle" || state.turnSide !== "A" || maxPlayerMoves <= 0) {
+      return { winning: [], all, nodes: 0 };
+    }
+    const memo = /* @__PURE__ */ new Map();
+    const counter = { nodes: 0, maxNodes };
+    const winning = [];
+    for (const act of all) {
+      const next = reduceGame(state, act);
+      if (next.winner === "A") {
+        winning.push(act);
+        continue;
+      }
+      if (next.phase === "end" || maxPlayerMoves - 1 <= 0) continue;
+      if (canForceWinWithin(next, maxPlayerMoves - 1, memo, counter)) {
+        winning.push(act);
+      }
+    }
+    return { winning, all, nodes: counter.nodes };
+  }
+  function chooseChallengeDefenderAction(state, remainingPlayerMoves, maxNodes = 15e3) {
+    const actions = getAllActions(state, "B");
+    if (actions.length <= 1) {
+      return actions[0] ?? { type: "PASS", forced: true, label: "\u5F37\u5236\u30D1\u30B9" };
+    }
+    const memo = /* @__PURE__ */ new Map();
+    const counter = { nodes: 0, maxNodes };
+    let bestAct = actions[0];
+    let bestScore = -Infinity;
+    for (const act of actions) {
+      const next = reduceGame(state, act);
+      let score = 0;
+      if (next.winner === "B") {
+        score = 1e6;
+      } else if (next.winner === "draw") {
+        score = 9e5;
+      } else if (next.winner === "A") {
+        score = -1e6;
+      } else {
+        let aMateDepth = null;
+        for (let d = 1; d <= remainingPlayerMoves; d++) {
+          if (canForceWinWithin(next, d, memo, counter)) {
+            aMateDepth = d;
+            break;
+          }
+        }
+        if (aMateDepth === null) {
+          score = 5e5;
+        } else {
+          score = aMateDepth * 1e4;
+        }
+        const bUnits = aliveUnits(next, "B");
+        const aUnits = aliveUnits(next, "A");
+        const bHp = bUnits.reduce((s, u) => s + u.hp, 0);
+        const aHp = aUnits.reduce((s, u) => s + u.hp, 0);
+        score += bUnits.length * 100 + bHp * 15 - aUnits.length * 100 - aHp * 10;
+        if (act.type === "PASS") score -= 5;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestAct = act;
+      }
+    }
+    return bestAct;
+  }
+
+  // src/data/tutorialDojo.ts
+  var TUTORIAL_LESSONS = [
+    {
+      id: "draft",
+      order: 1,
+      title: "\u30C9\u30E9\u30D5\u30C8\u306E\u6975\u610F",
+      badge: "\u7B2C1\u8AB2",
+      category: "\u57FA\u672C\u30EB\u30FC\u30EB",
+      summary: "\u5171\u6709\u30D7\u30FC\u30EB9\u679A\u304B\u3089\u4EA4\u4E92\u306B3\u679A\u305A\u3064\u7372\u5F97\u3002\u76F8\u624B\u306E\u8981\u6CE8\u610F\u672D\u3092\u898B\u3066\u5BFE\u7B56\u672D\u3092\u53D6\u308D\u3046\u3002",
+      keyPoints: [
+        "\u5171\u6709\u30D7\u30FC\u30EB9\u679A\u306F\u4E21\u8ECD\u5171\u901A\u30FB\u5B8C\u5168\u516C\u958B\u3002\u76F8\u624B\u306E\u30D4\u30C3\u30AF\u306F\u592A\u3044\u6731\u67A0\u3068\u300C\u76F8\u624B\u300D\u30CF\u30F3\u30B3\u3067\u8868\u793A\u3055\u308C\u308B\u3002",
+        "\u30C9\u30E9\u30D5\u30C8\u5148\u624B\u306F\u30D0\u30C8\u30EB\u5F8C\u653B\u3001\u30C9\u30E9\u30D5\u30C8\u5F8C\u624B\u306F\u30D0\u30C8\u30EB\u5148\u653B\uFF08\u914D\u7F6E\u5F8C\u51FA\u3057\uFF09\u306B\u306A\u308B\u3002",
+        "\u7AF6\u6280\u62BD\u9078\u3067\u306F\u8981\u6CE8\u610F\u672D\u306F\u6700\u59272\u679A\u307E\u3067\u3001\u5BFE\u5FDC\u3059\u308B\u5BFE\u7B56\u672D\u304C\u5FC5\u305A\u30D7\u30FC\u30EB\u306B\u542B\u307E\u308C\u308B\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u76F8\u624B\u304C\u6731\u8272\u306E\u8981\u6CE8\u610F\u672D\u300E\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300F\u3092\u5148\u53D6\u308A\u3044\u305F\u3057\u307E\u3057\u305F\u3002\u30D7\u30FC\u30EB\u306E\u4E2D\u304B\u3089\u3001\u751F\u30CF\u30FC\u30E0\u3092\u5F15\u304D\u5BC4\u305B\u3089\u308C\u308B\u5BFE\u7B56\u672D\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u9078\u3093\u3067\u7372\u5F97\u3057\u3066\u307F\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u30D7\u30FC\u30EB\u304B\u3089\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u7372\u5F97\u3059\u308B\uFF08\u4ED6\u306E\u672D\u3067\u3082\u5B66\u7FD2\u53EF\uFF09",
+      successText: "\u898B\u4E8B\u3067\u3059\uFF01\u76F8\u624B\u306E\u30D4\u30C3\u30AF\u3092\u898B\u3066\u5BFE\u7B56\u672D\u3092\u9078\u3076\u306E\u304C\u30C9\u30E9\u30D5\u30C8\u306E\u8981\u3002\u30DB\u30D0\u30FC\u3067\u53F3\u30D1\u30CD\u30EB\u306E\u52B9\u679C\u30FB\u79FB\u52D5\u7BC4\u56F2\u30FB\u5C04\u7A0B\u3092\u3044\u3064\u3067\u3082\u78BA\u8A8D\u3067\u304D\u307E\u3059\u3002",
+      hintText: "\u30D7\u30FC\u30EB\u306B\u3042\u308B\u300E\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300F\u3092\u30AF\u30EA\u30C3\u30AF\u3057\u3001\u53F3\u4E0B\u306E\u300C\u3053\u306E\u672D\u3092\u53D6\u308B\u300D\u3092\u62BC\u3057\u307E\u3057\u3087\u3046\u3002",
+      buildState: () => {
+        const base = createInitialState({
+          mode: "cpu",
+          expansionIds: ["exp01"],
+          fixedPool: ["ham", "wani", "sokudo", "kisei", "celebu", "dangan", "nafuda", "karaage", "neko"],
+          battleFirst: "A",
+          seed: 101
+        });
+        return {
+          ...base,
+          pool: base.pool.filter((id) => id !== "ham"),
+          picks: { A: [], B: ["ham"] },
+          pickTurn: "A",
+          log: ["\u3010\u8B1B\u5EA71\uFF1A\u30C9\u30E9\u30D5\u30C8\u3011\u76F8\u624B\u304C\u300C\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300D\u3092\u7372\u5F97\u3002\u5BFE\u7B56\u672D\u3092\u9078\u307C\u3046\uFF01"]
+        };
+      },
+      isCompleted: (nextState, lastAction) => lastAction.type === "DRAFT_PICK" && nextState.picks.A.length >= 1
+    },
+    {
+      id: "place",
+      order: 2,
+      title: "\u521D\u671F\u914D\u7F6E\u3068\u5B8C\u5168\u516C\u958B\u306E\u63A7\u3048",
+      badge: "\u7B2C2\u8AB2",
+      category: "\u57FA\u672C\u30EB\u30FC\u30EB",
+      summary: "\u9078\u3093\u30603\u679A\u306E\u3046\u30612\u4F53\u3092\u81EA\u9663\u6700\u5F8C\u5217\u3078\u914D\u7F6E\u3057\u3001\u6B8B\u308A1\u4F53\u3092\u300C\u63A7\u3048\u300D\u306B\u6E29\u5B58\u3057\u3088\u3046\u3002",
+      keyPoints: [
+        "\u521D\u671F\u914D\u7F6E\u306F\u81EA\u9663\u6700\u5F8C\u5217\u306E3\u30DE\u30B9\u306E\u307F\u3002\u9078\u3093\u30603\u4F53\u306E\u3046\u30612\u4F53\u3060\u3051\u3092\u76E4\u9762\u306B\u51FA\u3059\u3002",
+        "\u76E4\u9762\u306B\u51FA\u3055\u306A\u304B\u3063\u305F1\u4F53\u306F\u5B8C\u5168\u516C\u958B\u306E\u300C\u63A7\u3048\u300D\u3068\u306A\u308A\u3001\u8A66\u5408\u4E2D\u306B1\u624B\u756A\u4F7F\u3063\u3066\u51FA\u6483\u3067\u304D\u308B\u3002",
+        "\u30D0\u30C8\u30EB\u5148\u653B\u306F\u76F8\u624B\u306E\u914D\u7F6E\u3092\u898B\u3066\u304B\u3089\u5F8C\u51FA\u3057\u3067\u914D\u7F6E\u3067\u304D\u308B\u305F\u3081\u3001\u6709\u5229\u306A\u7E26\u5217\u306B\u5408\u308F\u305B\u3088\u3046\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u76F8\u624B\u306F\u3059\u3067\u306B2\u4F53\u3092\u914D\u7F6E\u3057\u30011\u4F53\u3092\u63A7\u3048\u306B\u56DE\u3057\u307E\u3057\u305F\u3002\u304A\u624B\u5143\u306E3\u679A\u304B\u30892\u4F53\u3092\u6700\u5F8C\u5217\uFF08A5\u301CC5\uFF09\u3078\u914D\u7F6E\u3057\u3001\u914D\u7F6E\u5B8C\u4E86\u3092\u62BC\u3057\u3066\u307F\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u81EA\u9663\u6700\u5F8C\u5217\u306B2\u4F53\u3092\u914D\u7F6E\u3057\u3066\u300C\u914D\u7F6E\u5B8C\u4E86\u300D\u3092\u62BC\u3059",
+      successText: "\u914D\u7F6E\u5B8C\u4E86\u3067\u3059\uFF01\u6B8B\u3063\u305F1\u4F53\u306F\u5DE6\u306E\u81EA\u8ECD\u756A\u4ED8\u30D1\u30CD\u30EB\u306B\u300C\u63A7\u3048\u300D\u3068\u3057\u3066\u5F85\u6A5F\u3057\u3001\u597D\u304D\u306A\u30BF\u30A4\u30DF\u30F3\u30B0\u3067\u51FA\u6483\u3067\u304D\u307E\u3059\u3002",
+      hintText: "\u4E0B\u306E\u30C8\u30EC\u30A4\u304B\u3089\u672D\u30922\u679A\u9078\u3093\u3067\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u306B\u7F6E\u304D\u3001\u300C\u914D\u7F6E\u5B8C\u4E86\u300D\u3092\u62BC\u3057\u307E\u3059\uFF08\u300C\u304A\u307E\u304B\u305B\u300D\u3082\u53EF\uFF09\u3002",
+      buildState: () => {
+        const base = createInitialState({
+          mode: "cpu",
+          expansionIds: ["exp01"],
+          fixedPool: ["ham", "wani", "sokudo", "kisei", "celebu", "dangan", "nafuda", "karaage", "neko"],
+          battleFirst: "A",
+          seed: 102
+        });
+        return {
+          ...base,
+          phase: "place",
+          pool: [],
+          picks: { A: ["wani", "celebu", "dangan"], B: ["ham", "sokudo", "nafuda"] },
+          placeTurn: "A",
+          reserve: { A: null, B: "nafuda" },
+          reserves: { A: [], B: ["nafuda"] },
+          units: [
+            {
+              uid: "b1",
+              cardId: "ham",
+              side: "B",
+              x: 0,
+              y: 0,
+              hp: 4,
+              maxhp: 4,
+              charged: false,
+              sealed: 0,
+              moveLock: 0,
+              centerCount: 0
+            },
+            {
+              uid: "b2",
+              cardId: "sokudo",
+              side: "B",
+              x: 1,
+              y: 0,
+              hp: 3,
+              maxhp: 3,
+              charged: false,
+              sealed: 0,
+              moveLock: 0,
+              centerCount: 0
+            }
+          ],
+          log: ["\u3010\u8B1B\u5EA72\uFF1A\u521D\u671F\u914D\u7F6E\u30113\u679A\u306E\u3046\u30612\u4F53\u3092\u6700\u5F8C\u5217\u306B\u914D\u7F6E\u3057\u3088\u3046\uFF08\u6B8B\u308A1\u4F53\u306F\u63A7\u3048\uFF09"]
+        };
+      },
+      isCompleted: (nextState, lastAction) => lastAction.type === "COMMIT_PLACEMENT" && nextState.phase === "battle"
+    },
+    {
+      id: "reserve",
+      order: 3,
+      title: "\u63A7\u3048\u51FA\u6483\u306E\u30BF\u30A4\u30DF\u30F3\u30B0",
+      badge: "\u7B2C3\u8AB2",
+      category: "\u57FA\u672C\u30EB\u30FC\u30EB",
+      summary: "\u63A7\u3048\u3092\u6B8B\u3057\u305F\u307E\u307E\u76E4\u9762\u304C\u5168\u6EC5\u3059\u308B\u3068\u5373\u6557\u5317\uFF01\u65E9\u3081\u306E\u51FA\u6483\u3067\u6226\u7DDA\u3092\u7E4B\u3054\u3046\u3002",
+      keyPoints: [
+        "\u81EA\u5206\u306E\u624B\u756A\u306B1\u624B\u756A\u6D88\u8CBB\u3057\u3066\u3001\u63A7\u3048\u3092\u81EA\u9663\u6700\u5F8C\u5217\u306E\u7A7A\u304D\u30DE\u30B9\u3078\u51FA\u6483\u3067\u304D\u308B\uFF08\u51FA\u6483\u30BF\u30FC\u30F3\u306F\u884C\u52D5\u4E0D\u53EF\uFF09\u3002",
+        "\u63A7\u3048\u3092\u6B8B\u3057\u305F\u307E\u307E\u76E4\u9762\u306E\u99D2\u304C\u5168\u6EC5\u3059\u308B\u3068\u3001\u305D\u306E\u5834\u3067\u6557\u5317\u3068\u306A\u308B\u91CD\u8981\u30EB\u30FC\u30EB\u306B\u6CE8\u610F\uFF01",
+        "\u6700\u5F8C\u52173\u30DE\u30B9\u304C\u3059\u3079\u3066\u57CB\u307E\u3063\u3066\u3044\u308B\u5834\u5408\u306F\u51FA\u6483\u4E0D\u53EF\u3002\u4FB5\u98DF\u767A\u751F\u4E2D\u3067\u3082\u51FA\u6483\u81EA\u4F53\u306F\u53EF\u80FD\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u76E4\u9762\u306E\u30C9\u30AF\u30BF\u30FC\u30E0\u306F\u6B8B\u308AHP1\u3002\u6B21\u306E\u6575\u624B\u756A\u3067\u5012\u3055\u308C\u308B\u3068\u63A7\u3048\u304C\u6B8B\u3063\u3066\u3044\u3066\u3082\u5168\u6EC5\u8CA0\u3051\u306B\u306A\u308A\u307E\u3059\uFF01\u3044\u307E\u63A7\u3048\u306E\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F\u3092\u6700\u5F8C\u5217\u306B\u51FA\u6483\u3055\u305B\u3001\u6B21\u306E\u624B\u756A\u3067\u53CD\u6483\u3057\u3066\u52DD\u5229\u3057\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u63A7\u3048\u306E\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F\u3092\u51FA\u6483\u3055\u305B\u3001\u6575\u3092\u6483\u7834\u3057\u3066\u52DD\u5229\u3059\u308B",
+      successText: "\u304A\u898B\u4E8B\uFF01\u63A7\u3048\u3092\u9069\u5207\u306A\u30BF\u30A4\u30DF\u30F3\u30B0\u3067\u76E4\u9762\u306B\u51FA\u3059\u3053\u3068\u3067\u3001\u5168\u6EC5\u6557\u5317\u3092\u9632\u304E\u3064\u3064\u53CD\u6483\u306E\u5207\u308A\u672D\u306B\u3067\u304D\u307E\u3059\u3002",
+      hintText: "\u5DE6\u306E\u81EA\u8ECD\u30D1\u30CD\u30EB\uFF08\u307E\u305F\u306F\u76E4\u9762\u4E0B\uFF09\u306E\u63A7\u3048\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F\u3092\u30AF\u30EA\u30C3\u30AF\u2192\u9752\u7DD1\u306E\u6700\u5F8C\u5217\u30DE\u30B9\u3078\u51FA\u6483\u2192\u6B21\u624B\u756A\u3067\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\uFF01",
+      buildState: () => buildChallengeState({
+        id: "tut-reserve",
+        packId: "exp01",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp01"],
+        title: "\u8B1B\u5EA73\uFF1A\u63A7\u3048\u51FA\u6483",
+        difficulty: "novice",
+        theme: "\u63A7\u3048\u51FA\u6483",
+        maxPlayerMoves: 2,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp01"],
+          reserve: { A: "kisei", B: null },
+          units: [
+            { uid: "a1", cardId: "doctor", side: "A", x: 1, y: 3, hp: 1 },
+            { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 2, hp: 2 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A"
+    },
+    {
+      id: "erosion",
+      order: 4,
+      title: "\u4FB5\u98DF\u30DA\u30CA\u30EB\u30C6\u30A3\u3068\u62BC\u3057\u51FA\u3057",
+      badge: "\u7B2C4\u8AB2",
+      category: "\u5B9F\u6226\u6226\u8853",
+      summary: "\u7B2C12\u5DE1\u304B\u3089\u76E4\u9762\u304C\u5916\u5074\u304B\u3089\u6BB5\u968E\u7684\u306B\u4FB5\u98DF\uFF01\u62BC\u3057\u51FA\u3057\u3067\u6575\u3092\u4FB5\u98DF\u30DE\u30B9\u3078\u9001\u308A\u8FBC\u3082\u3046\u3002",
+      keyPoints: [
+        "\u7B2C12\u5DE1\uFF1A\u6700\u5F8C\u5217\u306B\u4FB5\u98DF-1 \u2192 \u7B2C14\u5DE1\uFF1A2\u5217\u76EE\u307E\u3067\u4FB5\u98DF-1 \u2192 \u7B2C16\u5DE1\uFF1A\u5168\u30DE\u30B9\u4FB5\u98DF-1 \u2192 \u7B2C18\u5DE1\uFF1A\u5168\u30DE\u30B9\u4FB5\u98DF-2\u3002",
+        "\u4FB5\u98DF\u30C0\u30E1\u30FC\u30B8\u306F\u6BCE\u5DE1\u7D42\u4E86\u6642\uFF08\u5F8C\u653B\u306E\u624B\u756A\u7D42\u4E86\u6642\uFF09\u306B\u4E21\u8ECD\u540C\u6642\u306B\u5165\u308B\u3002\u5BBF\u306E\u7D50\u754C\u3067\u306F\u9632\u3052\u306A\u3044\u3002",
+        "\u62BC\u3057\u51FA\u3057\u30FB\u5F15\u304D\u5BC4\u305B\u30FB\u4F4D\u7F6E\u5165\u308C\u66FF\u3048\u3067\u76F8\u624B\u3092\u4FB5\u98DF\u30DE\u30B9\u3078\u62BC\u3057\u8FBC\u3080\u306E\u306F\u5F37\u529B\u306A\u52DD\u3061\u7B4B\uFF01"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u305F\u3060\u3044\u307E\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\u3002\u3053\u306E\u624B\u756A\u304C\u7D42\u308F\u308B\u3068\u6700\u5F8C\u5217\u306B\u300E\u4FB5\u98DF-1\u300F\u304C\u5165\u308A\u307E\u3059\u3002\u76EE\u306E\u524D\u306EHP2\u306E\u6575\u3092\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u30671\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u3057\u3001\u6700\u5F8C\u5217\u306E\u4FB5\u98DF\u3067\u4ED5\u7559\u3081\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u300E\u30BF\u30FC\u30DE\u30FC\u300F\u306E\u6280\u3067\u6575\u3092\u6700\u5F8C\u5217(y=0)\u3078\u62BC\u3057\u51FA\u3057\u3001\u4FB5\u98DF\u3067\u52DD\u5229\u3059\u308B",
+      successText: "\u5B8C\u74A7\u3067\u3059\uFF01\u5DE6\u30D1\u30CD\u30EB\u306E\u4FB5\u98DF\u30B2\u30FC\u30B8\u3067\u6B21\u306E\u4FB5\u98DF\u6BB5\u968E\u3068\u6B8B\u308A\u5DE1\u6570\u3092\u5E38\u306B\u628A\u63E1\u3057\u3001\u4F4D\u7F6E\u5E72\u6E09\u3092\u6D3B\u304B\u3057\u307E\u3057\u3087\u3046\u3002",
+      hintText: "\u300E\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC\u300F\u3092\u9078\u3073\u3001\u300C\u6280\u300D\u3067\u6B63\u9762\u306E\u6575\u3092\u653B\u6483\uFF0B\u62BC\u3057\u51FA\u3057\u3057\u307E\u3057\u3087\u3046\u3002",
+      buildState: () => buildChallengeState({
+        id: "tut-erosion",
+        packId: "exp01",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp01"],
+        title: "\u8B1B\u5EA74\uFF1A\u4FB5\u98DF",
+        difficulty: "novice",
+        theme: "\u4FB5\u98DF\u6C7A\u7740",
+        maxPlayerMoves: 1,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp01"],
+          round: 12,
+          turnParity: "second",
+          units: [
+            { uid: "a1", cardId: "celebu", side: "A", x: 1, y: 2, hp: 5 },
+            { uid: "b1", cardId: "kisei", side: "B", x: 1, y: 1, hp: 2 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A"
+    },
+    {
+      id: "threats",
+      order: 5,
+      title: "\u8981\u6CE8\u610F\u3068\u5BFE\u7B56\u672D\u306E\u5207\u308A\u672D",
+      badge: "\u7B2C5\u8AB2",
+      category: "\u5B9F\u6226\u6226\u8853",
+      summary: "\u9AD8HP\u306E\u8981\u6CE8\u610F\u672D\u300C\u30DE\u30FC\u30D7\u300D\u306B\u5BFE\u3057\u3066\u3001\u5BFE\u7B56\u672D\u300C\u76F8\u5F53\u8001\u300D\u306EHP6\u4EE5\u4E0A\u7279\u52B94\u30C0\u30E1\u30FC\u30B8\u3092\u6C7A\u3081\u3088\u3046\u3002",
+      keyPoints: [
+        "\u6731\u8272\u5730\u306E\u300C\u8981\u6CE8\u610F\u30AB\u30FC\u30C9\u300D\u306F\u5F37\u529B\u3060\u304C\u3001\u5FC5\u305A\u5F31\u70B9\u3068\u5BFE\u5FDC\u3059\u308B\u300C\u5BFE\u7B56\u30AB\u30FC\u30C9\u300D\u304C\u5B58\u5728\u3059\u308B\u3002",
+        "\u300C\u76F8\u5F53\u8001\u300D\u306F\u73FE\u5728HP6\u4EE5\u4E0A\u306E\u6575\u306B4\u30C0\u30E1\u30FC\u30B8\uFF01\u5148\u306B\u524A\u3063\u3066HP5\u4EE5\u4E0B\u306B\u3059\u308B\u30682\u30C0\u30E1\u30FC\u30B8\u306B\u4E0B\u304C\u308B\u306E\u3067\u9806\u756A\u304C\u91CD\u8981\u3002",
+        "\u6575\u99D2\u3092\u30AF\u30EA\u30C3\u30AF\u3059\u308B\u3068\u3001\u76F8\u624B\u306E\u653B\u6483\u7BC4\u56F2\u30FB\u79FB\u52D5\u7BC4\u56F2\uFF08\u8105\u5A01\u7BC4\u56F2\uFF09\u3092\u76E4\u9762\u4E0A\u3067\u78BA\u8A8D\u3067\u304D\u308B\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u76EE\u306E\u524D\u306BHP6\u306E\u8981\u6CE8\u610F\u672D\u300E\u30DE\u30FC\u30D7\u300F\u304C\u7ACB\u3061\u306F\u3060\u304B\u3063\u3066\u3044\u307E\u3059\u3002\u5148\u306B\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F\u3067\u524A\u308B\u3068\u76F8\u5F53\u8001\u306EHP6\u7279\u52B9\u304C\u6D88\u3048\u3066\u3057\u307E\u3044\u307E\u3059\u3002\u307E\u305A\u306F\u300E\u76F8\u5F53\u8001\u300F\u30674\u30C0\u30E1\u30FC\u30B8\u3092\u53E9\u304D\u8FBC\u307F\u3001\u6B21\u624B\u3067\u4ED5\u7559\u3081\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u300E\u76F8\u5F53\u8001\u300F\u306E\u7279\u52B9(4\u30C0\u30E1)\u2192\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F(2\u30C0\u30E1)\u306E\u9806\u3067\u30DE\u30FC\u30D7\u3092\u6483\u7834\u3059\u308B",
+      successText: "\u7D20\u6674\u3089\u3057\u3044\u624B\u9806\u3067\u3059\uFF01\u30C0\u30E1\u30FC\u30B8\u4E88\u6E2C\u30D0\u30C3\u30B8\u3092\u898B\u308C\u3070\u7279\u52B9\u3084\u8EFD\u6E1B\u306E\u6709\u7121\u304C\u4E00\u76EE\u3067\u308F\u304B\u308A\u307E\u3059\u3002",
+      hintText: "1\u624B\u76EE\u306F\u6B63\u9762\u306E\u300E\u76F8\u5F53\u8001\u300F\u30674\u30C0\u30E1\u30FC\u30B8\u30012\u624B\u76EE\u306B\u300E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300F\u3067\u6B8B\u308AHP2\u3092\u524A\u308A\u5207\u308A\u307E\u3057\u3087\u3046\u3002",
+      buildState: () => buildChallengeState({
+        id: "tut-threats",
+        packId: "exp01",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp01"],
+        title: "\u8B1B\u5EA75\uFF1A\u8981\u6CE8\u610F\u3068\u5BFE\u7B56",
+        difficulty: "beginner",
+        theme: "\u8981\u6CE8\u610F\u6483\u7834",
+        maxPlayerMoves: 2,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp01"],
+          units: [
+            { uid: "a1", cardId: "soutou", side: "A", x: 1, y: 2, hp: 3 },
+            { uid: "a2", cardId: "kisei", side: "A", x: 1, y: 3, hp: 4 },
+            { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6, moveLock: 2 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A"
+    },
+    {
+      id: "chougou",
+      order: 6,
+      title: "\u8ABF\u5408\u3068\u30AB\u30EC\u30FC\u5909\u8EAB\uFF08\u7B2C2\u5F3E\uFF09",
+      badge: "\u7B2C6\u8AB2",
+      category: "\u30A8\u30AD\u30B9\u30D1\u30F3\u30B7\u30E7\u30F3",
+      summary: "\u5473\u65B9\u3068\u4E0A\u4E0B\u5DE6\u53F3\u306B\u96A3\u63A5\u3057\u3066\u6280\u3092\u4F7F\u3046\u3068\u300E\u8ABF\u5408\u300F\u304C\u767A\u52D5\uFF01\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u3092\u300E\u30AB\u30EC\u30FC\u300F\u3078\u5909\u8EAB\u3055\u305B\u3088\u3046\u3002",
+      keyPoints: [
+        "\u300E\u8ABF\u5408\u300F\uFF1A\u4ED6\u306E\u5473\u65B9\u3068\u4E0A\u4E0B\u5DE6\u53F3\u306B\u96A3\u63A5\u3057\u305F\u72B6\u614B\u3067\u30A2\u30AF\u30C6\u30A3\u30D6\u52B9\u679C\u3092\u4F7F\u3046\u3068\u5F37\u529B\u306A\u8FFD\u52A0\u52B9\u679C\u304C\u767A\u52D5\u3002",
+        "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u306F\u5473\u65B9\u96A3\u63A5\u3067\u300E\u30AB\u30EC\u30FC\u300F\uFF08\u6700\u5927HP6\u30FB\u5C04\u7A0B2\u30672\u30C0\u30E1\uFF0F\u96A3\u63A53\u30C0\u30E1\uFF09\u306B\u5909\u8EAB\uFF01\u96A3\u304C\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306A\u3089HP6\u5168\u56DE\u5FA9\u3002",
+        "\u5BFE\u7B56\u672D\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\u3068\u96A3\u63A5\u3057\u3066\u3044\u308B\u6575\u306F\u8ABF\u5408\u3067\u304D\u306A\u3044\u306E\u3067\u9663\u5F62\u5D29\u3057\u306B\u6CE8\u610F\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u7B2C2\u5F3E\u30AB\u30EC\u30FC\u7DE8\u306E\u8981\u300E\u8ABF\u5408\u300F\u3067\u3059\u3002\u7015\u6B7B\u306E\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u306E\u96A3\u306B\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300F\u304C\u5BC4\u308A\u6DFB\u3063\u3066\u3044\u307E\u3059\u3002\u307E\u305A\u8ABF\u5408\u3067\u300E\u30AB\u30EC\u30FC\u300F\uFF08HP6\u5168\u56DE\u5FA9\uFF09\u3078\u5909\u8EAB\u3057\u3001\u6B21\u306E\u624B\u756A\u30673\u30C0\u30E1\u30FC\u30B8\u3092\u53E9\u304D\u8FBC\u307F\u307E\u3057\u3087\u3046\u300D",
+      goalText: "\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u3092\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u3055\u305B\u3001\u6575\u3092\u6483\u7834\u3059\u308B",
+      successText: "\u898B\u4E8B\u306A\u30AB\u30EC\u30FC\u5909\u8EAB\u3067\u3059\uFF01\u5909\u8EAB\u5F8C\u306F\u9AD8\u8010\u4E45\u30FB\u9AD8\u706B\u529B\u306B\u306A\u308A\u307E\u3059\u304C\u3001\u300C\u3089\u3063\u304D\u3087\u3046\u300D\u306E4\u30C0\u30E1\u7279\u52B9\u306B\u306F\u3054\u6CE8\u610F\u304F\u3060\u3055\u3044\u3002",
+      hintText: "1\u624B\u76EE\u306B\u300E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300F\u306E\u6280\u3067\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\uFF08HP6\u5168\u56DE\u5FA9\uFF09\u30022\u624B\u76EE\u306B\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\uFF01",
+      buildState: () => buildChallengeState({
+        id: "tut-chougou",
+        packId: "exp02",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp02"],
+        title: "\u8B1B\u5EA76\uFF1A\u8ABF\u5408",
+        difficulty: "beginner",
+        theme: "\u8ABF\u5408\u30FB\u5909\u8EAB",
+        maxPlayerMoves: 2,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp02"],
+          units: [
+            { uid: "a1", cardId: "turmeric_rice", side: "A", x: 1, y: 2, hp: 1 },
+            { uid: "a2", cardId: "turmeric", side: "A", x: 0, y: 2, hp: 3 },
+            { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 3 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A"
+    },
+    {
+      id: "renkei",
+      order: 7,
+      title: "\u9023\u7E4B\u30DE\u30FC\u30AF\u3068\u8FFD\u6483\uFF08\u7B2C3\u5F3E\uFF09",
+      badge: "\u7B2C7\u8AB2",
+      category: "\u30A8\u30AD\u30B9\u30D1\u30F3\u30B7\u30E7\u30F3",
+      summary: "\u5473\u65B9\u306E\u653B\u6483\u3067\u6575\u306B\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u3092\u4ED8\u3051\u3001\u5225\u306E\u5473\u65B9\u306E\u300E\u9023\u7E4B\u300F\u6280\u3067\u30DE\u30FC\u30AF\u3092\u6D88\u8CBB\u3057\u3066\u5927\u30C0\u30E1\u30FC\u30B8\uFF01",
+      keyPoints: [
+        "\u6575\u306B\u30C0\u30E1\u30FC\u30B8\uFF08\u307E\u305F\u306F\u62BC\u3057\u51FA\u3057\uFF09\u3092\u4E0E\u3048\u308B\u3068\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u304C\u4ED8\u4E0E\u3055\u308C\u308B\uFF08\u81EA\u8ECD\u306B\u3064\u304D\u6700\u59271\u4F53\uFF09\u3002",
+        "\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u305F\u306E\u3068\u306F\u300C\u5225\u306E\u5473\u65B9\u300D\u304C\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u6280\u3092\u4F7F\u3046\u3068\u8FFD\u52A0\u52B9\u679C\uFF08\u6700\u59274\u30C0\u30E1\u7B49\uFF09\u304C\u767A\u52D5\u3057\u30DE\u30FC\u30AF\u6D88\u8CBB\u3002",
+        "\u30DE\u30FC\u30AF\u306F\u79FB\u52D5\u3084\u63A7\u3048\u51FA\u6483\u3092\u631F\u3093\u3067\u3082\u6D88\u3048\u306A\u3044\u3002\u305F\u3060\u3057\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u300D\u306F\u30DE\u30FC\u30AF\u3092\u5373\u6D88\u3057\u3001\u300C\u3057\u3083\u304C\u307F\u4E2DP\u300D\u306F\u9023\u7E4B\u306B2\u30C0\u30E1\u53CD\u6483\u3057\u3066\u304F\u308B\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u7B2C3\u5F3E\u683C\u30B2\u30FC\u7DE8\u306E\u8981\u300E\u9023\u7E4B\u300F\u3067\u3059\u3002\u6575\u306E\u7070\u76BF\u306FHP5\u3002\u307E\u305A\u300E\u8D77\u304D\u653B\u3081\u8AA4\u89E3\u5BA2\u300F\u306E\u7A81\u9032\uFF081\u30C0\u30E1\uFF09\u3067\u9023\u7E4B\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u3001\u6B21\u306E\u624B\u756A\u306B\u5225\u5473\u65B9\u306E\u300E\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC\u300F\u3067\u9023\u7E4B4\u30C0\u30E1\u30FC\u30B8\u3092\u6C7A\u3081\u307E\u3057\u3087\u3046\u300D",
+      goalText: "1\u624B\u76EE\u3067\u9023\u7E4B\u30DE\u30FC\u30AF\u3092\u4ED8\u4E0E\u3057\u30012\u624B\u76EE\u306B\u5225\u5473\u65B9\u306E\u9023\u7E4B(4\u30C0\u30E1)\u3067\u6483\u7834\u3059\u308B",
+      successText: "\u9BAE\u3084\u304B\u306A\u9023\u7E4B\u30B3\u30F3\u30DC\u3067\u3059\uFF01\u30DE\u30FC\u30AF\u306E\u4ED8\u4E0E\u4E3B\u3068\u5BFE\u8C61\u306F\u76E4\u9762\u3068\u756A\u4ED8\u30D1\u30CD\u30EB\u306B\u5E38\u6642\u8868\u793A\u3055\u308C\u307E\u3059\u3002",
+      hintText: "1\u624B\u76EE\uFF1A\u300E\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2\u300F\u306E\u7A81\u9032\u3067\u7070\u76BF\u306B1\u30C0\u30E1\uFF06\u30DE\u30FC\u30AF\u30022\u624B\u76EE\uFF1A\u300E\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u300F\u3067\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      buildState: () => buildChallengeState({
+        id: "tut-renkei",
+        packId: "exp03",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp03"],
+        title: "\u8B1B\u5EA77\uFF1A\u9023\u7E4B",
+        difficulty: "beginner",
+        theme: "\u9023\u7E4B\u30B3\u30F3\u30DC",
+        maxPlayerMoves: 2,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp03"],
+          units: [
+            { uid: "a1", cardId: "misunderstood_okizeme", side: "A", x: 0, y: 2, hp: 5 },
+            { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+            { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 5 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A"
+    },
+    {
+      id: "special",
+      order: 8,
+      title: "\u7279\u6B8A\u52DD\u5229\uFF08\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\uFF09",
+      badge: "\u7B2C8\u8AB2",
+      category: "\u5B9F\u6226\u6226\u8853",
+      summary: "\u5168\u6EC5\u3055\u305B\u306A\u304F\u3066\u3082\u52DD\u3066\u308B\u3082\u3046\u4E00\u3064\u306E\u9053\uFF01\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u3092\u4E2D\u592E\u5217\u30673\u56DE\u624B\u756A\u7D42\u4E86\u3055\u305B\u3088\u3046\u3002",
+      keyPoints: [
+        "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u306B\u3044\u308B\u72B6\u614B\u3067\u81EA\u5206\u306E\u624B\u756A\u3092\u7D42\u3048\u308B\u3068\u30AB\u30A6\u30F3\u30C8+1\u3002\u7D2F\u8A083\u56DE\u3067\u5373\u7279\u6B8A\u52DD\u5229\uFF01",
+        "\u624B\u756A\u7D42\u4E86\u6642\u306B\u4E2D\u592E\u5217\u304B\u3089\u5916\u308C\u3066\u3044\u308B\u3068\u30AB\u30A6\u30F3\u30C8\u306F0\u306B\u30EA\u30BB\u30C3\u30C8\u3055\u308C\u308B\u3002",
+        "\u6575\u306E\u4F50\u3005\u6728\u3092\u6B62\u3081\u308B\u306B\u306F\u3001\u62BC\u3057\u51FA\u3057\u30FB\u5F15\u304D\u5BC4\u305B\u30FB\u5165\u308C\u66FF\u3048\u3067\u4E2D\u592E\u5217\u304B\u3089\u3069\u304B\u3059\u304B\u3001\u76F4\u63A5\u6483\u7834\u3057\u3088\u3046\u3002"
+      ],
+      introSpeaker: "\u5973\u5C06",
+      introText: "\u300C\u6700\u5F8C\u306F\u300E\u7279\u6B8A\u52DD\u5229\u300F\u3067\u3054\u3056\u3044\u307E\u3059\u3002\u6575\u306E\u6226\u529B\u306F\u4E07\u5168\u3067\u3059\u304C\u3001\u81EA\u8ECD\u306E\u300E\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300F\u306F\u3059\u3067\u306B\u4E2D\u592E\u30AB\u30A6\u30F3\u30C82\u3002\u3044\u307E\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u3078\u4E00\u6B69\u8E0F\u307F\u51FA\u3057\u3066\u624B\u756A\u3092\u7D42\u3048\u308C\u3070\u3001\u305D\u306E\u307E\u307E\u7279\u6B8A\u52DD\u5229\u3068\u306A\u308A\u307E\u3059\uFF01\u300D",
+      goalText: "\u300E\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300F\u3092\u4E2D\u592E\u5217\u3078\u79FB\u52D5\u3057\u3001\u7279\u6B8A\u52DD\u5229\u3092\u9054\u6210\u3059\u308B",
+      successText: "\u304A\u3081\u3067\u3068\u3046\u3054\u3056\u3044\u307E\u3059\uFF01\u3053\u308C\u3067\u30BF\u30FC\u30F3\u30BF\u306E\u51688\u8AB2\u306E\u30EB\u30FC\u30EB\u3092\u4FEE\u5F97\u3055\u308C\u307E\u3057\u305F\u3002\u3044\u3056\u8A70\u5C06\u68CB\uFF08\u30C1\u30E3\u30EC\u30F3\u30B8\uFF09\u3084\u5B9F\u6226\u3078\uFF01",
+      hintText: "\u300E\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300F\u3092\u9078\u3073\u30011\u30DE\u30B9\u524D\u306E\u4E2D\u592E\u5217(A3)\u3078\u79FB\u52D5\u3057\u307E\u3057\u3087\u3046\u3002",
+      buildState: () => buildChallengeState({
+        id: "tut-special",
+        packId: "exp01",
+        numberInPack: 0,
+        isMixed: false,
+        expansionsUsed: ["exp01"],
+        title: "\u8B1B\u5EA78\uFF1A\u7279\u6B8A\u52DD\u5229",
+        difficulty: "novice",
+        theme: "\u7279\u6B8A\u52DD\u5229",
+        maxPlayerMoves: 1,
+        prompt: "",
+        hint: "",
+        explanation: "",
+        setup: {
+          expansionIds: ["exp01"],
+          units: [
+            { uid: "a1", cardId: "sasaki", side: "A", x: 0, y: 3, hp: 4, centerCount: 2 },
+            { uid: "b1", cardId: "maap", side: "B", x: 2, y: 0, hp: 6 },
+            { uid: "b2", cardId: "kekkai", side: "B", x: 1, y: 0, hp: 5 }
+          ]
+        }
+      }),
+      isCompleted: (nextState) => nextState.winner === "A" && nextState.winReason === "sasaki"
+    }
+  ];
+  function getTutorialLesson(id) {
+    return TUTORIAL_LESSONS.find((l) => l.id === id);
+  }
+
+  // src/challenges/packs/exp01.ts
+  var P = (numberInPack, p) => ({
+    id: `exp01-${String(numberInPack).padStart(2, "0")}`,
+    packId: "exp01",
+    numberInPack,
+    isMixed: false,
+    expansionsUsed: ["exp01"],
+    ...p
+  });
+  var EXP01_CHALLENGES = [
+    // =========================================================================
+    // 入門 (1〜10): 基本の1手詰め・各札の射程と効果を知る
+    // =========================================================================
+    P(1, {
+      title: "\u6700\u521D\u306E\u4E00\u6483\u30FB\u5510\u63DA\u3052\u30B3\u30F3\u30DC",
+      difficulty: "novice",
+      theme: "\u57FA\u672C\u653B\u6483",
+      maxPlayerMoves: 1,
+      prompt: "\u96A3\u63A5\u3059\u308B\u6575\u3092\u300C\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u300D\u3067\u6483\u7834\u3057\u3088\u3046\u3002\u76E4\u9762\u5168\u6EC5\u3067\u52DD\u5229\u3068\u306A\u308B\u3002",
+      hint: "\u300C\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u300D\u306F\u4E0A\u4E0B\u5DE6\u53F3\u306B\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002",
+      explanation: "\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u306E\u96A3\u63A52\u30C0\u30E1\u30FC\u30B8\u3067\u6B8B\u308AHP2\u306E\u6575\u3092\u5012\u305B\u3070\u76E4\u9762\u5168\u6EC5\u3067\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "karaage", side: "A", x: 1, y: 2, hp: 5 },
+          { uid: "b1", cardId: "doctor", side: "B", x: 1, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P(2, {
+      title: "\u5F3E\u4E38\u306E\u4E00\u6483\u30FB\u524D1\u30DE\u30B93\u30C0\u30E1\u30FC\u30B8",
+      difficulty: "novice",
+      theme: "\u57FA\u672C\u653B\u6483\u30FB\u9AD8\u706B\u529B",
+      maxPlayerMoves: 1,
+      prompt: "2\u4F53\u7834\u58CA\u6226\u306E\u6700\u5F8C\u306E1\u4F53\uFF01\u76EE\u306E\u524D\u306E\u6575\uFF08HP3\uFF09\u3092\u300C\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300D\u3067\u4E00\u6483\u6483\u7834\u3057\u3088\u3046\u3002",
+      hint: "\u300C\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300D\u306F\u524D1\u30DE\u30B9\u9650\u5B9A\u3060\u304C\u30013\u30C0\u30E1\u30FC\u30B8\u306E\u5927\u6280\u3092\u653E\u3066\u308B\u3002",
+      explanation: "\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u306E\u524D1\u30DE\u30B93\u30C0\u30E1\u30FC\u30B8\u3067\u76EE\u306E\u524D\u306E\u4F50\u3005\u6728\u306E\u540D\u672D(HP3)\u3092\u4E00\u6483\u6483\u7834\u3057\u30012\u4F53\u7834\u58CA\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "dangan", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "nafuda", side: "B", x: 1, y: 1, hp: 3 },
+          { uid: "b2", cardId: "ishi", side: "B", x: 2, y: 0, hp: 5 }
+        ]
+      }
+    }),
+    P(3, {
+      title: "\u7A81\u9032\u306E\u5C4A\u304D\u65B9\u30FB\u732B\u30D1\u30F3\u30C1",
+      difficulty: "novice",
+      theme: "\u7A81\u9032",
+      maxPlayerMoves: 1,
+      prompt: "2\u30DE\u30B9\u5148\u306B\u3044\u308B\u7015\u6B7B\u306E\u6575\u3092\u30011\u624B\u756A\u3067\u79FB\u52D5\u3068\u653B\u6483\u3092\u540C\u6642\u306B\u884C\u3063\u3066\u4ED5\u7559\u3081\u3088\u3046\u3002",
+      hint: "\u300C\u732B\u30D1\u30F3\u30C1\u300D\u306E\u7A81\u9032\u306F1\u30DE\u30B9\u79FB\u52D5\u3057\u3066\u3001\u79FB\u52D5\u5148\u306B\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3002",
+      explanation: "\u732B\u30D1\u30F3\u30C1\u306F\u901A\u5E38\u79FB\u52D5\u3067\u306F\u653B\u6483\u3067\u304D\u306A\u3044\u304C\u3001\u7A81\u9032\u306A\u30891\u30DE\u30B9\u524D\u9032\u3057\u306A\u304C\u3089\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3067\u5373\u6483\u7834\u3067\u304D\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "neko", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "sokudo", side: "B", x: 1, y: 1, hp: 1 }
+        ]
+      }
+    }),
+    P(4, {
+      title: "\u659C\u3081\u524D2\u30DE\u30B9\u306E\u72D9\u6483\u30FB\u3046\u309B\u3085\u309B",
+      difficulty: "novice",
+      theme: "\u8EF8\u305A\u3089\u3057\u5C04\u6483",
+      maxPlayerMoves: 1,
+      prompt: "\u6B63\u9762\u3067\u306F\u306A\u304F\u659C\u3081\u524D2\u30DE\u30B9\u5148\u306B\u3044\u308B\u6575\u3092\u6483\u3061\u629C\u3053\u3046\u3002",
+      hint: "\u300C\u3046\u309B\u3085\u309B\u300D\u306F\u659C\u3081\u524D2\u30DE\u30B9\u5148\uFF08\u6A2A\xB12\u30FB\u524D2\uFF09\u306E\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002",
+      explanation: "\u5DE6\u5217(A4)\u306E\u3046\u309B\u3085\u309B\u306F\u53F3\u52172\u30DE\u30B9\u524D(C2)\u3092\u72D9\u6483\u3057\u30662\u30C0\u30E1\u30FC\u30B8\u3067\u4ED5\u7559\u3081\u3089\u308C\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "uyu", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "b1", cardId: "doctor", side: "B", x: 2, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P(5, {
+      title: "\u9060\u8DDD\u96E2\u72D9\u6483\u30FB\u751F\u30CF\u30FC\u30E0\u767A\u5C04",
+      difficulty: "novice",
+      theme: "\u8981\u6CE8\u610F\u30FB\u30C1\u30E3\u30FC\u30B8",
+      maxPlayerMoves: 1,
+      prompt: "\u30C1\u30E3\u30FC\u30B8\u6E08\u307F\u306E\u300C\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300D\u3067\u3001\u5C04\u7A0B\u5185\u306E\u6575\u3092\u6483\u3061\u629C\u3053\u3046\u3002",
+      hint: "\u751F\u30CF\u30FC\u30E0\u306F\u8DDD\u96E23\u301C4\u30DE\u30B9\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u3002\u8DDD\u96E21\u301C2\u306F\u6B7B\u89D2\u306A\u306E\u3067\u6CE8\u610F\u3002",
+      explanation: "\u8DDD\u96E23\u301C4\u306E\u6575\uFF08C2\uFF09\u3060\u3051\u304C\u5C04\u7A0B\u5185\u30023\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\u3057\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "ham", side: "A", x: 0, y: 4, hp: 4, charged: true },
+          { uid: "b1", cardId: "dangan", side: "B", x: 0, y: 2, hp: 3 },
+          { uid: "b2", cardId: "nafuda", side: "B", x: 2, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P(6, {
+      title: "\u30EF\u30CB\u306E\u8FD1\u8DDD\u96E2\u30D0\u30A4\u30C8",
+      difficulty: "novice",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u5F15\u304D\u5BC4\u305B",
+      maxPlayerMoves: 1,
+      prompt: "\u300C\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300D\u306F\u540C\u5217\u9060\u8DDD\u96E2\u306A\u3089\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1\u3060\u304C\u3001\u96A3\u63A5\u3057\u3066\u3044\u308B\u6575\u306B\u306F\u4F55\u30C0\u30E1\u30FC\u30B8\uFF1F",
+      hint: "\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u306F\u96A3\u63A5\u3059\u308B\u6575\uFF08\u5DE6\u53F3\u96A3\u3082\u542B\u3080\uFF09\u306B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002",
+      explanation: "\u540C\u5217\u5965\u306E\u6575\u306B1\u30C0\u30E1\u3067\u306F\u306A\u304F\u3001\u771F\u6A2A\u306B\u96A3\u63A5\u3059\u308BHP2\u306E\u6575\u30922\u30C0\u30E1\u30FC\u30B8\u3067\u5012\u3057\u30662\u4F53\u6483\u7834\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "wani", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 0, hp: 3 },
+          { uid: "b2", cardId: "kisei", side: "B", x: 2, y: 2, hp: 2 }
+        ]
+      }
+    }),
+    P(7, {
+      title: "\u4F50\u3005\u6728\u30B9\u30EC\u30FB\u4E2D\u592E3\u5DE1\u306E\u7279\u6B8A\u52DD\u5229",
+      difficulty: "novice",
+      theme: "\u7279\u6B8A\u52DD\u5229",
+      maxPlayerMoves: 1,
+      prompt: "\u76E4\u9762\u306EHP\u306F\u4E0D\u5229\u3060\u304C\u3001\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u304C\u3059\u3067\u306B\u4E2D\u592E\u30AB\u30A6\u30F3\u30C82\u3002\u4ECA\u3059\u3050\u7279\u6B8A\u52DD\u5229\u3092\u6C7A\u3081\u3088\u3046\u3002",
+      hint: "\u4F50\u3005\u6728\u304C\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u306B\u3044\u308B\u72B6\u614B\u3067\u81EA\u5206\u306E\u624B\u756A\u3092\u7D42\u3048\u308B\u3068\u30AB\u30A6\u30F3\u30C8+1\u30023\u3067\u7279\u6B8A\u52DD\u5229\uFF01",
+      explanation: "\u4F50\u3005\u6728\u304C\u4E2D\u592E\u5217\u306B\u7559\u307E\u3063\u305F\u307E\u307E\u653B\u6483\uFF08\u307E\u305F\u306F\u79FB\u52D5\u3057\u3066\u4E2D\u592E\u5217\u306B\u7559\u307E\u308B\uFF09\u3053\u3068\u3067\u30AB\u30A6\u30F3\u30C83\u306B\u5230\u9054\u3057\u7279\u6B8A\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 1, y: 2, hp: 1, centerCount: 2 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6 },
+          { uid: "b2", cardId: "karaage", side: "B", x: 2, y: 0, hp: 5 }
+        ]
+      }
+    }),
+    P(8, {
+      title: "\u4F4D\u7F6E\u5165\u308C\u66FF\u3048\u306E\u4E00\u6483\u30FB\u4F50\u3005\u6728\u306E\u540D\u672D",
+      difficulty: "novice",
+      theme: "\u4F4D\u7F6E\u5E72\u6E09",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306F\u76E4\u9762\u306E\u53CD\u5BFE\u5074\u306B\u3044\u308B\u3002\u8DDD\u96E2\u7121\u5236\u9650\u306E\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u3067\u3068\u3069\u3081\u3092\u523A\u305D\u3046\u3002",
+      hint: "\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u306F\u76E4\u9762\u306E\u65751\u4F53\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u3001\u305D\u306E\u6575\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002",
+      explanation: "\u8DDD\u96E2\u3092\u554F\u308F\u305AHP1\u306E\u6575\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u30661\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u6483\u7834\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "b1", cardId: "ham", side: "B", x: 2, y: 0, hp: 1 }
+        ]
+      }
+    }),
+    P(9, {
+      title: "\u66F8\u304D\u8FBC\u307F\u898F\u5236\u30FB2\u30DE\u30B9\u5C04\u7A0B\u306E\u6483\u7834",
+      difficulty: "novice",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u5C01\u3058",
+      maxPlayerMoves: 1,
+      prompt: "\u96A3\u63A5\u3057\u3066\u3044\u306A\u3044\u659C\u3081\u306E\u6575\u3092\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u3067\u4ED5\u7559\u3081\u3088\u3046\u3002",
+      hint: "\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u306F\u30DE\u30F3\u30CF\u30C3\u30BF\u30F3\u8DDD\u96E22\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B\u52B9\u679C\u5C01\u3058\u3002",
+      explanation: "\u659C\u30811\u30DE\u30B9\u306F\u30DE\u30F3\u30CF\u30C3\u30BF\u30F3\u8DDD\u96E22\u3002\u66F8\u304D\u8FBC\u307F\u898F\u5236\u306E2\u30C0\u30E1\u30FC\u30B8\u3067HP2\u306E\u6575\u3092\u6483\u7834\u3067\u304D\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "sasaki", side: "B", x: 2, y: 2, hp: 2, centerCount: 2 }
+        ]
+      }
+    }),
+    P(10, {
+      title: "\u63A7\u3048\u304C\u3042\u3063\u3066\u3082\u76E4\u9762\u5168\u6EC5\u3067\u52DD\u5229",
+      difficulty: "novice",
+      theme: "\u63A7\u3048\u30EB\u30FC\u30EB",
+      maxPlayerMoves: 1,
+      prompt: "\u76F8\u624B\u306B\u306F\u63A7\u3048\u304C\u6B8B\u3063\u3066\u3044\u308B\u304C\u3001\u76E4\u9762\u306B\u3044\u308B\u6700\u5F8C\u306E1\u4F53\u3092\u5012\u305B\u3070\u5373\u52DD\u5229\u3068\u306A\u308B\uFF01",
+      hint: "\u30BF\u30FC\u30F3\u30BF\u306E\u88C1\u5B9A\uFF1A\u63A7\u3048\u3092\u6B8B\u3057\u305F\u307E\u307E\u76E4\u9762\u306E\u99D2\u304C\u5168\u6EC5\u3059\u308B\u3068\u3001\u305D\u306E\u5834\u3067\u6557\u5317\u306B\u306A\u308B\u3002",
+      explanation: "\u76E4\u9762\u6700\u5F8C\u306E\u6575\u3092\u300C\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3\u300D\u306E\u540C\u52172\u30DE\u30B9\u5C04\u7A0B\u3067\u5012\u305B\u3070\u3001\u76F8\u624B\u306B\u63A7\u3048\u304C\u6B8B\u3063\u3066\u3044\u3066\u3082\u5373\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        reserve: { A: null, B: "maap" },
+        units: [
+          { uid: "a1", cardId: "ishi", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "doctor", side: "B", x: 1, y: 1, hp: 1 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 初級 (11〜22): 押し出し・引き寄せ・罠・侵食・パッシブ連携の1手詰め
+    // =========================================================================
+    P(11, {
+      title: "\u7F60\u3078\u62BC\u3057\u8FBC\u3081\u30FB\u30DE\u30FC\u30D7\u306E\u525B\u8155",
+      difficulty: "beginner",
+      theme: "\u62BC\u3057\u51FA\u3057\u30FB\u7F60",
+      maxPlayerMoves: 1,
+      prompt: "\u76EE\u306E\u524D\u306E\u6575\u306FHP5\u3002\u30DE\u30FC\u30D7\u306E2\u30C0\u30E1\u3060\u3051\u3067\u306F\u8DB3\u308A\u306A\u3044\u304C\u3001\u80CC\u5F8C\u306B\u81EA\u8ECD\u306E\u7F60\u304C\u3042\u308B\uFF01",
+      hint: "\u300C\u30DE\u30FC\u30D7\u300D\u306F\u524D1\u30DE\u30B9\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3002\u6575\u304C\u300C\u3086\u8650\u306E\u6ABB\u300D\u3092\u8E0F\u3080\u3068\u8FFD\u52A03\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u30DE\u30FC\u30D7\u306E2\u30C0\u30E1\u30FC\u30B8\u306E\u5F8C\u3001\u80CC\u5F8C\u306E\u7F60\u3078\u62BC\u3057\u51FA\u3055\u308C\u8FFD\u52A03\u30C0\u30E1\u30FC\u30B8\uFF08\u8A085\u30C0\u30E1\u30FC\u30B8\uFF09\u3067\u4E00\u6483\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "maap", side: "A", x: 1, y: 3, hp: 6 },
+          { uid: "b1", cardId: "karaage", side: "B", x: 1, y: 2, hp: 5 }
+        ],
+        traps: [{ x: 1, y: 1, side: "A", kind: "ori" }]
+      }
+    }),
+    P(12, {
+      title: "\u7F60\u3078\u5F15\u304D\u305A\u308A\u8FBC\u3081\u30FB\u30EF\u30CB\u306E\u5F85\u3061\u4F0F\u305B",
+      difficulty: "beginner",
+      theme: "\u5F15\u304D\u5BC4\u305B\u30FB\u7F60",
+      maxPlayerMoves: 1,
+      prompt: "\u540C\u5217\u5965\u306B\u3044\u308BHP4\u306E\u6575\u3092\u3001\u30EF\u30CB\u3068\u81EA\u8ECD\u306E\u7F60\u306E\u30B3\u30F3\u30DC\u30671\u624B\u3067\u843D\u3068\u305D\u3046\u3002",
+      hint: "\u300C\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300D\u306E\u5F15\u304D\u5BC4\u305B\u3067\u6575\u304C\u81EA\u8ECD\u306E\u7F60\u30DE\u30B9\u306B\u5165\u308B\u3068\u3001\u7F60\u304C\u767A\u52D5\u3057\u30663\u30C0\u30E1\u30FC\u30B8\u304C\u5165\u308B\uFF01",
+      explanation: "\u30EF\u30CB\u306E\u540C\u5217\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u30FC\u30B8\uFF0B\u624B\u524D\u306E\u7F603\u30C0\u30E1\u30FC\u30B8\uFF1D\u8A084\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "wani", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 1, hp: 4 }
+        ],
+        traps: [{ x: 1, y: 2, side: "A", kind: "ori" }]
+      }
+    }),
+    P(13, {
+      title: "\u540D\u672D\u3067\u7F60\u306E\u4E0A\u306B\u9001\u308A\u8FBC\u3081",
+      difficulty: "beginner",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u7F60",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306F\u7F60\u3092\u907F\u3051\u3066\u3044\u308B\u3002\u3060\u304C\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u306F\u81EA\u5206\u306E\u4ECA\u3044\u308B\u4F4D\u7F6E\u3068\u6575\u3092\u5165\u308C\u66FF\u3048\u3089\u308C\u308B\u3002",
+      hint: "\u81EA\u5206\u306E\u8DB3\u5143\u306B\u81EA\u8ECD\u306E\u7F60\u304C\u3042\u308B\u5834\u5408\u3001\u6575\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u3068\u6575\u306F\u7F60\u30DE\u30B9\u306B\u7740\u5730\u3059\u308B\uFF01",
+      explanation: "\u7F60\u306E\u4E0A\u306B\u4E57\u3063\u305F\u540D\u672D\u304CHP4\u306E\u6575\u3068\u5165\u308C\u66FF\u308F\u308B\u3068\u30011\u30C0\u30E1\uFF0B\u7F603\u30C0\u30E1\uFF1D\u8A084\u30C0\u30E1\u30FC\u30B8\u3067\u4E00\u6483\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 0, y: 3, hp: 3 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 2, y: 0, hp: 4 }
+        ],
+        traps: [{ x: 0, y: 3, side: "A", kind: "ori" }]
+      }
+    }),
+    P(14, {
+      title: "\u4FB5\u98DF\u30A8\u30EA\u30A2\u3078\u62BC\u3057\u623B\u305B\uFF08\u7B2C12\u5DE1\uFF09",
+      difficulty: "beginner",
+      theme: "\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u3053\u306E\u624B\u756A\u7D42\u4E86\u6642\u306B\u6700\u5F8C\u5217\u3078\u4FB5\u98DF-1\uFF09\u3002\u6575\u306FHP2\u30672\u5217\u76EE\u306B\u9003\u3052\u3066\u3044\u308B\u3002",
+      hint: "\u300C\u30A2\u30A4\u30ED\u30DC\u30C3\u30C8\u3068\u30BB\u30EC\u30D6\u5A5A\u3057\u305F\u30BF\u30FC\u30DE\u30FC\u300D\u30671\u30C0\u30E1\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3059\u308C\u3070\u3001\u6575\u306F\u6700\u5F8C\u5217\u3078\uFF01",
+      explanation: "\u30BF\u30FC\u30DE\u30FC\u30671\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3064\u3064\u6575\u6700\u5F8C\u5217(y=0)\u3078\u62BC\u3057\u51FA\u3059\u3068\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-1\u3067\u6483\u7834\u3068\u306A\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 12,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "celebu", side: "A", x: 1, y: 2, hp: 5 },
+          { uid: "b1", cardId: "kisei", side: "B", x: 1, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P(15, {
+      title: "\u30BF\u30FC\u89D2\u306E\u4E2D\u592E\u5236\u5727\u306B\u62BC\u3057\u8FBC\u3081",
+      difficulty: "beginner",
+      theme: "\u62BC\u3057\u51FA\u3057\u30FB\u4E2D\u592E\u5236\u5727",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C5\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\u3002\u6575\u306FHP2\u3067\u4E2D\u592E\u5217\u306E\u624B\u524D\u306B\u3044\u308B\u3002\u30BF\u30FC\u89D2\u306E\u30D1\u30C3\u30B7\u30D6\u3092\u767A\u52D5\u3055\u305B\u3088\u3046\u3002",
+      hint: "\u5DE1\u7D42\u4E86\u6642\u3001\u300C\u30BF\u30FC\u89D2\u300D\u306F\u4E2D\u592E\u5217\uFF083\u884C\u76EE\uFF09\u306B\u3044\u308B\u6575\u5168\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\uFF01",
+      explanation: "\u30BF\u30FC\u30DE\u30FC\u30671\u30C0\u30E1\u30FC\u30B8\u4E0E\u3048\u306A\u304C\u3089\u4E2D\u592E\u5217(y=2)\u3078\u62BC\u3057\u51FA\u3059\u3068\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u30BF\u30FC\u89D2\u30D1\u30C3\u30B7\u30D61\u30C0\u30E1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 5,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "celebu", side: "A", x: 1, y: 4, hp: 5 },
+          { uid: "a2", cardId: "taakaku", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 3, hp: 2 }
+        ]
+      }
+    }),
+    P(16, {
+      title: "\u30BF\u30FC\u89D2\u306E\u96E8\u3092\u540D\u672D\u3067\u964D\u3089\u305B\u308B",
+      difficulty: "beginner",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u4E2D\u592E\u5236\u5727",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C4\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\u3002\u6575\u306F\u6700\u5F8C\u5217\u306B\u5F15\u304D\u3053\u3082\u3063\u3066\u3044\u308B\u304C\u3001\u4E2D\u592E\u5217\u306B\u81EA\u8ECD\u306E\u540D\u672D\u304C\u3044\u308B\u3002",
+      hint: "\u4E2D\u592E\u5217\u306B\u3044\u308B\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u304CHP2\u306E\u6575\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u3068\u3001\u6575\u306F\u4E2D\u592E\u5217\u306B\u79FB\u52D5\u3059\u308B\uFF01",
+      explanation: "\u540D\u672D\u306E\u5165\u308C\u66FF\u30481\u30C0\u30E1\u30FC\u30B8\uFF0B\u5DE1\u7D42\u4E86\u6642\u306E\u30BF\u30FC\u89D2\u30D1\u30C3\u30B7\u30D61\u30C0\u30E1\u30FC\u30B8\u3067HP2\u306E\u6575\u3092\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 4,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 2, y: 2, hp: 3 },
+          { uid: "a2", cardId: "taakaku", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 0, hp: 2 }
+        ]
+      }
+    }),
+    P(17, {
+      title: "\u5BBF\u306E\u7D50\u754C\u3092\u5916\u3055\u305B\u308D\u30FB\u30BF\u30FC\u89D2\u5C01\u3058\u89E3\u9664",
+      difficulty: "beginner",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u7D50\u754C\u5D29\u3057",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C6\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\u3002\u4E2D\u592E\u5217\u306BHP1\u306E\u6575\u304C\u3044\u308B\u304C\u3001\u540C\u5217\u306E\u300C\u5BBF\u306E\u7D50\u754C\u300D\u304C\u30BF\u30FC\u89D2\u30D1\u30C3\u30B7\u30D6\u3092\u9632\u3044\u3067\u3044\u308B\uFF01",
+      hint: "\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u3067\u6575\u306E\u300C\u5BBF\u306E\u7D50\u754C\u300D\u3092\u5C01\u3058\u308C\u3070\u3001\u540C\u5217\u9632\u8B77\u304C\u7121\u52B9\u5316\u3055\u308C\u308B\uFF01",
+      explanation: "\u5BBF\u306E\u7D50\u754C\u3092\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u5C01\u3058\u308B\u3068\u30D1\u30C3\u30B7\u30D6\u9632\u8B77\u304C\u6D88\u3048\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u30BF\u30FC\u89D21\u30C0\u30E1\u3067\u4E2D\u592E\u306E\u6575\u3092\u6483\u7834\uFF082\u4F53\u7834\u58CA\u52DD\u5229\uFF09\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 6,
+        turnParity: "second",
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 1, y: 1, hp: 4 },
+          { uid: "a2", cardId: "taakaku", side: "A", x: 2, y: 4, hp: 4 },
+          { uid: "b1", cardId: "kekkai", side: "B", x: 0, y: 0, hp: 5 },
+          { uid: "b2", cardId: "sasaki", side: "B", x: 0, y: 2, hp: 1 }
+        ]
+      }
+    }),
+    P(18, {
+      title: "\u5168\u30DE\u30B9\u4FB5\u98DF\u3092\u56DE\u5FA9\u3067\u751F\u304D\u5EF6\u3073\u308D",
+      difficulty: "beginner",
+      theme: "\u56DE\u5FA9\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C16\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B\u5168\u30DE\u30B9\u4FB5\u98DF-1\uFF09\u3002\u304A\u4E92\u3044HP1\u3060\u304C\u3001\u3053\u306E\u307E\u307E\u653B\u6483\u3057\u3066\u3082\u5171\u5012\u308C\uFF08\u5F15\u304D\u5206\u3051\uFF09\u306B\u306A\u308B\uFF01",
+      hint: "\u300C\u30C9\u30AF\u30BF\u30FC\u30E0\u300D\u3067\u5473\u65B9\u3092\u56DE\u5FA9\u3059\u308C\u3070\u3001\u4FB5\u98DF-1\u3067\u6575\u3060\u3051\u304C\u843D\u3061\u3066\u52DD\u5229\u3067\u304D\u308B\uFF01",
+      explanation: "\u6575\u304C\u5168\u30DE\u30B9\u4FB5\u98DF\u3067\u843D\u3061\u308B\u72B6\u6CC1\u3067\u306F\u3001\u30C9\u30AF\u30BF\u30FC\u30E0\u3067\u81EA\u5206\u3092\u751F\u304D\u6B8B\u3089\u305B\u308B\uFF08\u5473\u65B9\u3092\u56DE\u5FA9\u3059\u308B\uFF09\u306E\u304C\u6700\u5584\u624B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 16,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "doctor", side: "A", x: 0, y: 4, hp: 1 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 2, y: 4, hp: 1 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 0, hp: 1 }
+        ]
+      }
+    }),
+    P(19, {
+      title: "\u4FB5\u98DF\u3092\u9003\u3052\u5207\u308C\u30FB\u7B2C12\u5DE1\u306E\u5B89\u5168\u5730\u5E2F",
+      difficulty: "beginner",
+      theme: "\u4FB5\u98DF\u56DE\u907F",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u6700\u5F8C\u5217\u306B\u4FB5\u98DF-1\uFF09\u3002\u6575\u306F\u6700\u5F8C\u5217HP1\u3060\u304C\u3001\u81EA\u8ECD\u3082\u6700\u5F8C\u5217HP1\uFF01",
+      hint: "\u6700\u5F8C\u5217(y=4)\u304B\u30891\u30DE\u30B9\u524D\u306B\u51FA\u308C\u3070\u4FB5\u98DF\u3092\u907F\u3051\u3089\u308C\u308B\u3002\u6575\u3060\u3051\u304C\u4FB5\u98DF-1\u3067\u6483\u7834\u3055\u308C\u308B\uFF01",
+      explanation: "\u653B\u6483\u306B\u5C4A\u304B\u306A\u3044\u5834\u9762\u3067\u3082\u3001\u6700\u5F8C\u5217\u304B\u3089\u524D\u9032\u3057\u3066\u4FB5\u98DF\u3092\u56DE\u907F\u3059\u308C\u3070\u5DE1\u7D42\u4E86\u6642\u306B\u6575\u3060\u3051\u304C\u5012\u308C\u3066\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 12,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "karaage", side: "A", x: 0, y: 4, hp: 1 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 2, y: 0, hp: 1 }
+        ]
+      }
+    }),
+    P(20, {
+      title: "\u4F50\u3005\u6728\u306E\u30E9\u30B9\u30C8\u4E00\u6B69",
+      difficulty: "beginner",
+      theme: "\u7279\u6B8A\u52DD\u5229",
+      maxPlayerMoves: 1,
+      prompt: "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\u306F\u4E2D\u592E\u30AB\u30A6\u30F3\u30C82\u3060\u304C\u3001\u4ECA\u306F\u4E2D\u592E\u5217\u306E1\u30DE\u30B9\u624B\u524D\u306B\u3044\u308B\u3002",
+      hint: "\u4E2D\u592E\u5217(y=2)\u3078\u79FB\u52D5\u3057\u3066\u624B\u756A\u3092\u7D42\u3048\u308C\u3070\u3001\u305D\u306E\u624B\u756A\u7D42\u4E86\u6642\u306B\u30AB\u30A6\u30F3\u30C83\u3068\u306A\u3063\u3066\u5373\u7279\u6B8A\u52DD\u5229\uFF01",
+      explanation: "\u4F50\u3005\u6728\u306F\u79FB\u52D5\u3057\u305F\u30BF\u30FC\u30F3\u3067\u3082\u624B\u756A\u7D42\u4E86\u6642\u306B\u4E2D\u592E\u5217\u306B\u3044\u308C\u3070\u30AB\u30A6\u30F3\u30C8\u304C\u5897\u3048\u308B\u3002\u524D\u30781\u6B69\u51FA\u3066\u5373\u7279\u6B8A\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 0, y: 3, hp: 4, centerCount: 2 },
+          { uid: "b1", cardId: "maap", side: "B", x: 2, y: 0, hp: 6 },
+          { uid: "b2", cardId: "kekkai", side: "B", x: 1, y: 0, hp: 5 }
+        ]
+      }
+    }),
+    P(21, {
+      title: "\u540D\u672D\u3067\u4F50\u3005\u6728\u3092\u4E2D\u592E\u3078\u904B\u3079",
+      difficulty: "beginner",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u7279\u6B8A\u52DD\u5229",
+      maxPlayerMoves: 1,
+      prompt: "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\uFF08\u30AB\u30A6\u30F3\u30C82\uFF09\u306F\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u3060\u304C\u3001\u4E2D\u592E\u5217\u306B\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u304C\u3044\u308B\uFF01",
+      hint: "\u79FB\u52D5\u4E0D\u53EF\u3067\u3082\u5473\u65B9\u306E\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u3067\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308C\u3070\u3001\u4F50\u3005\u6728\u3092\u4E2D\u592E\u5217\u3078\u904B\u3079\u308B\uFF01",
+      explanation: "\u540D\u672D\u3067\u4F50\u3005\u6728\u3068\u4F4D\u7F6E\u4EA4\u63DB\u3059\u308B\u3068\u4F50\u3005\u6728\u306F\u4E2D\u592E\u5217\u306B\u7740\u5730\u3057\u3001\u624B\u756A\u7D42\u4E86\u6642\u306B\u30AB\u30A6\u30F3\u30C83\u3067\u7279\u6B8A\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 0, y: 4, hp: 2, moveLock: 1, centerCount: 2 },
+          { uid: "a2", cardId: "nafuda", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "b1", cardId: "maap", side: "B", x: 2, y: 0, hp: 6 },
+          { uid: "b2", cardId: "ishi", side: "B", x: 1, y: 0, hp: 5 }
+        ]
+      }
+    }),
+    P(22, {
+      title: "\u7B2C18\u5DE1\u30FB\u4FB5\u98DF-2\u306E\u5E95\u3078\u5F15\u304D\u305A\u308A\u8FBC\u3081",
+      difficulty: "beginner",
+      theme: "\u5F15\u304D\u5BC4\u305B\u30FB\u4FB5\u98DF",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C18\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF09\u3002\u6575\u306FHP3\u3067\u9060\u8DDD\u96E2\u306B\u3044\u308B\u3002",
+      hint: "\u540C\u5217\u306E\u6575\u306B\u300C\u30EF\u30CB\uFF08\u672C\u7269\uFF09\u300D\u30671\u30C0\u30E1\u4E0E\u3048\u3066HP2\u306B\u524A\u308C\u3070\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-2\u3067\u6C7A\u7740\uFF01",
+      explanation: "\u30EF\u30CB\u306E\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u3067\u6575HP\u30922\u306B\u3057\u3001\u81EA\u5206\u306EHP3\u3067\u4FB5\u98DF-2\u3092\u8010\u3048\u304D\u3063\u3066\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 18,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "wani", side: "A", x: 2, y: 4, hp: 3 },
+          { uid: "b1", cardId: "ham", side: "B", x: 2, y: 0, hp: 3 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 中級 (23〜34): 2手詰め — 逃げ道封鎖・チャージ・特効・対策札
+    // =========================================================================
+    P(23, {
+      title: "2\u30DE\u30B9\u8DF3\u8E8D\u304B\u3089\u306E\u5F3E\u4E38",
+      difficulty: "intermediate",
+      theme: "2\u30DE\u30B9\u8DF3\u8E8D",
+      maxPlayerMoves: 2,
+      prompt: "2\u624B\u4EE5\u5185\u306B\u6575\u306E\u300C\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3\u300D\uFF08HP3\u30FB\u79FB\u52D5\u4E0D\u53EF\uFF09\u3092\u4ED5\u7559\u3081\u3088\u3046\u3002",
+      hint: "\u300C\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300D\u306F\u8DDD\u96E22\u30DE\u30B9\u3078\u8DF3\u8E8D\u3067\u304D\u308B\u3002\u6575\u306E\u6B63\u97621\u30DE\u30B9\u524D\u306B\u7740\u5730\u3057\u3088\u3046\u3002",
+      explanation: "1\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u304C\u6575\u306E\u771F\u4E0B(B2)\u30782\u30DE\u30B9\u8DF3\u8E8D\u3002\u6575\u306F\u79FB\u52D5\u4E0D\u53EF\u306E\u305F\u3081\u9003\u3052\u3089\u308C\u305A\u30012\u624B\u76EE\u306B\u524D1\u30DE\u30B93\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "dangan", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 0, hp: 3 }
+        ]
+      }
+    }),
+    P(24, {
+      title: "\u76F8\u5F53\u8001\u306EHP6\u7279\u52B9\u30FB\u30DE\u30FC\u30D7\u8A0E\u4F10",
+      difficulty: "intermediate",
+      theme: "\u8981\u6CE8\u610F\u6483\u7834\u30FB\u7279\u52B9",
+      maxPlayerMoves: 2,
+      prompt: "HP6\u306E\u300C\u30DE\u30FC\u30D7\u300D\uFF08\u79FB\u52D5\u4E0D\u53EF\uFF09\u30922\u624B\u3067\u8A0E\u4F10\u3057\u3088\u3046\u3002\u76F8\u5F53\u8001\u306E\u73FE\u5728HP6\u7279\u52B9\u3092\u6D3B\u304B\u3059\u9806\u756A\u304C\u91CD\u8981\uFF01",
+      hint: "\u5148\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236(2\u30C0\u30E1)\u3092\u6483\u3064\u3068HP4\u306B\u306A\u3063\u3066\u76F8\u5F53\u8001\u306E\u7279\u52B9(4\u30C0\u30E1)\u304C\u6D88\u3048\u308B\uFF01\u5FC5\u305A\u5148\u306B\u76F8\u5F53\u8001\u3092\u5F53\u3066\u3088\u3002",
+      explanation: "1\u624B\u76EE\u306B\u76F8\u5F53\u8001\u3067HP6\u306E\u30DE\u30FC\u30D7\u306B\u7279\u52B94\u30C0\u30E1\u30FC\u30B8\uFF08\u6B8BHP2\uFF09\u30022\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u306E2\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "soutou", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "kisei", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6, moveLock: 2 }
+        ]
+      }
+    }),
+    P(25, {
+      title: "\u751F\u30CF\u30FC\u30E0\u306E\u6B7B\u89D2\u3092\u7A81\u3051\u30FB\u30EF\u30FC\u30D7\u63A5\u8FD1",
+      difficulty: "intermediate",
+      theme: "\u8981\u6CE8\u610F\u6483\u7834\u30FB\u30EF\u30FC\u30D7",
+      maxPlayerMoves: 2,
+      prompt: "\u30C1\u30E3\u30FC\u30B8\u6E08\u307F\u306E\u300C\u5B9D\u77F3\u3092\u3061\u308A\u3070\u3081\u305F\u751F\u30CF\u30FC\u30E0\u300D\uFF08HP1\u30FB\u79FB\u52D5\u4E0D\u53EF\uFF09\u304C\u9060\u8DDD\u96E2\u304B\u3089\u72D9\u3063\u3066\u3044\u308B\u30022\u624B\u3067\u4ED5\u7559\u3081\u3088\u3046\uFF01",
+      hint: "\u300C\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u300D\u3067\u751F\u30CF\u30FC\u30E0\u306E\u771F\u6A2A\u306B\u30EF\u30FC\u30D7\u3059\u308C\u3070\u3001\u8DDD\u96E21\u306E\u6B7B\u89D2\u306B\u5165\u308A\u6483\u305F\u308C\u306A\u3044\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u79D2\u901F\u3092\u751F\u30CF\u30FC\u30E0\u306E\u96A3\u3078\u30EF\u30FC\u30D7\u3059\u308B\u3068\u8DDD\u96E21\u301C2\u306E\u6B7B\u89D2\u306B\u5165\u308A\u30C1\u30E3\u30FC\u30B8\u7832\u3092\u6483\u3066\u306A\u3044\u30022\u624B\u76EE\u306B\u96A3\u63A51\u30C0\u30E1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sokudo", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "b1", cardId: "ham", side: "B", x: 2, y: 0, hp: 1, charged: true, moveLock: 2 }
+        ]
+      }
+    }),
+    P(26, {
+      title: "\u30C1\u30E3\u30FC\u30B8\u89E3\u9664\u30FB\u30EF\u30CB\u306E\u727D\u5236",
+      difficulty: "intermediate",
+      theme: "\u8981\u6CE8\u610F\u5BFE\u7B56\u30FB\u5F15\u304D\u5BC4\u305B",
+      maxPlayerMoves: 2,
+      prompt: "\u30C1\u30E3\u30FC\u30B8\u4E2D\u306E\u751F\u30CF\u30FC\u30E0\uFF08HP2\u30FB\u79FB\u52D5\u4E0D\u53EF\uFF09\u304C\u8DDD\u96E23\u304B\u30893\u30C0\u30E1\u3092\u72D9\u3063\u3066\u3044\u308B\uFF01\u81EA\u8ECD\u30EF\u30CB\u306FHP3\u30022\u624B\u3067\u52DD\u3066\uFF01",
+      hint: "1\u624B\u76EE\u306B\u30EF\u30CB\u306E\u5F15\u304D\u5BC4\u305B\u3067\u751F\u30CF\u30FC\u30E0\u30921\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u308C\u3070\u30C1\u30E3\u30FC\u30B8\u89E3\u9664\uFF0B\u8DDD\u96E22\u306E\u6B7B\u89D2\u306B\u5165\u308A\u6483\u305F\u308C\u306A\u3044\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30EF\u30CB\u3067\u751F\u30CF\u30FC\u30E0\u3092\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1\uFF08\u6B8BHP1\u30FB\u30C1\u30E3\u30FC\u30B8\u89E3\u9664\u30FB\u8DDD\u96E22\u6B7B\u89D2\uFF09\u30022\u624B\u76EE\u306B\u30EF\u30CB\u306E\u5F15\u304D\u5BC4\u305B1\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "wani", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 0, hp: 2, charged: true, moveLock: 2 }
+        ]
+      }
+    }),
+    P(27, {
+      title: "\u3086\u8650\u306E\u6ABB\u30FB\u9000\u8DEF\u306B\u7F60\u3092\u5F35\u308C",
+      difficulty: "intermediate",
+      theme: "\u7F60\u30FB2\u624B\u8A70\u3081",
+      maxPlayerMoves: 2,
+      prompt: "HP4\u306E\u300C\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3\u300D\u306E\u80CC\u5F8C\u306B\u7F60\u3092\u4ED5\u639B\u3051\u3001\u6B21\u624B\u3067\u30DE\u30FC\u30D7\u3067\u62BC\u3057\u8FBC\u3082\u3046\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u3086\u8650\u306E\u6ABB\u300D\u3067\u6575\u306E1\u30DE\u30B9\u5F8C\u308D\u306B\u7F60\u3092\u8A2D\u7F6E\u3002\u6575\u306F\u79FB\u52D5\u4E0D\u53EF\u306A\u306E\u3067\u9003\u3052\u3089\u308C\u306A\u3044\uFF01",
+      explanation: "1\u624B\u76EE\u306B(1,0)\u3078\u7F60\u3092\u8A2D\u7F6E\u3002\u77F3\u306F\u79FB\u52D5\u4E0D\u53EF\u306E\u305F\u3081\u653B\u6483\u3057\u304B\u3067\u304D\u305A\u30012\u624B\u76EE\u306B\u30DE\u30FC\u30D7\u306E2\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u7F603\u30C0\u30E1\u3067\u8A085\u30C0\u30E1\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "ori", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "a2", cardId: "maap", side: "A", x: 1, y: 2, hp: 6 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P(28, {
+      title: "\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u4F50\u3005\u6728\u3092\u6B62\u3081\u308D",
+      difficulty: "intermediate",
+      theme: "\u8981\u6CE8\u610F\u5BFE\u7B56\u30FB\u5C01\u3058",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306E\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D\uFF08HP3\u30FB\u30AB\u30A6\u30F3\u30C82\uFF09\u304C\u4E2D\u592E\u5217\u306B\u3044\u308B\uFF01\u653E\u7F6E\u3059\u308C\u3070\u6B21\u306E\u6575\u624B\u756A\u3067\u6557\u5317\u3060\u3002",
+      hint: "\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u306E2\u30C0\u30E1\uFF0B\u52B9\u679C\u5C01\u3058\u306A\u3089\u3001\u4F50\u3005\u6728\u306E\u30D1\u30C3\u30B7\u30D6\uFF08\u7279\u6B8A\u52DD\u5229\uFF09\u30821\u30BF\u30FC\u30F3\u6B62\u307E\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u4F50\u3005\u6728\u306B2\u30C0\u30E1\uFF0B\u5C01\u3058\uFF08\u6B8BHP1\uFF09\u3002\u6B21\u624B\u756A\u306B\u4F50\u3005\u6728\u306F\u7279\u6B8A\u52DD\u5229\u3067\u304D\u305A\u30012\u624B\u76EE\u306B\u4ED5\u7559\u3081\u304D\u308C\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "a2", cardId: "nafuda", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "b1", cardId: "sasaki", side: "B", x: 1, y: 2, hp: 3, centerCount: 2 }
+        ]
+      }
+    }),
+    P(29, {
+      title: "\u7D50\u754C\u306E\u5B88\u8B77\u30FB\u30BF\u30FC\u89D2\u306E\u96E8\u3092\u8010\u3048\u308D",
+      difficulty: "intermediate",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u7D50\u754C",
+      maxPlayerMoves: 2,
+      prompt: "\u4E2D\u592E\u5217\u306E\u81EA\u8ECD\u300C\u4F50\u3005\u6728\u300D\uFF08HP1\u30FB\u30AB\u30A6\u30F3\u30C81\uFF09\u306F\u6575\u306E\u30BF\u30FC\u89D2\u306B\u843D\u3068\u3055\u308C\u305D\u3046\u30022\u624B\u3067\u7279\u6B8A\u52DD\u5229\u3092\u6C7A\u3081\u3088\u3046\uFF01",
+      hint: "\u300C\u5BBF\u306E\u7D50\u754C\u300D\u3092\u4F50\u3005\u6728\u3068\u540C\u3058\u7E26\u5217\u3078\u52D5\u304B\u305B\u3070\u3001\u30BF\u30FC\u89D2\u306E\u30D1\u30C3\u30B7\u30D6\u30C0\u30E1\u30FC\u30B8\u3092\u7121\u52B9\u5316\u3067\u304D\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u5BBF\u306E\u7D50\u754C\u3092\u4F50\u3005\u6728\u3068\u540C\u3058\u5217(x=1)\u3078\u6A2A\u79FB\u52D5\u3002\u30BF\u30FC\u89D2\u306E1\u30C0\u30E1\u3092\u9632\u304E\u3001\u4F50\u3005\u6728\u306F\u30AB\u30A6\u30F3\u30C82\u21922\u624B\u76EE\u7D42\u4E86\u3067\u30AB\u30A6\u30F3\u30C83\u7279\u6B8A\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 1, y: 2, hp: 1, centerCount: 1 },
+          { uid: "a2", cardId: "kekkai", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 2, y: 0, hp: 4 }
+        ]
+      }
+    }),
+    P(30, {
+      title: "\u63A7\u3048\u51FA\u6483\u3067\u5168\u6EC5\u3092\u56DE\u907F\u305B\u3088",
+      difficulty: "intermediate",
+      theme: "\u63A7\u3048\u51FA\u6483",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5148\u653B\u306E\u624B\u756A\u3002\u76E4\u9762\u306E\u81EA\u8ECD\u306FHP1\u3067\u6575\u306E\u653B\u6483\u570F\u5185\u3060\u304C\u3001\u63A7\u3048\u306B\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u304C\u3044\u308B\uFF01\u6575\u306F\u6700\u5F8C\u5217HP1\u3002",
+      hint: "\u81EA\u8ECD\u304C\u843D\u3068\u3055\u308C\u308B\u524D\u306B\u63A7\u3048\u3092\u51FA\u6483\u3055\u305B\u3066\u304A\u3051\u3070\u3001\u76E4\u9762\u5168\u6EC5\u3092\u9632\u304E\u3064\u3064\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF\u3067\u6575\u304C\u5012\u308C\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u63A7\u3048\u306E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3092\u6700\u5F8C\u5217\u3078\u51FA\u6483\uFF08HP4\uFF09\u3002\u6575\u304C\u81EA\u8ECD\u306E\u7015\u6B7B\u99D2\u3092\u5012\u3057\u3066\u3082\u76E4\u9762\u306B\u6B8B\u308A\u30012\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u306E2\u30C0\u30E1\u3067\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 5,
+        reserve: { A: "kisei", B: null },
+        units: [
+          { uid: "a1", cardId: "doctor", side: "A", x: 1, y: 3, hp: 1 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 2, hp: 2 }
+        ]
+      }
+    }),
+    P(31, {
+      title: "\u3046\u309B\u3085\u309B\u306E\u8EF8\u5408\u308F\u305B\u30B9\u30C6\u30C3\u30D7",
+      difficulty: "intermediate",
+      theme: "\u8EF8\u305A\u3089\u3057\u5C04\u6483",
+      maxPlayerMoves: 2,
+      prompt: "\u300C\u3046\u309B\u3085\u309B\u300D\u306E\u5C04\u7A0B\u306F\u659C\u3081\u524D2\u30DE\u30B9\u30021\u624B\u76EE\u3067\u6A2A\u3078\u52D5\u3044\u3066\u8EF8\u3092\u5408\u308F\u305B\u30012\u624B\u76EE\u3067\u4E0D\u52D5\u306E\u6575\u3092\u5C04\u629C\u3051\u3002",
+      hint: "\u6575\u306F(2,1)\u306B\u3044\u308B\u3002\u5DE6\u7AEF(0,3)\u3078\u79FB\u52D5\u3059\u308C\u3070\u659C\u3081\u524D2\u30DE\u30B9\u5148\u306B\u3074\u3063\u305F\u308A\u5408\u3046\uFF01",
+      explanation: "1\u624B\u76EE\u306B(1,3)\u2192(0,3)\u3078\u6A2A\u79FB\u52D5\u3002\u4E0D\u52D5\u306E\u30BF\u30FC\u89D2\u306F\u9003\u3052\u3089\u308C\u305A\u30012\u624B\u76EE\u306B\u659C\u3081\u524D2\u30DE\u30B9\u72D9\u6483(2\u30C0\u30E1)\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "uyu", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 2, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P(32, {
+      title: "\u30C1\u30E3\u30FC\u30B8\u304B\u3089\u306E\u78BA\u6BBA\u30E9\u30A4\u30F3",
+      difficulty: "intermediate",
+      theme: "\u8981\u6CE8\u610F\u30FB\u30C1\u30E3\u30FC\u30B8",
+      maxPlayerMoves: 2,
+      prompt: "\u672A\u30C1\u30E3\u30FC\u30B8\u306E\u300C\u751F\u30CF\u30FC\u30E0\u300D\u3067HP3\u306E\u4E0D\u52D5\u6575\u30922\u624B\u3067\u4ED5\u7559\u3081\u3088\u3046\u3002",
+      hint: "\u8DDD\u96E23\u301C4\u30DE\u30B9\u306E\u4F4D\u7F6E\u306B\u3044\u308B\u306E\u3067\u3001\u79FB\u52D5\u305B\u305A1\u624B\u76EE\u306B\u30C1\u30E3\u30FC\u30B8\u30012\u624B\u76EE\u306B3\u30C0\u30E1\u30FC\u30B8\u767A\u5C04\uFF01",
+      explanation: "\u751F\u30CF\u30FC\u30E0\u306F\u79FB\u52D5\u3059\u308B\u3068\u30C1\u30E3\u30FC\u30B8\u304C\u89E3\u3051\u308B\u3002\u73FE\u5728\u5730\u304C\u3059\u3067\u306B\u8DDD\u96E24\u306A\u306E\u3067\u30011\u624B\u76EE\u30C1\u30E3\u30FC\u30B8\u21922\u624B\u76EE\u72D9\u6483\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "ham", side: "A", x: 0, y: 4, hp: 4, charged: false },
+          { uid: "b1", cardId: "ishi", side: "B", x: 2, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P(33, {
+      title: "\u631F\u307F\u6483\u3061\u306E\u732B\u30D1\u30F3\u30C1\uFF0B\u5510\u63DA\u3052",
+      difficulty: "intermediate",
+      theme: "\u9023\u643A\u6483\u7834",
+      maxPlayerMoves: 2,
+      prompt: "HP3\u306E\u6575\u300C\u30BF\u30FC\u89D2\u300D\u30922\u624B\u3067\u78BA\u5B9F\u306B\u4ED5\u7559\u3081\u3088\u3046\u3002\u732B\u30D1\u30F3\u30C1\u306E\u7A81\u9032\u3068\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u306E\u9023\u643A\u3002",
+      hint: "\u732B\u30D1\u30F3\u30C1\u30671\u30C0\u30E1\u524A\u308A\u3001\u6B21\u624B\u3067\u5510\u63DA\u3052\u30B3\u30F3\u30DC\uFF082\u30C0\u30E1\uFF09\u3092\u5F53\u3066\u308C\u3070\u8A083\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u732B\u30D1\u30F3\u30C1\u7A81\u9032\u30671\u30C0\u30E1\u30FC\u30B8\uFF08\u6B8BHP2\uFF09\u3002\u30BF\u30FC\u89D2\u306F\u79FB\u52D5\u4E0D\u53EF\u306E\u305F\u30812\u624B\u76EE\u306B\u5510\u63DA\u3052\u30B3\u30F3\u30DC\u30672\u30C0\u30E1\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "neko", side: "A", x: 0, y: 3, hp: 5 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 1, y: 2, hp: 5 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P(34, {
+      title: "\u540D\u672D\u306E\u4E8C\u6BB5\u69CB\u3048\u30FB\u56DE\u5FA9\u3068\u8FFD\u6483",
+      difficulty: "intermediate",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u56DE\u5FA9",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C16\u5DE1\uFF08\u5168\u30DE\u30B9\u4FB5\u98DF-1\uFF09\u3002\u6575\u306FHP3\u3067\u4E0D\u52D5\u3002\u81EA\u8ECD\u306E\u5510\u63DA\u3052\u306FHP1\u3060\u304C\u3001\u540D\u672D\u3068\u4EA4\u4EE3\u3059\u308C\u3070\u2026\uFF1F",
+      hint: "\u540D\u672D\u3067\u5473\u65B9\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308B\u3068\u3001\u305D\u306E\u5473\u65B9\u306EHP\u30921\u56DE\u5FA9\u3067\u304D\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u540D\u672D\u3067\u5510\u63DA\u3052\u3068\u4F4D\u7F6E\u5165\u308C\u66FF\u3048\uFF08\u5510\u63DA\u3052HP2\u306B\u56DE\u5FA9\u30FB\u6575\u306E\u6B63\u9762\u3078\u79FB\u52D5\uFF09\u3002\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-1\u3092\u8010\u3048\u30012\u624B\u76EE\u306B\u5510\u63DA\u30522\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 16,
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 0, y: 4, hp: 1 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 上級 (35〜44): 2〜3手詰め・侵食計算・罠・複数対策・控えタイミング
+    // =========================================================================
+    P(35, {
+      title: "\u62BC\u3057\u51FA\u30572\u9023\u30FB\u4FB5\u98DF\u306E\u6DF5\u3078\u8FFD\u3044\u3084\u308C",
+      difficulty: "advanced",
+      theme: "\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 3,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u6700\u5F8C\u5217\u306B\u4FB5\u98DF-1\uFF09\u3002HP5\u306E\u4E0D\u52D5\u6575\u300C\u77F3\u300D\u304C\u4E2D\u592E\u5217\u306B\u3044\u308B\u3002\u30DE\u30FC\u30D7\u5358\u72EC\u30673\u624B\u3067\u6700\u5F8C\u5217\u3078\u62BC\u3057\u8FBC\u3081\uFF01",
+      hint: "1\u624B\u76EE\u30DE\u30FC\u30D7\u62BC\u3057\u51FA\u3057(y=2\u2192y=1\u30FB\u6B8BHP3)\u21922\u624B\u76EE\u30DE\u30FC\u30D7\u524D\u9032(y=3\u2192y=2)\u21923\u624B\u76EE\u30DE\u30FC\u30D7\u62BC\u3057\u51FA\u3057(y=1\u2192y=0\u30FB\u6B8BHP1)\uFF0B\u5DE1\u7D42\u4E86\u4FB5\u98DF-1\uFF01",
+      explanation: "\u62BC\u3057\u51FA\u3057\u2192\u524D\u9032\u2192\u62BC\u3057\u51FA\u3057\u306E3\u624B\u9023\u4FC2\u3067\u6575\u3092\u6700\u5F8C\u5217(y=0)\u3078\u53E9\u304D\u8FBC\u307F\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 12,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "maap", side: "A", x: 1, y: 3, hp: 6 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 2, hp: 5 }
+        ]
+      }
+    }),
+    P(36, {
+      title: "\u751F\u30CF\u30FC\u30E0\u5C01\u6BBA\u30FB\u898F\u5236\u304B\u3089\u306E\u6483\u7834",
+      difficulty: "advanced",
+      theme: "\u8981\u6CE8\u610F\u5BFE\u7B56\u30FB\u5C01\u3058",
+      maxPlayerMoves: 2,
+      prompt: "\u30C1\u30E3\u30FC\u30B8\u6E08\u307F\u306E\u751F\u30CF\u30FC\u30E0(HP4\u30FB\u79FB\u52D5\u4E0D\u53EF)\u304C\u5473\u65B9\u5168\u54E1\u3092\u5C04\u7A0B3\u301C4\u306B\u6349\u3048\u3066\u3044\u308B\uFF01\u81EA\u8ECD\u306FHP3\u3068HP2\u3002",
+      hint: "\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u751F\u30CF\u30FC\u30E0\u3092\u5C01\u3058\u308C\u3070\u30C1\u30E3\u30FC\u30B8\u7832\u3092\u6483\u3066\u306A\u3044\uFF012\u624B\u76EE\u306B\u8FFD\u6483\u3067\u4ED5\u7559\u3081\u3088\u3002",
+      explanation: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u751F\u30CF\u30FC\u30E0\u306B2\u30C0\u30E1\uFF0B\u5C01\u3058\uFF08\u6B8BHP2\uFF09\u3002\u6B21\u624B\u756A\u306F\u6483\u3066\u305A\u30012\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u4ED5\u7559\u3081\u304D\u308C\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "uyu", side: "A", x: 2, y: 4, hp: 2 },
+          { uid: "b1", cardId: "ham", side: "B", x: 1, y: 0, hp: 4, charged: true, moveLock: 2 }
+        ]
+      }
+    }),
+    P(37, {
+      title: "\u76F8\u5F53\u8001\uFF0B\u30BF\u30FC\u89D2\u30FBHP6\u58C1\u306E\u5D29\u3057\u65B9",
+      difficulty: "advanced",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u7279\u52B9",
+      maxPlayerMoves: 2,
+      prompt: "\u4E2D\u592E\u5217\u306B\u3044\u308BHP6\u306E\u30DE\u30FC\u30D7\uFF08\u79FB\u52D5\u4E0D\u53EF\uFF09\u30922\u624B\u3067\u6483\u7834\u3057\u3088\u3046\u3002\u9806\u5E8F\u3092\u8AA4\u308B\u3068\u7279\u52B9\u304C\u767A\u52D5\u3057\u306A\u3044\uFF01",
+      hint: "1\u624B\u76EE\u306B\u76F8\u5F53\u8001\u306EHP6\u7279\u52B94\u30C0\u30E1\u3067\u6B8BHP2\u306B\u3002\u5DE1\u7D42\u4E86\u6642\u306E\u30BF\u30FC\u89D2\u30D1\u30C3\u30B7\u30D6\u3067\u3055\u3089\u306B1\u30C0\u30E1\u5165\u308A\u6B8BHP1\uFF01",
+      explanation: "\u76F8\u5F53\u8001(4\u30C0\u30E1)\u2192\u5DE1\u7D42\u4E86\u30BF\u30FC\u89D2(1\u30C0\u30E1)\u3067\u6B8BHP1\u30022\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u78BA\u5B9F\u306B\u4ED5\u7559\u3081\u308B\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "soutou", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "a2", cardId: "taakaku", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "a3", cardId: "kisei", side: "A", x: 2, y: 3, hp: 4 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 2, hp: 6, moveLock: 2 }
+        ]
+      }
+    }),
+    P(38, {
+      title: "\u63A7\u3048\u306E\u30EC\u30AA\u30F3\u30FB\u51FA\u6483\u304B\u3089\u306E\u8DF3\u8E8D3\u30C0\u30E1",
+      difficulty: "advanced",
+      theme: "\u63A7\u3048\u51FA\u6483\u30FB2\u30DE\u30B9\u8DF3\u8E8D",
+      maxPlayerMoves: 3,
+      prompt: "\u76E4\u9762\u306E\u5473\u65B9\u306FHP5\u306E\u300C\u77F3\u300D\uFF081\u30C0\u30E1\u3057\u304B\u51FA\u306A\u3044\uFF09\u3060\u3051\u3060\u304C\u3001\u63A7\u3048\u306B\u300C\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u300D\u304C\u3042\u308B\uFF013\u624B\u3067HP3\u306E\u6575\u3092\u5012\u305B\u3002",
+      hint: "1\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u3092\u6575\u3068\u540C\u5217\u306E\u6700\u5F8C\u5217\u3078\u51FA\u6483 \u2192 2\u624B\u76EE\u306B\u6575\u306E\u6B63\u9762\u30782\u30DE\u30B9\u8DF3\u8E8D \u2192 3\u624B\u76EE\u306B3\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u63A7\u3048\u51FA\u6483(1\u624B\u76EE)\u21922\u30DE\u30B9\u8DF3\u8E8D(2\u624B\u76EE)\u2192\u524D1\u30DE\u30B93\u30C0\u30E1\u30FC\u30B8(3\u624B\u76EE)\u306E\u9BAE\u3084\u304B\u306A3\u624B\u8A70\u3081\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        reserve: { A: "dangan", B: null },
+        units: [
+          { uid: "a1", cardId: "ishi", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 2, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P(39, {
+      title: "\u30EF\u30FC\u30D7\u3067\u6ABB\u3092\u8E0F\u307E\u305B\u308D\u30FB\u4E8C\u6BB5\u69CB\u3048",
+      difficulty: "advanced",
+      theme: "\u7F60\u30FB\u4F4D\u7F6E\u5E72\u6E09",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306E\u300C\u77F3\u300D\uFF08HP5\uFF09\u306F\u52D5\u304B\u306A\u3044\u30021\u624B\u76EE\u306B\u300C\u3086\u8650\u306E\u6ABB\u300D\u3067\u624B\u524D\u306B\u7F60\u3092\u7F6E\u304D\u30012\u624B\u76EE\u306B\u30EF\u30CB\u3067\u5F15\u304D\u5BC4\u305B\u3088\u3046\uFF01",
+      hint: "\u30EF\u30CB\u3068\u6575\u306E\u9593\uFF08\u6575\u306E1\u30DE\u30B9\u624B\u524D\uFF09\u306B\u7F60\u3092\u8A2D\u7F6E\u3059\u308C\u3070\u3001\u6B21\u306E\u624B\u756A\u3067\u30EF\u30CB\u304C\u5F15\u304D\u5BC4\u305B\u3066\u8A084\u30C0\u30E1\u2026\u6575HP4\u306A\u3089\u5373\u6483\u7834\uFF01",
+      explanation: "1\u624B\u76EE\u306B(1,2)\u3078\u7F60\u8A2D\u7F6E\u30022\u624B\u76EE\u306B\u30EF\u30CB\u3067\u6575\u3092\u5F15\u304D\u5BC4\u305B\u308B\u30681\u30C0\u30E1\uFF0B\u7F603\u30C0\u30E1\uFF1D\u8A084\u30C0\u30E1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "ori", side: "A", x: 2, y: 4, hp: 4 },
+          { uid: "a2", cardId: "wani", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P(40, {
+      title: "\u4F50\u3005\u67283\u9023\u30AB\u30A6\u30F3\u30C8\u30FB\u5C01\u3058\u3068\u6B7B\u5B88",
+      difficulty: "advanced",
+      theme: "\u7279\u6B8A\u52DD\u5229\u30FB\u5C01\u3058",
+      maxPlayerMoves: 2,
+      prompt: "\u81EA\u8ECD\u306E\u4F50\u3005\u6728(HP2\u30FB\u30AB\u30A6\u30F3\u30C81)\u304C\u4E2D\u592E\u306B\u3044\u308B\u304C\u3001\u76EE\u306E\u524D\u306E\u6575\u300C\u30DE\u30FC\u30D7\u300D\u306B\u62BC\u3055\u308C\u308B\u3068\u4E2D\u592E\u304B\u3089\u5916\u308C\u308B\uFF01",
+      hint: "\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u3067\u30DE\u30FC\u30D7\u306E\u52B9\u679C\u3092\u5C01\u3058\u308C\u3070\u3001\u30DE\u30FC\u30D7\u306F\u62BC\u3057\u51FA\u3057\u3082\u653B\u6483\u3082\u3067\u304D\u306A\u3044\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u30DE\u30FC\u30D7\u3092\u5C01\u3058\u308B\uFF08\u4F50\u3005\u6728\u306F\u4E2D\u592E\u306B\u6B8B\u308A\u30AB\u30A6\u30F3\u30C82\uFF09\u3002\u6575\u306E\u756A\u306B\u62BC\u3057\u51FA\u305B\u305A\u30012\u624B\u76EE\u7D42\u4E86\u3067\u30AB\u30A6\u30F3\u30C83\u7279\u6B8A\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 1, y: 2, hp: 2, centerCount: 1 },
+          { uid: "a2", cardId: "kisei", side: "A", x: 2, y: 3, hp: 4 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P(41, {
+      title: "\u540D\u672D\u306E\u9060\u9694\u8F38\u9001\u30FB\u30EC\u30AA\u30F3\u3092\u6B63\u9762\u3078",
+      difficulty: "advanced",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u9AD8\u706B\u529B",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C16\u5DE1\uFF08\u5168\u30DE\u30B9\u4FB5\u98DF-1\uFF09\u3002HP4\u306E\u300C\u77F3\u300D\u304C\u76EE\u306E\u524D\u306B\u3044\u308B\u304C\u3001\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u306F\u5F8C\u65B9\u306B\u4E0B\u304C\u3063\u3066\u3044\u308B\u3002\u540D\u672D\u3067\u524D\u3078\u904B\u3079\uFF01",
+      hint: "1\u624B\u76EE\u306B\u540D\u672D\u3067\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308C\u3070\u30011\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575HP3\u306B\u306A\u308A\u30012\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u306E3\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u540D\u672D\u3068\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u3092\u4F4D\u7F6E\u5165\u66FF\uFF08\u5DE1\u7D42\u4E86\u4FB5\u98DF-1\u3067\u77F3\u306F\u6B8BHP3\uFF09\u30022\u624B\u76EE\uFF1A\u6B63\u9762\u306B\u7ACB\u3063\u305F\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u304C3\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 16,
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P(42, {
+      title: "\u7B2C14\u5DE1\u30FB2\u5217\u76EE\u4FB5\u98DF\u306E\u7F60",
+      difficulty: "advanced",
+      theme: "\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C14\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B2\u5217\u76EE\u307E\u3067\u4FB5\u98DF-1\uFF09\u3002\u6575\u306E\u30BF\u30FC\u89D2(HP3)\u306F\u4E2D\u592E\u5217\u306B\u3044\u308B\u30022\u624B\u3067\u4FB5\u98DF\u570F\u5185\u3078\u62BC\u3057\u8FBC\u3081\uFF01",
+      hint: "1\u624B\u76EE\u306B\u30DE\u30FC\u30D7\u304C(1,3)\u3078\u6A2A\u79FB\u52D5\u3057\u3066\u8EF8\u3092\u5408\u308F\u305B\u30012\u624B\u76EE\u306B2\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u30672\u5217\u76EE(y=1)\u3078\u9001\u308C\u3070\u5DE1\u7D42\u4E86\u4FB5\u98DF-1\u3067\u6483\u7834\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30DE\u30FC\u30D7\u304C(1,3)\u3078\u79FB\u52D5\u30022\u624B\u76EE\u306B2\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u3067\u6575\u30922\u5217\u76EE(y=1)\u3078\u9001\u308A\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-1\u3067\u8A083\u30C0\u30E1\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 14,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "maap", side: "A", x: 0, y: 3, hp: 6 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 1, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P(43, {
+      title: "\u30C9\u30AF\u30BF\u30FC\u30E0\u306E\u5EF6\u547D\u30FB\u4FB5\u98DF\u30C1\u30AD\u30F3\u30EC\u30FC\u30B9",
+      difficulty: "advanced",
+      theme: "\u56DE\u5FA9\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C18\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF09\u3002\u6575\u306FHP4\u3001\u81EA\u8ECD\u306F\u30C9\u30AF\u30BF\u30FC\u30E0(HP3)\u3068\u5510\u63DA\u3052(HP3)\u30022\u5DE1\u8010\u3048\u304D\u308C\uFF01",
+      hint: "1\u624B\u76EE\u306B\u30C9\u30AF\u30BF\u30FC\u30E0\u3067\u5510\u63DA\u3052\u3092HP5\u3078\u56DE\u5FA9\u3059\u308C\u3070\u30012\u5DE1\u306E\u4FB5\u98DF-2\uFF08\u8A084\u30C0\u30E1\uFF09\u3092\u8010\u3048\u3066\u6575\u3060\u3051\u843D\u3061\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30C9\u30AF\u30BF\u30FC\u30E0\u3067\u5510\u63DA\u3052\u3092\u56DE\u5FA9(HP5)\u21921\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575HP2\u30FB\u5510\u63DA\u3052HP3\u30022\u624B\u76EE\u306B\u5510\u63DA\u3052\u304C\u751F\u5B58\u30572\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575\u304C\u5012\u308C\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 18,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "doctor", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 2, y: 4, hp: 3 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 0, hp: 4 }
+        ]
+      }
+    }),
+    P(44, {
+      title: "\u30C0\u30D6\u30EB\u6483\u7834\u30FB\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3068\u30EC\u30AA\u30F3",
+      difficulty: "advanced",
+      theme: "\u9023\u643A\u6483\u7834",
+      maxPlayerMoves: 2,
+      prompt: "\u65752\u4F53\uFF08\u751F\u30CF\u30FC\u30E0HP2\u30FB\u77F3HP3\uFF09\u30922\u624B\u3067\u9023\u7D9A\u6483\u7834\u305B\u3088\uFF01\u9806\u756A\u3092\u9593\u9055\u3048\u308B\u3068\u751F\u30CF\u30FC\u30E0\u306B\u72D9\u6483\u3055\u308C\u308B\uFF01",
+      hint: "\u30C1\u30E3\u30FC\u30B8\u6E08\u307F\u306E\u751F\u30CF\u30FC\u30E0(\u8DDD\u96E23)\u3092\u5148\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u843D\u3068\u3055\u306A\u3044\u3068\u3001\u81EA\u8ECD\u30EC\u30AA\u30F3\u304C\u72D9\u6483\u3055\u308C\u3066\u3057\u307E\u3046\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u30C1\u30E3\u30FC\u30B8\u6E08\u307F\u751F\u30CF\u30FC\u30E0(HP2)\u3092\u5373\u6483\u7834\u3002\u6B8B\u308B\u77F3\u306F2\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u306E\u5F3E\u4E383\u30C0\u30E1\u3067\u6483\u7834\u3057\u5168\u6EC5\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 2, y: 2, hp: 3 },
+          { uid: "b1", cardId: "ham", side: "B", x: 0, y: 0, hp: 2, charged: true },
+          { uid: "b2", cardId: "ishi", side: "B", x: 2, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 達人 (45〜50): 3手詰め・精密手順・紛らわしい択を見抜く難問
+    // =========================================================================
+    P(45, {
+      title: "\u9054\u4EBA\u306E\u4E00\u624B\u30FB\u30EF\u30CB\u5F15\u304D\u5BC4\u305B\u2192\u30EC\u30AA\u30F3\u78BA\u6BBA",
+      difficulty: "master",
+      theme: "\u9023\u643A\u30FB\u5F15\u304D\u5BC4\u305B",
+      maxPlayerMoves: 2,
+      prompt: "HP4\u306E\u4E0D\u52D5\u6575\u300C\u77F3\u300D\u304C\u5965\u306B\u3044\u308B\u3002\u30EC\u30AA\u30F3\u3060\u3051\u3067\u306FHP1\u8DB3\u308A\u305A\u3001\u30EF\u30CB\u3060\u3051\u3067\u306F\u5C4A\u304B\u306A\u3044\u3002\u7D76\u5999\u306A2\u624B\u3092\u7D44\u307F\u7ACB\u3066\u3088\u3002",
+      hint: "\u30EF\u30CB\u3067\u540C\u5217\u306E\u77F3\u30921\u30DE\u30B9\u624B\u524D\u306B\u5F15\u304D\u5BC4\u305B(1\u30C0\u30E1\u30FB\u6B8BHP3)\u3059\u308C\u3070\u3001\u30EC\u30AA\u30F3\u306E\u6B63\u97621\u30DE\u30B9\u524D\u306B\u7740\u5730\u3059\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30EF\u30CB\u304C\u77F3\u3092(1,0)\u2192(1,1)\u3078\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1\uFF08\u6B8BHP3\uFF09\u30022\u624B\u76EE\u306B\u6B63\u9762\u306E\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u304C3\u30C0\u30E1\u3067\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "wani", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 0, hp: 4 }
+        ]
+      }
+    }),
+    P(46, {
+      title: "\u4E09\u624B\u306E\u8A70\u307F\u30FB\u6ABB\u3068\u5F15\u304D\u5BC4\u305B\u3068\u8FFD\u6483",
+      difficulty: "master",
+      theme: "\u7F60\u30FB3\u624B\u8A70\u3081",
+      maxPlayerMoves: 3,
+      prompt: "HP5\u306E\u300C\u77F3\u300D\u30923\u624B\u3067\u78BA\u5B9F\u306B\u4ED5\u7559\u3081\u3088\u3002\u7F60\u306E\u4F4D\u7F6E\u3068\u5F15\u304D\u5BC4\u305B\u306E\u9806\u756A\u304C\u3059\u3079\u3066\u3092\u5206\u3051\u308B\u3002",
+      hint: "1\u624B\u76EE\u306B\u6575\u306E1\u30DE\u30B9\u624B\u524D\u306B\u7F60\u3092\u7F6E\u304D\u30012\u624B\u76EE\u306B\u30EF\u30CB\u3067\u5F15\u304D\u5BC4\u305B(\u8A084\u30C0\u30E1\u30FB\u6B8BHP1)\u30013\u624B\u76EE\u3067\u3068\u3069\u3081\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u3086\u8650\u306E\u6ABB\u3067(1,2)\u306B\u7F60\u30022\u624B\u76EE\uFF1A\u30EF\u30CB\u3067\u5F15\u304D\u5BC4\u305B\uFF081\u30C0\u30E1\uFF0B\u7F603\u30C0\u30E1\uFF1D\u8A084\u30C0\u30E1\u30FB\u6B8BHP1\uFF09\u30023\u624B\u76EE\uFF1A\u30EF\u30CB\u306E\u96A3\u63A52\u30C0\u30E1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "ori", side: "A", x: 2, y: 4, hp: 4 },
+          { uid: "a2", cardId: "wani", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P(47, {
+      title: "\u76F8\u5F53\u8001\u306E\u4E8C\u6BB5\u65AC\u308A\u30FBHP6\u3078\u306E\u5230\u9054",
+      difficulty: "master",
+      theme: "\u7279\u52B9\u30FB\u4F4D\u7F6E\u5165\u66FF",
+      maxPlayerMoves: 3,
+      prompt: "HP6\u306E\u30DE\u30FC\u30D7\uFF08\u79FB\u52D5\u4E0D\u53EF\u30FB\u5C01\u3058\u4E2D\uFF09\u304C\u5965\u306B\u93AE\u5EA7\u3057\u3066\u3044\u308B\u3002\u76F8\u5F53\u8001(HP3)\u3092\u6B63\u9762\u306B\u9001\u308A\u8FBC\u307F\u30013\u624B\u3067\u5B8C\u5168\u306B\u5012\u3057\u5207\u308C\uFF01",
+      hint: "1\u624B\u76EE\u306B\u540D\u672D\u3067\u76F8\u5F53\u8001\u3092\u6B63\u9762\u306B\u9001\u308A\u8FBC\u307F\u30012\u624B\u76EE\u306B\u76F8\u5F53\u8001\u306E\u7279\u52B94\u30C0\u30E1\u30013\u624B\u76EE\u306B\u76F8\u5F53\u8001\u306E\u8FFD\u64832\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u540D\u672D\u3068\u76F8\u5F53\u8001\u3092\u4F4D\u7F6E\u5165\u66FF\uFF08\u76F8\u5F53\u8001\u304C(1,2)\u3078\uFF09\u30022\u624B\u76EE\uFF1A\u76F8\u5F53\u8001\u304CHP6\u7279\u52B94\u30C0\u30E1\uFF08\u6B8BHP2\uFF09\u30023\u624B\u76EE\uFF1A\u76F8\u5F53\u8001\u304C2\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "soutou", side: "A", x: 2, y: 4, hp: 3 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6, moveLock: 3, sealed: 3 }
+        ]
+      }
+    }),
+    P(48, {
+      title: "\u540D\u672D\u306E\u9632\u885B\u30B9\u30EF\u30C3\u30D7\u30FB\u4F50\u3005\u6728\u7279\u6B8A\u52DD\u5229\u3092\u5B88\u308A\u629C\u3051",
+      difficulty: "master",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u7279\u6B8A\u52DD\u5229",
+      maxPlayerMoves: 2,
+      prompt: "\u4E2D\u592E\u5217\u306E\u81EA\u8ECD\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D(\u30AB\u30A6\u30F3\u30C81)\u306E\u76EE\u306E\u524D\u306B\u6575\u300C\u30DE\u30FC\u30D7\u300D\u304C\u8FEB\u308B\uFF01\u62BC\u3057\u51FA\u3055\u308C\u308B\u3068\u30AB\u30A6\u30F3\u30C8\u304C0\u306B\u623B\u308B\u305E\uFF01",
+      hint: "1\u624B\u76EE\u306B\u5F8C\u65B9\u306E\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u3067\u6575\u300C\u30DE\u30FC\u30D7\u300D\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308C\u3070\u3001\u30DE\u30FC\u30D7\u3092\u9060\u3056\u3051\u3066\u4F50\u3005\u6728\u306E\u4E2D\u592E\u5217\u3092\u5B88\u308C\u308B\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u540D\u672D\u304C(2,4)\u304B\u3089\u30DE\u30FC\u30D7(0,1)\u3068\u4F4D\u7F6E\u5165\u66FF\uFF08\u4F50\u3005\u6728\u306F\u4E2D\u592E\u5217\u3092\u5B88\u308A\u30AB\u30A6\u30F3\u30C82\uFF09\u3002\u6575\u306F\u5C4A\u304B\u305A2\u624B\u76EE\u7D42\u4E86\u3067\u30AB\u30A6\u30F3\u30C83\u7279\u6B8A\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "sasaki", side: "A", x: 0, y: 2, hp: 4, centerCount: 1 },
+          { uid: "a2", cardId: "nafuda", side: "A", x: 2, y: 4, hp: 3 },
+          { uid: "b1", cardId: "maap", side: "B", x: 0, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P(49, {
+      title: "\u5168\u6EC5\u56DE\u907F\u306E\u63A7\u3048\u51FA\u6483\uFF0B\u4FB5\u98DF\u30D5\u30A3\u30CB\u30C3\u30B7\u30E5",
+      difficulty: "master",
+      theme: "\u63A7\u3048\u51FA\u6483\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C16\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B9\u4FB5\u98DF-1\uFF09\u3002\u76E4\u9762\u306E\u81EA\u8ECD\u306FHP1\u3060\u304C\u3001\u63A7\u3048\u306B\u300C\u30C9\u30AF\u30BF\u30FC\u30E0\u300D\u304C\u3044\u308B\u3002\u6575\u306FHP2\u306E\u300C\u77F3\u300D\u30022\u624B\u3067\u52DD\u3066\uFF01",
+      hint: "1\u624B\u76EE\u306B\u63A7\u3048\u306E\u300C\u30C9\u30AF\u30BF\u30FC\u30E0\u300D\u3092\u51FA\u6483\u3055\u305B\u3066\u304A\u3051\u3070\u76E4\u9762\u5168\u6EC5\u305B\u305A\u30012\u624B\u76EE\u306B\u4FB5\u98DF\u3092\u8010\u3048\u3064\u3064\u76F8\u624B\u3060\u3051\u843D\u3061\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u63A7\u3048\u30C9\u30AF\u30BF\u30FC\u30E0\u3092\u51FA\u6483\uFF08HP3\uFF09\u21921\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575HP1\u30FB\u30C9\u30AF\u30BF\u30FC\u30E0HP2\u30022\u624B\u76EE\u306B\u30C9\u30AF\u30BF\u30FC\u30E0\u304C\u751F\u5B58\u30572\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575HP0\u3068\u306A\u308A\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp01"],
+        round: 16,
+        turnParity: "second",
+        reserve: { A: "doctor", B: null },
+        units: [
+          { uid: "a1", cardId: "uyu", side: "A", x: 0, y: 4, hp: 1 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 2, y: 0, hp: 2 }
+        ]
+      }
+    }),
+    P(50, {
+      title: "\u5BBF\u5834\u756A\u4ED8\u30FB\u6700\u7D42\u5965\u7FA9\uFF083\u624B\u8A70\u3081\uFF09",
+      difficulty: "master",
+      theme: "\u7DCF\u5408\u6F14\u7FD2",
+      maxPlayerMoves: 3,
+      prompt: "\u65752\u4F53\uFF08\u30BF\u30FC\u89D2HP4\u30FB\u5BBF\u306E\u7D50\u754CHP2\uFF09\u30923\u624B\u3067\u5B8C\u5168\u5236\u5727\u305B\u3088\u3002\u7D50\u754C\u306E\u9632\u8B77\u3068\u9AD8\u706B\u529B\u30EC\u30AA\u30F3\u306E\u8DF3\u8E8D\u3092\u7D44\u307F\u5408\u308F\u305B\u308D\uFF01",
+      hint: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u300C\u5BBF\u306E\u7D50\u754C\u300D\u3092\u6483\u7834\u30012\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u3092\u8DF3\u8E8D\u3055\u305B\u3066\u30BF\u30FC\u89D2\u306E\u6B63\u9762\u3078\u30013\u624B\u76EE\u306B\u30EC\u30AA\u30F33\u30C0\u30E1\uFF0B\u5DE1\u7D42\u4E86\u30C0\u30E1\u30FC\u30B8\u3067\u4ED5\u7559\u3081\u308D\uFF01",
+      explanation: "\u7D50\u754C(HP2)\u3092\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u843D\u3068\u3057\u3001\u30EC\u30AA\u30F3\u3092\u8DF3\u8E8D\u3055\u305B\u3066\u30BF\u30FC\u89D2(HP3)\u3092\u6B63\u97623\u30C0\u30E1\u3067\u6483\u7834\u3059\u308B3\u624B\u8A70\u3081\u3002",
+      setup: {
+        expansionIds: ["exp01"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 2, y: 4, hp: 3 },
+          { uid: "b1", cardId: "kekkai", side: "B", x: 0, y: 0, hp: 2, moveLock: 1 },
+          { uid: "b2", cardId: "taakaku", side: "B", x: 2, y: 1, hp: 3 }
+        ]
+      }
+    })
+  ];
+  var EXP01_CHALLENGE_PACK = {
+    id: "exp01",
+    expansionId: "exp01",
+    order: 1,
+    title: "\u7B2C1\u5F3E\uFF1A\u57FA\u672C\u30BB\u30C3\u30C8 \u8A70\u5C06\u68CB",
+    subtitle: "\u516850\u554F\uFF08\u5165\u9580\u301C\u9054\u4EBA\u30FB\u57FA\u672C\u30EB\u30FC\u30EB\u3068\u8981\u6CE8\u610F\u5BFE\u7B56\u3092\u5B8C\u5168\u7DB2\u7F85\uFF09",
+    pureCount: 50,
+    mixedCount: 0,
+    puzzles: EXP01_CHALLENGES
+  };
+
+  // src/challenges/packs/exp02.ts
+  var P2 = (numberInPack, isMixed, p) => ({
+    id: `exp02-${String(numberInPack).padStart(2, "0")}`,
+    packId: "exp02",
+    numberInPack,
+    isMixed,
+    expansionsUsed: isMixed ? ["exp01", "exp02"] : ["exp02"],
+    ...p
+  });
+  var EXP02_CHALLENGES = [
+    // =========================================================================
+    // カレー編 単独問題 (1〜20)
+    // =========================================================================
+    P2(1, false, {
+      title: "\u8ABF\u5408\u5165\u9580\u30FB\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u6A2A\u5217\u713C\u304D",
+      difficulty: "novice",
+      theme: "\u8ABF\u5408\u30FB\u7BC4\u56F2\u653B\u6483",
+      maxPlayerMoves: 1,
+      prompt: "\u540C\u3058\u6A2A\u5217\u306B\u6575\u304C2\u4F53\u4E26\u3093\u3067\u3044\u308B\u3002\u300C\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u300D\u306E\u8ABF\u5408\u3067\u4E00\u6C17\u306B2\u4F53\u540C\u6642\u6483\u7834\u3057\u3088\u3046\uFF01",
+      hint: "\u300C\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u300D\u306F\u5473\u65B9\u96A3\u63A5\u306E\u300E\u8ABF\u5408\u300F\u4E2D\u3001\u5BFE\u8C61\u306E\u3044\u308B\u6A2A1\u5217\u306E\u6575\u5168\u54E1\u306B\u4E00\u5F8B2\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\uFF01",
+      explanation: "\u5473\u65B9\u3068\u96A3\u63A5\u3057\u3066\u3044\u308B\u305F\u3081\u300E\u8ABF\u5408\u300F\u304C\u6210\u7ACB\u3002\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u6A2A\u5217\u713C\u304D(\u4E00\u5F8B2\u30C0\u30E1)\u3067HP2\u306E\u65752\u4F53\u3092\u4E00\u6483\u5168\u6EC5\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "spicy_thali", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "a2", cardId: "big_naan", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "sweet_lassi", side: "B", x: 0, y: 1, hp: 2 },
+          { uid: "b2", cardId: "garam_masala", side: "B", x: 2, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P2(2, false, {
+      title: "\u30AB\u30EC\u30FC\u7279\u52B9\u30FB\u3089\u3063\u304D\u3087\u3046\u306E4\u30C0\u30E1\u30FC\u30B8",
+      difficulty: "novice",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u7279\u52B9",
+      maxPlayerMoves: 1,
+      prompt: "\u5909\u8EAB\u6E08\u307F\u306E\u300E\u30AB\u30EC\u30FC\u300F\uFF08HP4\uFF09\u304C\u8FEB\u3063\u3066\u3044\u308B\u3002\u300C\u3089\u3063\u304D\u3087\u3046\u3092\u6700\u5F8C\u307E\u3067\u6B8B\u3059\u4EBA\u300D\u3067\u4E00\u6483\u5FC5\u6BBA\uFF01",
+      hint: "\u300C\u3089\u3063\u304D\u3087\u3046\u300D\u306F2\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u304C\u300E\u30AB\u30EC\u30FC\u300F\u307E\u305F\u306FHP6\u4EE5\u4E0A\u306A\u30894\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\u3002",
+      explanation: "\u5909\u8EAB\u6E08\u307F\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5BFE\u3057\u3066\u306F\u73FE\u5728HP\u306B\u95A2\u308F\u3089\u305A4\u30C0\u30E1\u30FC\u30B8\u306E\u7279\u52B9\u304C\u767A\u52D5\u3057\u4E00\u6483\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "rakkyo", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "turmeric_rice", side: "B", x: 1, y: 1, hp: 4, maxhp: 6, isCurry: true }
+        ]
+      }
+    }),
+    P2(3, false, {
+      title: "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u306E\u652F\u63F4\u30FB\u8ABF\u5408\u30C0\u30E1+1",
+      difficulty: "novice",
+      theme: "\u8ABF\u5408\u652F\u63F4",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306EHP\u306F4\u3002\u300C\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u84CB\u304C\u5916\u308C\u305F\u77AC\u9593\u300D\u306F\u8ABF\u5408\u30673\u30C0\u30E1\u3060\u304C\u3001\u96A3\u306B\u8AB0\u304C\u3044\u308B\uFF1F",
+      hint: "\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u306F\u96A3\u63A5\u3059\u308B\u5473\u65B9\u306E\u300E\u8ABF\u5408\u300F\u30C0\u30E1\u30FC\u30B8\u3092+1\u3059\u308B\u30D1\u30C3\u30B7\u30D6\u3092\u6301\u3064\uFF01",
+      explanation: "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9(\u8ABF\u54083\u30C0\u30E1)\uFF0B\u96A3\u63A5\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF(+1\u30C0\u30E1)\uFF1D\u8A084\u30C0\u30E1\u30FC\u30B8\u3067\u4E00\u6483\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "garam_masala", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "a2", cardId: "turmeric", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "b1", cardId: "spice_100", side: "B", x: 2, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P2(4, false, {
+      title: "\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8\u30FB\u958B\u59CB\u6642\u8ABF\u5408\u306E\u7A81\u90323\u30C0\u30E1",
+      difficulty: "novice",
+      theme: "\u7A81\u9032\u8ABF\u5408",
+      maxPlayerMoves: 1,
+      prompt: "2\u30DE\u30B9\u5148\u306EHP3\u306E\u6575\u3092\u300C\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8\u300D\u306E\u8ABF\u5408\u7A81\u9032\u3067\u4E00\u6C17\u306B\u6483\u7834\u3057\u3088\u3046\uFF01",
+      hint: "\u300C\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8\u300D\u306F\u79FB\u52D5\u958B\u59CB\u6642\u306B\u5473\u65B9\u96A3\u63A5\u3057\u3066\u3044\u308C\u3070\u3001\u7A81\u9032\u30C0\u30E1\u30FC\u30B8\u304C3\u306B\u8DF3\u306D\u4E0A\u304C\u308B\uFF01",
+      explanation: "\u5473\u65B9\u3068\u96A3\u63A5\u3057\u305F\u72B6\u614B\u304B\u3089\u7A81\u9032\u3092\u767A\u52D5\u3059\u308C\u3070\u3001\u79FB\u52D5\u5148\u306B\u5473\u65B9\u304C\u3044\u306A\u304F\u3066\u3082\u8ABF\u5408\u6210\u7ACB\u30673\u30C0\u30E1\u30FC\u30B8\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "empty_retort", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "big_naan", side: "A", x: 0, y: 3, hp: 5 },
+          { uid: "b1", cardId: "sweet_lassi", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(5, false, {
+      title: "\u80CC\u6C34\u306E\u8F9B\u3055\u30EC\u30D9\u30EB100",
+      difficulty: "novice",
+      theme: "\u6761\u4EF6\u706B\u529B",
+      maxPlayerMoves: 1,
+      prompt: "\u81EA\u8ECD\u306E\u300C\u8F9B\u3055\u30EC\u30D9\u30EB100\u3092\u983C\u3093\u3067\u7121\u8A00\u306B\u306A\u308B\u7537\u300D\u306F\u7015\u6B7B\u306EHP2\u3002\u3060\u304C\u305D\u308C\u3053\u305D\u304C\u672C\u9818\u3060\uFF01",
+      hint: "\u81EA\u5206\u306E\u6B8B\u308AHP\u304C2\u4EE5\u4E0B\u306A\u3089\u30012\u30DE\u30B9\u4EE5\u5185\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3089\u308C\u308B\uFF01",
+      explanation: "HP2\u4EE5\u4E0B\u306E\u80CC\u6C34\u6761\u4EF6\u3092\u6E80\u305F\u3057\u3066\u3044\u308B\u305F\u30813\u30C0\u30E1\u30FC\u30B8\u3067\u6575\u3092\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "spice_100", side: "A", x: 1, y: 3, hp: 2 },
+          { uid: "b1", cardId: "free_naan", side: "B", x: 2, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P2(6, false, {
+      title: "\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41\u30FB\u8ABF\u5408\u5D29\u3057",
+      difficulty: "beginner",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u62BC\u3057\u51FA\u3057",
+      maxPlayerMoves: 1,
+      prompt: "HP4\u306E\u6575\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u306E\u5F8C\u308D\u306B\u300C\u7D66\u98DF\u306E\u30AB\u30EC\u30FC\u306E\u306B\u304A\u3044\u304C\u3059\u308B\u5ECA\u4E0B\u300D\u306E\u7F60\u304C\u3042\u308B\uFF01",
+      hint: "\u300C\u798F\u795E\u6F2C\u3051\u300D\u306F\u5BFE\u8C61\u304C\u300E\u8ABF\u5408\u300F\u6301\u3061\u306A\u30892\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF01\u5ECA\u4E0B\u306E\u7F60(+2\u30C0\u30E1)\u3067\u8A084\u30C0\u30E1\uFF01",
+      explanation: "\u4E8C\u65E5\u76EE\u306E\u934B\u306F\u8ABF\u5408\u6301\u3061\u306E\u305F\u3081\u798F\u795E\u6F2C\u3051\u304C2\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u3002\u5ECA\u4E0B\u306E\u7F60(2\u30C0\u30E1)\u3092\u8E0F\u307E\u305B\u3066\u8A084\u30C0\u30E1\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "fukujinzuke", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 4 }
+        ],
+        traps: [{ x: 1, y: 0, side: "A", kind: "corridor" }]
+      }
+    }),
+    P2(7, false, {
+      title: "\u4E8C\u65E5\u76EE\u306E\u934B\u30FB\u4FB5\u98DF\u3078\u306E\u8ABF\u5408\u62BC\u3057\u51FA\u3057",
+      difficulty: "beginner",
+      theme: "\u8ABF\u5408\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B\u6700\u5F8C\u5217\u3078\u4FB5\u98DF-1\uFF09\u3002\u6575HP3\u3092\u6700\u5F8C\u5217\u3078\u62BC\u3057\u8FBC\u3081\uFF01",
+      hint: "\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u306F\u540C\u52172\u30DE\u30B9\u524D\u306B2\u30C0\u30E1\u3002\u5473\u65B9\u96A3\u63A5\u306E\u300E\u8ABF\u5408\u300F\u306A\u30891\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u304C\u8FFD\u52A0\u3055\u308C\u308B\uFF01",
+      explanation: "\u8ABF\u5408\u72B6\u614B\u306E\u4E8C\u65E5\u76EE\u306E\u934B\u30672\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u3057\u6575\u3092\u6700\u5F8C\u5217(y=0)\u3078\u9001\u308C\u3070\u3001\u5DE1\u7D42\u4E86\u6642\u306E\u4FB5\u98DF-1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        round: 12,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "second_day_pot", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "a2", cardId: "big_naan", side: "A", x: 0, y: 3, hp: 5 },
+          { uid: "b1", cardId: "water_drinker", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(8, false, {
+      title: "\u7518\u3059\u304E\u308B\u30E9\u30C3\u30B7\u30FC\u306E\u653B\u6483\u5F37\u5316\u30FB\u4E00\u6483\u5FC5\u6BBA",
+      difficulty: "beginner",
+      theme: "\u653B\u6483\u5F37\u5316\u30FB\u8ABF\u5408",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\uFF08\u4E0D\u52D5\uFF09\u30922\u624B\u3067\u5012\u305B\uFF01\u30E9\u30C3\u30B7\u30FC\u306E\u8ABF\u5408\u5F37\u5316\u3092\u8AB0\u306B\u639B\u3051\u308B\uFF1F",
+      hint: "\u300C\u30E9\u30C3\u30B7\u30FC\uFF08\u7518\u3059\u304E\u308B\uFF09\u300D\u306E\u8ABF\u5408\u306F\u5473\u65B9\u306B\u300E\u6B21\u306E\u653B\u6483\u30C0\u30E1\u30FC\u30B8+2\u300F\u3092\u4ED8\u4E0E\u3059\u308B\uFF01\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u8ABF\u54083\u30C0\u30E1\u306B\u8F09\u305B\u308C\u30705\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u3067\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306B\u653B+2\u4ED8\u4E0E\u30022\u624B\u76EE\uFF1A\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u8ABF\u54083\u30C0\u30E1\uFF0B\u30D0\u30D52\uFF1D5\u30C0\u30E1\u3067\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "sweet_lassi", side: "A", x: 0, y: 3, hp: 3 },
+          { uid: "a2", cardId: "garam_masala", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P2(9, false, {
+      title: "\u5909\u8EAB\u6E08\u300E\u30AB\u30EC\u30FC\u300F\u306E\u96A3\u63A53\u30C0\u30E1\u30FC\u30B8",
+      difficulty: "beginner",
+      theme: "\u5909\u8EAB\u30FB\u30AB\u30EC\u30FC",
+      maxPlayerMoves: 1,
+      prompt: "\u5909\u8EAB\u3057\u305F\u300E\u30AB\u30EC\u30FC\u300F\u306F2\u30DE\u30B9\u5C04\u7A0B2\u30C0\u30E1\u30FC\u30B8\u3060\u304C\u3001\u96A3\u63A5\u3059\u308B\u6575\u306B\u306F3\u30C0\u30E1\u30FC\u30B8\uFF012\u4F53\u7834\u58CA\u6226\u306E\u6700\u5F8C\u306E1\u4F53\u3092\u9078\u3079\u3002",
+      hint: "\u300E\u30AB\u30EC\u30FC\u300F\u306F\u30DE\u30F3\u30CF\u30C3\u30BF\u30F3\u8DDD\u96E22\u306A\u30892\u30C0\u30E1\u30FC\u30B8\u3001\u8DDD\u96E21\uFF08\u96A3\u63A5\uFF09\u306A\u30893\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u8DDD\u96E22\u306E\u6575\u306B\u306F2\u30C0\u30E1\u3067\u8DB3\u308A\u306A\u3044\u304C\u3001\u96A3\u63A5\u3059\u308BHP3\u306E\u6575\u306B3\u30C0\u30E1\u3092\u4E0E\u3048\u30662\u4F53\u7834\u58CA\u52DD\u5229\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "turmeric_rice", side: "A", x: 1, y: 2, hp: 6, maxhp: 6, isCurry: true },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 0, hp: 3 },
+          { uid: "b2", cardId: "fukujinzuke", side: "B", x: 2, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P2(10, false, {
+      title: "\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\u30FB\u8ABF\u5408\u56DE\u5FA9\u3067\u4FB5\u98DF\u8010\u3048",
+      difficulty: "beginner",
+      theme: "\u8ABF\u5408\u30FB\u56DE\u5FA9\u30FB\u4FB5\u98DF",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C18\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF09\u3002\u6575HP4\u30FB\u81EA\u8ECD\u30CA\u30F3HP2\u3002\u666E\u901A\u306B\u6BB4\u308B\u3068\u5171\u5012\u308C\u3060\uFF01",
+      hint: "\u300C\u713C\u304D\u305F\u3066\u306E\u30CA\u30F3\uFF08\u3067\u304B\u3044\uFF09\u300D\u306E\u8ABF\u5408\u306F2\u30C0\u30E1\u30FC\u30B8\uFF0B\u81EA\u5206\u306EHP\u30921\u56DE\u5FA9\uFF01HP3\u306B\u306A\u3063\u3066\u4FB5\u98DF-2\u3092\u8010\u3048\u308B\uFF01",
+      explanation: "\u30CA\u30F3\u306E\u8ABF\u5408\u3067\u6575\u3092HP2\u306B\u524A\u308A\u3064\u3064\u81EA\u5206\u3092HP3\u3078\u56DE\u5FA9\u3002\u5DE1\u7D42\u4E86\u6642\u306E\u5168\u30DE\u30B9\u4FB5\u98DF-2\u3067\u6575\u3060\u3051\u304C\u5012\u308C\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        round: 18,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "big_naan", side: "A", x: 1, y: 3, hp: 2 },
+          { uid: "a2", cardId: "burnt_onion", side: "A", x: 0, y: 3, hp: 2 },
+          { uid: "b1", cardId: "hard_rice", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P2(11, false, {
+      title: "\u786C\u3044\u7C73\u3092\u9ED9\u3089\u305B\u308D\uFF01\u8ABF\u5408\u5C01\u3058\u306E\u7A81\u7834",
+      difficulty: "intermediate",
+      theme: "\u8ABF\u5408\u5C01\u3058\u5BFE\u7B56",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306E\u300C\u30B9\u30D7\u30FC\u30F3\u304C\u66F2\u304C\u308B\u307B\u3069\u786C\u3044\u7C73\u300D\uFF08\u79FB\u52D5\u4E0D\u53EF\uFF09\u304C\u96A3\u306B\u3044\u3066\u3001\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u8ABF\u5408\u304C\u5C01\u3058\u3089\u308C\u3066\u3044\u308B\uFF012\u624B\u3067\u5168\u6EC5\u3055\u305B\u3088\u3002",
+      hint: "\u300C\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2\u300D\u3067\u786C\u3044\u7C73\u306E\u30D1\u30C3\u30B7\u30D6\u3092\u5C01\u3058\u308C\u3070\u3001\u8ABF\u5408\u5C01\u3058\u304C\u89E3\u9664\u3055\u308C\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2\u3067\u786C\u3044\u7C73\u306B2\u30C0\u30E1\uFF0B\u30D1\u30C3\u30B7\u30D6\u5C01\u3058\uFF08\u6B8BHP2\u30FB\u8ABF\u5408\u5C01\u3058\u89E3\u9664\uFF01\uFF09\u30022\u624B\u76EE\u306B\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u8ABF\u5408\u6A2A\u5217\u713C\u304D\u30672\u4F53\u4E00\u6383\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "water_drinker", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "a2", cardId: "spicy_thali", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "hard_rice", side: "B", x: 1, y: 2, hp: 4, moveLock: 2 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 2, y: 2, hp: 2 }
+        ]
+      }
+    }),
+    P2(12, false, {
+      title: "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u5909\u8EAB\u304B\u3089\u306E\u9006\u8EE22\u624B",
+      difficulty: "intermediate",
+      theme: "\u8ABF\u5408\u30FB\u5909\u8EAB",
+      maxPlayerMoves: 2,
+      prompt: "HP1\u306E\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u30E9\u30A4\u30B9\u300D\u306F\u6575\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D(HP3\u30FB\u4E0D\u52D5)\u306E\u524D\u306B\u3044\u308B\u3002\u96A3\u306B\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u304C\u5F85\u6A5F\u4E2D\uFF01",
+      hint: "\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u3068\u96A3\u63A5\u3057\u3066\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u3059\u308B\u3068HP6\u306B\u5168\u56DE\u5FA9\uFF01\u6B21\u306E\u624B\u756A\u30673\u30C0\u30E1\u30FC\u30B8\u3092\u53E9\u304D\u8FBC\u3081\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u5909\u8EAB\u3057\u3066HP6\u5168\u56DE\u5FA9\uFF08\u6575\u306E2\u30C0\u30E1\u3092\u53D7\u3051\u3066\u3082HP4\u6B8B\u308B\uFF09\u30022\u624B\u76EE\u306B\u5909\u8EAB\u6E08\u300E\u30AB\u30EC\u30FC\u300F\u306E\u96A3\u63A53\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "turmeric_rice", side: "A", x: 1, y: 2, hp: 1 },
+          { uid: "a2", cardId: "turmeric", side: "A", x: 0, y: 2, hp: 1 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(13, false, {
+      title: "\u7126\u3052\u305F\u7389\u306D\u304E\u306E\u53CD\u5C04\u3092\u7121\u529B\u5316\u305B\u3088",
+      difficulty: "intermediate",
+      theme: "\u53CD\u5C04\u5BFE\u7B56\u30FB\u6483\u7834\u9806",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D(HP2)\u306E\u96A3\u306B\u300C\u7126\u3052\u305F\u7389\u306D\u304E\u300D(HP2)\u304C\u3044\u308B\u3002\u81EA\u8ECDHP1\u3067\u934B\u304B\u3089\u6BB4\u308B\u3068\u53CD\u5C04\u3067\u76F8\u6253\u3061\u306B\uFF01",
+      hint: "\u5148\u306B\u300C\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u81EA\u4F53\u3092\u5012\u305B\u3070\u3001\u53CD\u5C04\u30D1\u30C3\u30B7\u30D6\u306F\u767A\u52D5\u3057\u306A\u3044\uFF08\u96A3\u63A5\u5473\u65B9\u88AB\u5F3E\u6642\u306E\u307F\u53CD\u5C04\uFF09\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u7126\u3052\u305F\u7389\u306D\u304E(HP2)\u3092\u76F4\u63A5\u6483\u7834\uFF08\u81EA\u8EAB\u306E\u88AB\u5F3E\u306F\u53CD\u5C04\u3055\u308C\u306A\u3044\uFF09\u30022\u624B\u76EE\u306B\u4E8C\u65E5\u76EE\u306E\u934B(HP2)\u3092\u5B89\u5168\u306B\u5012\u3057\u3066\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "water_drinker", side: "A", x: 1, y: 2, hp: 1 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 2, sealed: 3 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 2, y: 1, hp: 2, sealed: 3 }
+        ]
+      }
+    }),
+    P2(14, false, {
+      title: "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306E\u8DF3\u8E8D\u5408\u6D41\u30FB\u8ABF\u54084\u30C0\u30E1",
+      difficulty: "intermediate",
+      theme: "2\u30DE\u30B9\u8DF3\u8E8D\u30FB\u8ABF\u5408",
+      maxPlayerMoves: 2,
+      prompt: "\u5965\u306B\u4E0D\u52D5\u306EHP4\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u30021\u624B\u76EE\u306B\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u3092\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u306E\u96A3\u3078\u8DF3\u8E8D\u3055\u305B\u30012\u624B\u76EE\u30674\u30C0\u30E1\u6483\u7834\uFF01",
+      hint: "\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u306F\u8DDD\u96E22\u8DF3\u8E8D\u3002\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF(0,2)\u306E\u96A3(1,2)\u3078\u8DF3\u3079\u3070\u8ABF\u54083\u30C0\u30E1\uFF0B\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF+1\uFF1D4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30AC\u30E9\u30E0\u30DE\u30B5\u30E9\u304C(1,4)\u2192(1,2)\u30782\u30DE\u30B9\u8DF3\u8E8D\u3057\u3066\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u306B\u96A3\u63A5\u30022\u624B\u76EE\u306B\u8ABF\u5408+\u652F\u63F4\u306E\u8A084\u30C0\u30E1\u3067\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "garam_masala", side: "A", x: 1, y: 4, hp: 3 },
+          { uid: "a2", cardId: "turmeric", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 0, hp: 4, sealed: 2 }
+        ]
+      }
+    }),
+    P2(15, false, {
+      title: "\u96A0\u3057\u5473\u306E\u30B3\u30FC\u30D2\u30FC\u30FB\u62D8\u675F\u3057\u3066\u9003\u304C\u3059\u306A",
+      difficulty: "intermediate",
+      theme: "\u8ABF\u5408\u30FB\u79FB\u52D5\u4E0D\u53EF",
+      maxPlayerMoves: 2,
+      prompt: "\u6575HP4\u306E\u300C\u3089\u3063\u304D\u3087\u3046\u300D\u30922\u624B\u3067\u4ED5\u7559\u3081\u3088\u3046\u3002\u666E\u901A\u306B\u524A\u308B\u3068\u9003\u3052\u3089\u308C\u308B\u304C\u3001\u30B3\u30FC\u30D2\u30FC\u306E\u8ABF\u5408\u3067\u8DB3\u6B62\u3081\u3067\u304D\u308B\uFF01",
+      hint: "\u300C\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC\u300D\u306E\u8ABF\u5408\u306F2\u30C0\u30E1\uFF0B\u6B21\u306E\u624B\u756A\u79FB\u52D5\u4E0D\u53EF\uFF01\u9003\u3052\u9053\u3092\u585E\u3044\u3067\u6B21\u624B\u3067\u4ED5\u7559\u3081\u3088\u3002",
+      explanation: "1\u624B\u76EE\u306B\u30B3\u30FC\u30D2\u30FC\u306E\u8ABF\u5408\u30672\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF\uFF08\u6B8BHP2\uFF09\u3002\u9003\u3052\u3089\u308C\u306A\u3044\u6575\u30922\u624B\u76EE\u306B\u4ED5\u7559\u3081\u304D\u308C\u308B\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "instant_coffee", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "big_naan", side: "A", x: 0, y: 3, hp: 5 },
+          { uid: "b1", cardId: "rakkyo", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P2(16, false, {
+      title: "\u7D66\u98DF\u306E\u5ECA\u4E0B\uFF0B\u30EB\u30FC\u914D\u5206\u76BF\u30FB\u8ABF\u5408\u62BC\u3057\u8FBC\u307F",
+      difficulty: "intermediate",
+      theme: "\u7F60\u30FB\u8ABF\u5408\u62BC\u3057\u51FA\u3057",
+      maxPlayerMoves: 2,
+      prompt: "\u4E0D\u52D5\u306EHP4\u300C\u7126\u3052\u305F\u7389\u306D\u304E\u300D\u306E\u5F8C\u308D\u306B\u300C\u7D66\u98DF\u306E\u5ECA\u4E0B\u300D\u306E\u7F60\u3092\u6577\u304D\u3001\u6B21\u624B\u3067\u300C\u30EB\u30FC\u914D\u5206\u76BF\u300D\u306E\u8ABF\u5408\u62BC\u3057\u51FA\u3057\uFF01",
+      hint: "1\u624B\u76EE\u306B(1,0)\u3078\u5ECA\u4E0B\u7F60\u3092\u8A2D\u7F6E\u30022\u624B\u76EE\u306B\u300C\u30EB\u30FC\u3068\u3054\u98EF\u306E\u914D\u5206\u3092\u9593\u9055\u3048\u305F\u76BF\u300D\u306E\u8ABF\u5408\u30672\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\u7F602\u30C0\u30E1\uFF1D\u8A084\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u5ECA\u4E0B\u306E\u7F60\u3092\u80CC\u5F8C\u306B\u4ED5\u639B\u3051\u30012\u624B\u76EE\u306B\u914D\u5206\u76BF\u306E\u8ABF\u5408(2\u30C0\u30E1+\u62BC\u51FA)\u3067\u7F60\u3092\u8E0F\u307E\u305B\u8A084\u30C0\u30E1\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "school_corridor", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "a2", cardId: "wrong_ratio", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "burnt_onion", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P2(17, false, {
+      title: "\u304A\u304B\u308F\u308A\u7121\u6599\u30FB\u5F15\u304D\u5BC4\u305B\u304B\u3089\u306E\u8ABF\u5408\u713C\u304D",
+      difficulty: "advanced",
+      theme: "\u5F15\u304D\u5BC4\u305B\u30FB\u8ABF\u5408\u7BC4\u56F2",
+      maxPlayerMoves: 2,
+      prompt: "\u65752\u4F53\u304C\u5225\u3005\u306E\u6A2A\u5217\u306B\u3044\u308B(y=0\u3068y=1)\u30021\u624B\u76EE\u3067\u540C\u3058\u6A2A\u5217\u306B\u63C3\u3048\u3066\u30012\u624B\u76EE\u306B\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3067\u4E00\u6383\u305B\u3088\uFF01",
+      hint: "\u300C\u30CA\u30F3\u304A\u304B\u308F\u308A\u7121\u6599\u306B\u91E3\u3089\u308C\u305F\u5BA2\u300D\u3067\u5965\u306E\u6575(y=0)\u30921\u30DE\u30B9\u5F15\u304D\u5BC4\u305B\u308C\u3070\u30012\u4F53\u3068\u3082y=1\u306E\u6A2A1\u5217\u306B\u4E26\u3076\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u7121\u6599\u30CA\u30F3\u3067(2,0)\u306E\u6575\u3092(2,1)\u3078\u5F15\u304D\u5BC4\u305B+1\u30C0\u30E1(\u6B8BHP2)\u30022\u624B\u76EE\u306B\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408\u306E\u6A2A\u5217\u713C\u304D(2\u30C0\u30E1)\u30672\u4F53\u540C\u6642\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "free_naan", side: "A", x: 2, y: 2, hp: 4 },
+          { uid: "a2", cardId: "spicy_thali", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 2, y: 0, hp: 3 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 0, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P2(18, false, {
+      title: "\u63A7\u3048\u306E\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u51FA\u6483\u30FB\u8ABF\u5408\u706B\u529B\u306E\u5B8C\u6210",
+      difficulty: "advanced",
+      theme: "\u63A7\u3048\u51FA\u6483\u30FB\u8ABF\u5408",
+      maxPlayerMoves: 2,
+      prompt: "\u76E4\u9762\u306B\u306F\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u307F\uFF08\u5358\u72EC\u3067\u306F\u6A2A\u5217\u713C\u304D\u4E0D\u53EF\uFF09\u3002\u3060\u304C\u63A7\u3048\u306B\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u304C\u3044\u308B\uFF012\u624B\u3067\u65752\u4F53\u3092\u713C\u304D\u6255\u3048\u3002",
+      hint: "1\u624B\u76EE\u306B\u63A7\u3048\u306E\u300C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u300D\u3092\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u96A3\u3078\u51FA\u6483\u3055\u305B\u308C\u3070\u30012\u624B\u76EE\u306B\u8ABF\u5408(2+1=3\u30C0\u30E1)\u306E\u6A2A\u5217\u713C\u304D\u304C\u767A\u52D5\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u63A7\u3048\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u3092(0,4)\u3078\u51FA\u6483\u30022\u624B\u76EE\uFF1A\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u304C\u8ABF\u5408\uFF0B\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u652F\u63F4\u3067\u6A2A1\u5217\u4E00\u5F8B3\u30C0\u30E1\u3092\u653E\u3061\u65752\u4F53\u3092\u5168\u6EC5\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        reserve: { A: "turmeric", B: null },
+        units: [
+          { uid: "a1", cardId: "spicy_thali", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 2, hp: 3, sealed: 3 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 2, y: 2, hp: 3, sealed: 3 }
+        ]
+      }
+    }),
+    P2(19, false, {
+      title: "\u7126\u3052\u305F\u7389\u306D\u304E\u306E\u7F60\u30FB\u53CD\u5C04\u3067\u81EA\u7206\u3092\u8A98\u3048",
+      difficulty: "advanced",
+      theme: "\u8ABF\u5408\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C16\u5DE1\uFF08\u6BCE\u5DE1\u5168\u30DE\u30B9\u4FB5\u98DF-1\uFF09\u3002\u4E0D\u52D5\u306E\u6575HP5\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u30922\u624B\u3067\u6C88\u3081\u3088\u3002\u30E9\u30C3\u30B7\u30FC\u3068\u30CA\u30F3\u306E\u8ABF\u5408\u304C\u9375\u3002",
+      hint: "1\u624B\u76EE\u306B\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u3067\u30CA\u30F3\u306B\u653B+2\u4ED8\u4E0E\u30022\u624B\u76EE\u306B\u30CA\u30F3\u8ABF\u5408(2+2=4\u30C0\u30E1)\uFF0B\u5DE1\u7D42\u4E86\u4FB5\u98DF-1\u3067\u8A085\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u21921\u5DE1\u76EE\u4FB5\u98DF\u3067\u6575HP4\u30022\u624B\u76EE\u30CA\u30F3\u8ABF\u5408(2+2=4\u30C0\u30E1)\u3067\u5373\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        round: 16,
+        units: [
+          { uid: "a1", cardId: "sweet_lassi", side: "A", x: 0, y: 3, hp: 3 },
+          { uid: "a2", cardId: "big_naan", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P2(20, false, {
+      title: "\u307E\u304B\u306A\u3044\u5834\u6700\u7D42\u8A66\u9A13\u30FB3\u624B\u306E\u5B8C\u5168\u8ABF\u5408",
+      difficulty: "master",
+      theme: "\u7DCF\u5408\u8ABF\u5408\u30FB3\u624B\u8A70\u3081",
+      maxPlayerMoves: 3,
+      prompt: "HP6\u306E\u5909\u8EAB\u6E08\u300E\u30AB\u30EC\u30FC\u300F\u3068HP3\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u30923\u624B\u3067\u7A81\u7834\u305B\u3088\u3002\u3089\u3063\u304D\u3087\u3046\u306E\u7279\u52B9\u3068\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u652F\u63F4\u3092\u4F7F\u3044\u5207\u308C\uFF01",
+      hint: "\u3089\u3063\u304D\u3087\u3046\u306F\u300E\u30AB\u30EC\u30FC\u300F\u306B4\u30C0\u30E1\u3002\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u306E\u96A3\u3067\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408(3\u30C0\u30E1)\u3092\u5408\u308F\u305B\u308C\u3070\u6A2A1\u5217\u306E2\u4F53\u3092\u307E\u3068\u3081\u3066\u843D\u3068\u305B\u308B\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u3089\u3063\u304D\u3087\u3046\u3067\u6575\u300E\u30AB\u30EC\u30FC\u300F(HP6)\u306B4\u30C0\u30E1(\u6B8BHP2)\u30022\u624B\u76EE\uFF1A\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u3092\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u96A3\u3078\u79FB\u52D5\u30023\u624B\u76EE\uFF1A\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408+\u652F\u63F4(3\u30C0\u30E1\u6A2A\u5217\u713C\u304D)\u30672\u4F53\u4E00\u6383\uFF01",
+      setup: {
+        expansionIds: ["exp02"],
+        units: [
+          { uid: "a1", cardId: "rakkyo", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "spicy_thali", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a3", cardId: "turmeric", side: "A", x: 2, y: 4, hp: 5 },
+          { uid: "b1", cardId: "turmeric_rice", side: "B", x: 0, y: 1, hp: 6, maxhp: 6, isCurry: true, moveLock: 2, sealed: 2 },
+          { uid: "b2", cardId: "second_day_pot", side: "B", x: 2, y: 1, hp: 3, sealed: 2 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 第1弾＋第2弾 混合問題 (21〜30: 全10問)
+    // =========================================================================
+    P2(21, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u5BBF\u306E\u7D50\u754C\u3092\u7834\u308B\u30FB\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u6A2A\u5217\u713C\u304D",
+      difficulty: "beginner",
+      theme: "\u6DF7\u5408\u30FB\u7D50\u754C\u3068\u7BC4\u56F2",
+      maxPlayerMoves: 1,
+      prompt: "\u6A2A1\u5217\u306B\u6575\u304C2\u4F53\u3044\u308B\u304C\u3001\u5DE6\u5217\u306B\u6575\u306E\u300C\u5BBF\u306E\u7D50\u754C\u300D\u304C\u3044\u3066\u540C\u5217\u306E\u5473\u65B9\u3092\u7BC4\u56F2\u653B\u6483\u304B\u3089\u5B88\u3063\u3066\u3044\u308B\uFF01",
+      hint: "\u300C\u5BBF\u306E\u7D50\u754C\u300D\u81EA\u8EAB\u306F\u5B88\u3089\u308C\u306A\u3044\uFF01\u7D50\u754C(HP2)\u3068\u53F3\u5217\u306E\u6575(HP2)\u3092\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408\u306E\u6A2A\u5217\u713C\u304D\u3067\u540C\u6642\u306B\u5012\u305B\u30702\u4F53\u7834\u58CA\u52DD\u5229\uFF01",
+      explanation: "\u5BBF\u306E\u7D50\u754C\u306F\u300C\u540C\u5217\u306E\u4ED6\u306E\u5473\u65B9\u300D\u3092\u5B88\u308B\u304C\u81EA\u5206\u81EA\u8EAB\u306F\u5B88\u308C\u306A\u3044\u3002\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408\u3067\u7D50\u754C\u3068\u53F3\u5217\u306E\u6575\u3092\u540C\u6642\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        killsToWin: 2,
+        kills: { A: 0, B: 0 },
+        units: [
+          { uid: "a1", cardId: "spicy_thali", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "a2", cardId: "karaage", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "kekkai", side: "B", x: 0, y: 1, hp: 2 },
+          { uid: "b2", cardId: "sasaki", side: "B", x: 0, y: 0, hp: 4 },
+          { uid: "b3", cardId: "doctor", side: "B", x: 2, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P2(22, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u7518\u3059\u304E\u308B\u30E9\u30C3\u30B7\u30FC\uFF0B\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\uFF1D5\u30C0\u30E1",
+      difficulty: "beginner",
+      theme: "\u6DF7\u5408\u30FB\u30D0\u30D5\u706B\u529B",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u300C\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3\u300D\u30922\u624B\u3067\u4E00\u6483\u7C89\u7815\u305B\u3088\uFF01\u7B2C1\u5F3E\u306E\u5F3E\u4E38\u306B\u7B2C2\u5F3E\u306E\u7518\u307F\u3092\u8F09\u305B\u308D\uFF01",
+      hint: "\u300C\u30E9\u30C3\u30B7\u30FC\uFF08\u7518\u3059\u304E\u308B\uFF09\u300D\u306E\u8ABF\u5408\u3067\u30EC\u30AA\u30F3\u306B\u6B21\u306E\u653B\u6483+2\u3092\u4ED8\u3051\u308C\u3070\u3001\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u306F3+2=5\u30C0\u30E1\u30FC\u30B8\u306B\u306A\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u3067\u30EC\u30AA\u30F3\u306B\u653B+2\u4ED8\u4E0E\u30022\u624B\u76EE\u306B\u30EC\u30AA\u30F3\u306E\u524D1\u30DE\u30B9\u653B\u6483\u304C5\u30C0\u30E1\u30FC\u30B8\u3068\u306A\u308AHP5\u306E\u77F3\u3092\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "sweet_lassi", side: "A", x: 0, y: 2, hp: 3 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 1, y: 2, hp: 3 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P2(23, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u3089\u3063\u304D\u3087\u3046\u306EHP6\u7279\u52B9 vs \u30DE\u30FC\u30D7",
+      difficulty: "beginner",
+      theme: "\u6DF7\u5408\u30FB\u7279\u52B9\u30AF\u30ED\u30B9",
+      maxPlayerMoves: 1,
+      prompt: "HP6\u306E\u300C\u30DE\u30FC\u30D7\u300D\u30922\u4F53\u7834\u58CA\u6226\u306E\u6700\u5F8C\u306E1\u4F53\u3068\u3057\u3066\u72D9\u3046\u3002\u305F\u3060\u3057HP4\u3057\u304B\u6B8B\u3063\u3066\u3044\u306A\u3044\u306A\u3089\u76F8\u5F53\u8001\u3067\u306F\u2026\uFF1F",
+      hint: "\u300C\u3089\u3063\u304D\u3087\u3046\u300D\u3082\u300E\u30AB\u30EC\u30FC\u300F\u3060\u3051\u3067\u306A\u304FHP6\u4EE5\u4E0A\u306E\u6575\u306B4\u30C0\u30E1\u30FC\u30B8\uFF01\u3055\u3089\u306B2\u30DE\u30B9\u5C04\u7A0B\uFF01",
+      explanation: "\u3089\u3063\u304D\u3087\u3046\u306F2\u30DE\u30B9\u5C04\u7A0B\u3067HP6\u4EE5\u4E0A\u306B4\u30C0\u30E1\u30FC\u30B8\u3002\u3055\u3089\u306B\u30E9\u30C3\u30B7\u30FC+2\u30D0\u30D5\u304C\u8F09\u3063\u3066\u3044\u308C\u3070HP6\u306E\u30DE\u30FC\u30D7\u3092\u4E00\u64836\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "rakkyo", side: "A", x: 1, y: 3, hp: 4, nextAtkBonus: 2 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P2(24, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u798F\u795E\u6F2C\u3051\u3067\u300C\u3086\u8650\u306E\u6ABB\u300D\u3078\u62BC\u3057\u8FBC\u3081",
+      difficulty: "intermediate",
+      theme: "\u6DF7\u5408\u30FB\u62BC\u3057\u51FA\u3057\u7F60",
+      maxPlayerMoves: 1,
+      prompt: "2\u30DE\u30B9\u5148\u306BHP5\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u3002\u80CC\u5F8C\u306B\u7B2C1\u5F3E\u306E\u300C\u3086\u8650\u306E\u6ABB\u300D(3\u30C0\u30E1)\u304C\u5F85\u3061\u69CB\u3048\u308B\uFF01",
+      hint: "\u300C\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41\u300D\u306F\u8ABF\u5408\u6301\u3061\u306E\u6575\u306B2\u30C0\u30E1\u30FC\u30B8\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF01\u3086\u8650\u306E\u6ABB(3\u30C0\u30E1)\u3068\u5408\u308F\u305B\u3066\u8A085\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u798F\u795E\u6F2C\u3051\u306E2\u30C0\u30E1\u30FC\u30B8\uFF0B\u62BC\u3057\u51FA\u3057\u2192\u3086\u8650\u306E\u6ABB3\u30C0\u30E1\u30FC\u30B8\uFF1D\u8A085\u30C0\u30E1\u30FC\u30B8\u3067\u4E00\u6483\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "fukujinzuke", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "ori", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 5 }
+        ],
+        traps: [{ x: 1, y: 0, side: "A", kind: "ori" }]
+      }
+    }),
+    P2(25, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u798F\u795E\u6F2C\u3051\u306E\u62BC\u3057\u51FA\u3057\u3067\u4F50\u3005\u6728\u30AB\u30A6\u30F3\u30C8\u3092\u30EA\u30BB\u30C3\u30C8\u305B\u3088",
+      difficulty: "intermediate",
+      theme: "\u6DF7\u5408\u30FB\u7279\u6B8A\u52DD\u5229\u963B\u6B62",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306E\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D(HP3\u30FB\u30AB\u30A6\u30F3\u30C82\u30FB\u79FB\u52D5\u4E0D\u53EF)\u304C\u4E2D\u592E\u5217\u306B\u3044\u308B\uFF01\u3053\u306E\u307E\u307E\u3067\u306F\u6B21\u306E\u6575\u624B\u756A\u3067\u6557\u5317\u3060\uFF01",
+      hint: "\u300C\u798F\u795E\u6F2C\u3051\u306E\u8D64\u3059\u304E\u308B\u6C41\u300D\u3067\u4F50\u3005\u6728\u3092\u4E2D\u592E\u5217\u304B\u3089\u62BC\u3057\u51FA\u305B\u3070\u3001\u6575\u624B\u756A\u7D42\u4E86\u6642\u306B\u4E2D\u592E\u5217\u306B\u3044\u306A\u3044\u305F\u3081\u30AB\u30A6\u30F3\u30C8\u304C0\u306B\u30EA\u30BB\u30C3\u30C8\u3055\u308C\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u798F\u795E\u6F2C\u3051\u3067\u4F50\u3005\u6728\u306B1\u30C0\u30E1\uFF0B1\u30DE\u30B9\u62BC\u3057\u51FA\u3057(y=2\u2192y=1\u30FB\u6B8BHP2)\u3002\u4E2D\u592E\u5217\u304B\u3089\u5916\u308C\u305F\u305F\u3081\u7279\u6B8A\u52DD\u5229\u3092\u963B\u6B62\u3057\u30012\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236(2\u30C0\u30E1)\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "fukujinzuke", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "kisei", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "b1", cardId: "sasaki", side: "B", x: 1, y: 2, hp: 3, centerCount: 2, moveLock: 2 }
+        ]
+      }
+    }),
+    P2(26, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u540D\u672D\u30B9\u30EF\u30C3\u30D7\u3067\u77AC\u6642\u306B\u8ABF\u5408\u9663\u5F62\u3092\u7D44\u3081",
+      difficulty: "intermediate",
+      theme: "\u6DF7\u5408\u30FB\u4F4D\u7F6E\u5165\u66FF\u8ABF\u5408",
+      maxPlayerMoves: 2,
+      prompt: "\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u3068\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u304C\u96E2\u308C\u3066\u3044\u3066\u8ABF\u5408\u3067\u304D\u306A\u3044\uFF01\u7B2C1\u5F3E\u306E\u300C\u4F50\u3005\u6728\u306E\u540D\u672D\u300D\u3067\u77AC\u6642\u306B\u96A3\u63A5\u3055\u305B\u308D\uFF01",
+      hint: "1\u624B\u76EE\u306B\u540D\u672D\u304C\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308C\u3070\u3001\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u306E\u96A3\u306B\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u304C\u7740\u5730\u3059\u308B\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u540D\u672D\u3068\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u3092\u4F4D\u7F6E\u5165\u66FF\uFF08\u30BF\u30FC\u30E1\u30EA\u30C3\u30AF\u304C(0,3)\u3078\u30FB\u56DE\u5FA9+1\uFF09\u30022\u624B\u76EE\uFF1A\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u304C\u8ABF\u5408\uFF0B\u652F\u63F4(3\u30C0\u30E1\u6A2A\u5217\u713C\u304D)\u30672\u4F53\u540C\u6642\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "nafuda", side: "A", x: 0, y: 3, hp: 3 },
+          { uid: "a2", cardId: "spicy_thali", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a3", cardId: "turmeric", side: "A", x: 2, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 0, y: 1, hp: 3 },
+          { uid: "b2", cardId: "taakaku", side: "B", x: 2, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(27, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u79D2\u901F\u30EF\u30FC\u30D7\u96A3\u63A5\u2192\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C83\u30C0\u30E1",
+      difficulty: "intermediate",
+      theme: "\u6DF7\u5408\u30FB\u30EF\u30FC\u30D7\u8ABF\u5408",
+      maxPlayerMoves: 2,
+      prompt: "\u5B64\u7ACB\u3057\u305F\u300C\u5177\u306E\u306A\u3044\u30EC\u30C8\u30EB\u30C8\u300D\u306E2\u30DE\u30B9\u5148\u306BHP3\u306E\u300C\u77F3\u300D\u3002\u7B2C1\u5F3E\u306E\u30EF\u30FC\u30D7\u672D\u3067\u8ABF\u5408\u3092\u6210\u7ACB\u3055\u305B\u3088\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u79D2\u901F5\u30BF\u30FC\u30E0\u30E1\u30FC\u30C8\u30EB\u300D\u3092\u30EC\u30C8\u30EB\u30C8\u306E\u96A3\u3078\u30EF\u30FC\u30D7\u3055\u305B\u308C\u3070\u30012\u624B\u76EE\u306B\u30EC\u30C8\u30EB\u30C8\u306E\u958B\u59CB\u6642\u8ABF\u5408\u7A81\u9032(3\u30C0\u30E1)\u304C\u767A\u52D5\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u79D2\u901F\u3092\u30EC\u30C8\u30EB\u30C8\u306E\u96A3\u3078\u30EF\u30FC\u30D7\u30022\u624B\u76EE\u306B\u30EC\u30C8\u30EB\u30C8\u306E\u8ABF\u5408\u7A81\u9032(3\u30C0\u30E1)\u3067\u4E0D\u52D5\u306E\u77F3\u3092\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "sokudo", side: "A", x: 0, y: 4, hp: 3 },
+          { uid: "a2", cardId: "empty_retort", side: "A", x: 2, y: 3, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 2, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(28, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u3092\u9ED9\u3089\u305B\u308D",
+      difficulty: "advanced",
+      theme: "\u6DF7\u5408\u30FB\u5C01\u3058\u53CD\u5C04\u5BFE\u7B56",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306EHP5\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u306E\u96A3\u306B\u300C\u7126\u3052\u305F\u7389\u306D\u304E\u300D(HP4)\u3002\u81EA\u8ECD\u306FHP1\u306E\u76F8\u5F53\u8001\u3068HP1\u306E\u66F8\u304D\u8FBC\u307F\u898F\u5236\u2026\u3044\u3084\u3001\u706B\u529B\u3068\u53CD\u5C04\u3092\u4E21\u7ACB\u305B\u3088\uFF01",
+      hint: "\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u3092\u5C01\u3058\u308C\u3070\u53CD\u5C04\u304C\u6B62\u307E\u308B\uFF01\u3042\u308B\u3044\u306F\u30E9\u30C3\u30B7\u30FC\u30D0\u30D5\u4ED8\u304D\u30EC\u30AA\u30F3\u3067\u4E00\u6483\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u6575\u306E\u7126\u3052\u305F\u7389\u306D\u304E(HP2)\u3092\u6483\u7834\u3059\u308C\u3070\u53CD\u5C04\u3082\u6D88\u3048\u308B\u30022\u624B\u76EE\u306B\u4E8C\u65E5\u76EE\u306E\u934B(HP3)\u3092\u30EC\u30AA\u30F33\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 0, y: 2, hp: 1 },
+          { uid: "a2", cardId: "dangan", side: "A", x: 1, y: 2, hp: 1 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 1, hp: 3, sealed: 2 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 0, y: 1, hp: 2, sealed: 2 }
+        ]
+      }
+    }),
+    P2(29, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u30BF\u30FC\u89D2\u30D1\u30C3\u30B7\u30D6\uFF0B\u4E8C\u65E5\u76EE\u306E\u934B\u62BC\u3057\u8FBC\u307F",
+      difficulty: "advanced",
+      theme: "\u6DF7\u5408\u30FB\u4E2D\u592E\u5236\u5727",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306EHP3\u300C\u77F3\u300D\u306F\u4E2D\u592E\u5217\u306E1\u30DE\u30B9\u624B\u524D(y=1)\u306B\u3044\u308B\u3002\u30BF\u30FC\u89D2\u306E\u4E2D\u592E\u5217\u30C0\u30E1\u30FC\u30B8\u3068\u5F15\u304D\u5BC4\u305B\u3092\u565B\u307F\u5408\u308F\u305B\u308D\uFF01",
+      hint: "\u300C\u30CA\u30F3\u304A\u304B\u308F\u308A\u7121\u6599\u306B\u91E3\u3089\u308C\u305F\u5BA2\u300D\u3067\u5F15\u304D\u5BC4\u305B\u308C\u3070\u6575\u306F\u4E2D\u592E\u5217(y=2)\u3078\u79FB\u52D5\uFF01\u5DE1\u7D42\u4E86\u6642\u306B\u30BF\u30FC\u89D2\u304C1\u30C0\u30E1\u4E0E\u3048\u308B\uFF01",
+      explanation: "1\u624B\u76EE\u306B\u7121\u6599\u30CA\u30F3\u3067\u77F3\u3092\u4E2D\u592E\u5217\u3078\u5F15\u304D\u5BC4\u305B+1\u30C0\u30E1(\u6B8BHP2)\u2192\u5DE1\u7D42\u4E86\u30BF\u30FC\u89D21\u30C0\u30E1(\u6B8BHP1)\u30022\u624B\u76EE\u306B\u7121\u6599\u30CA\u30F3\u306E\u96A3\u63A52\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "free_naan", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "taakaku", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 3 }
+        ]
+      }
+    }),
+    P2(30, true, {
+      title: "\u3010\u6DF7\u5408\u3011\u5BBF\u3068\u307E\u304B\u306A\u3044\u306E\u5965\u7FA9\u30FB3\u624B\u8A70\u3081",
+      difficulty: "master",
+      theme: "\u6DF7\u5408\u30FB\u7DCF\u54083\u624B\u8A70\u3081",
+      maxPlayerMoves: 3,
+      prompt: "HP6\u306E\u30DE\u30FC\u30D7\uFF08\u4E0D\u52D5\uFF09\u3068HP2\u306E\u7126\u3052\u305F\u7389\u306D\u304E\u304C\u4E26\u3076\u3002\u30E9\u30C3\u30B7\u30FC\u30FB\u76F8\u5F53\u8001\u30FB\u66F8\u304D\u8FBC\u307F\u898F\u5236\u306E3\u679A\u30673\u624B\u8A70\u3081\u3092\u6C7A\u3081\u308D\uFF01",
+      hint: "\u307E\u305A\u7389\u306D\u304E(HP2)\u3092\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u843D\u3068\u3057\u3066\u53CD\u5C04\u3092\u6D88\u3057\u3001\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408(\u653B+2)\u3092\u76F8\u5F53\u8001\u3078\uFF01HP6\u7279\u52B94+2=6\u30C0\u30E1\u30FC\u30B8\u3067\u30DE\u30FC\u30D7\u4E00\u6483\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u7126\u3052\u305F\u7389\u306D\u304E\u6483\u7834\u30022\u624B\u76EE\uFF1A\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u3067\u76F8\u5F53\u8001\u306B\u653B+2\u4ED8\u4E0E\u30023\u624B\u76EE\uFF1A\u76F8\u5F53\u8001\u304CHP6\u30DE\u30FC\u30D7\u306B4+2=6\u30C0\u30E1\u306E\u4E00\u6483\u5FC5\u6BBA\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 2, y: 3, hp: 1 },
+          { uid: "a2", cardId: "sweet_lassi", side: "A", x: 0, y: 2, hp: 3 },
+          { uid: "a3", cardId: "soutou", side: "A", x: 1, y: 2, hp: 1 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6, moveLock: 3, sealed: 3 },
+          { uid: "b2", cardId: "burnt_onion", side: "B", x: 2, y: 1, hp: 2, sealed: 3 }
+        ]
+      }
+    })
+  ];
+  var EXP02_CHALLENGE_PACK = {
+    id: "exp02",
+    expansionId: "exp02",
+    order: 2,
+    title: "\u7B2C2\u5F3E\uFF1A\u30AB\u30EC\u30FC\u7DE8 \u8A70\u5C06\u68CB",
+    subtitle: "\u516830\u554F\uFF08\u30AB\u30EC\u30FC\u7DE8\u5358\u72EC20\u554F\uFF0B\u7B2C1\u301C2\u5F3E\u6DF7\u540810\u554F\uFF09",
+    pureCount: 20,
+    mixedCount: 10,
+    puzzles: EXP02_CHALLENGES
+  };
+
+  // src/challenges/packs/exp03.ts
+  var P3 = (numberInPack, isMixed, p) => ({
+    id: `exp03-${String(numberInPack).padStart(2, "0")}`,
+    packId: "exp03",
+    numberInPack,
+    isMixed,
+    expansionsUsed: isMixed ? ["exp01", "exp02", "exp03"] : ["exp03"],
+    ...p
+  });
+  var EXP03_CHALLENGES = [
+    // =========================================================================
+    // 格ゲー編 単独問題 (1〜20)
+    // =========================================================================
+    P3(1, false, {
+      title: "\u9023\u7E4B\u5165\u9580\u30FB\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u306E4\u30C0\u30E1\u30FC\u30B8",
+      difficulty: "novice",
+      theme: "\u9023\u7E4B\u30B3\u30F3\u30DC",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306EHP4\u306B\u306F\u65E2\u306B\u5473\u65B9\u300C\u5F31\u30D1\u30F3\u30C1\u7537\u300D\u304C\u4ED8\u3051\u305F\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u304C\u4ED8\u3044\u3066\u3044\u308B\uFF01\u5225\u306E\u5473\u65B9\u3067\u30B3\u30F3\u30DC\u3092\u6C7A\u3081\u3088\u3046\uFF01",
+      hint: "\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u305F\u306E\u3068\u306F\u5225\u306E\u5473\u65B9\u300C\u64EC\u97F3\u3057\u304B\u8A00\u308F\u306A\u3044\u683C\u30B2\u30FC\u30DE\u30FC\u300D\u304C\u653B\u6483\u3059\u308B\u3068\u3001\u9023\u7E4B\u767A\u52D5\u30672+2=4\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u5225\u30E6\u30CB\u30C3\u30C8\u306B\u3088\u308B\u9023\u7E4B\u30DE\u30FC\u30AF\u6D88\u8CBB\u30674\u30C0\u30E1\u30FC\u30B8\u304C\u767A\u52D5\u3057\u3001HP4\u306E\u6575\u3092\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "jab_spam_man", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "a2", cardId: "jab_spam_man", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "chair_scrape_sound", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P3(2, false, {
+      title: "\u540C\u4E00\u30E6\u30CB\u30C3\u30C8\u306F\u9023\u7E4B\u3057\u306A\u3044\uFF01\u6B63\u3057\u3044\u30D5\u30A3\u30CB\u30C3\u30B7\u30E3\u30FC",
+      difficulty: "novice",
+      theme: "\u9023\u7E4B\u30EB\u30FC\u30EB",
+      maxPlayerMoves: 1,
+      prompt: "\u6575(HP4)\u306E\u30DE\u30FC\u30AF\u306F\u5DE6\u306E\u300C\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u300D\u304C\u4ED8\u3051\u305F\u3082\u306E\u3002\u540C\u3058\u99D2\u3067\u6BB4\u3063\u3066\u3082\u9023\u7E4B\u3057\u306A\u3044\u305E\uFF01",
+      hint: "\u300E\u9023\u7E4B\u300F\u306F\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u305F\u30E6\u30CB\u30C3\u30C8\u3068\u306F\u5225\u306E\u5473\u65B9\u304C\u653B\u6483\u3057\u305F\u3068\u304D\u3060\u3051\u767A\u52D5\u3059\u308B\uFF01\u53F3\u306E\u300C1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F\u300D\u3067\u6C7A\u3081\u3088\u3002",
+      explanation: "\u30DE\u30FC\u30AF\u4ED8\u4E0E\u4E3B\u306E\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u3067\u306F2\u30C0\u30E1\u6B62\u307E\u308A\u3002\u5225\u5473\u65B9\u306E\u300C1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F\u300D\u306A\u3089\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a1", initiatorCardId: "onomatopoeia_gamer", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "a2", cardId: "one_frame_chance", side: "A", x: 2, y: 2, hp: 3 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 4 }
+        ]
+      }
+    }),
+    P3(3, false, {
+      title: "\u9023\u7E4B\u7279\u52B9\u30FB\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u6B7B\u3093\u3067\u308B",
+      difficulty: "novice",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u7279\u52B9",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306E2\u4F53\u306E\u3046\u3061\u3001\u7247\u65B9\u306F\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u8981\u6CE8\u610F\u672D\u3060\u3002\u7279\u52B93\u30C0\u30E1\u30FC\u30B8\u30672\u4F53\u7834\u58CA\u52DD\u5229\u3092\u6C7A\u3081\u308D\uFF01",
+      hint: "\u300C\u30A2\u30B1\u30B3\u30F3\u306E\u30DC\u30BF\u30F3\u304C1\u500B\u6B7B\u3093\u3067\u308B\u300D\u306F\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u6575\u306B\u5BFE\u3057\u30663\u30C0\u30E1\u30FC\u30B8\uFF08\u305D\u308C\u4EE5\u5916\u306F2\u30C0\u30E1\u30FC\u30B8\uFF09\u3002",
+      explanation: "\u300E\u9023\u7E4B\u300F\u6301\u3061\u306E\u300C\u3086\u3063\u304F\u308A\u3057\u3066\u3044\u3063\u3066\u306D\uFF08\u65E9\u53E3\uFF09\u300D(HP3)\u306B\u7279\u52B93\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3066\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "dead_button_stick", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "b1", cardId: "jab_spam_man", side: "B", x: 0, y: 2, hp: 3 },
+          { uid: "b2", cardId: "yukkuri_fast", side: "B", x: 2, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P3(4, false, {
+      title: "\u6295\u3052\u629C\u3051\u5931\u6557\u306E\u53F3\u624B\u30FB\u62D8\u675F\u7279\u52B93\u30C0\u30E1",
+      difficulty: "novice",
+      theme: "\u72B6\u614B\u7570\u5E38\u7279\u52B9",
+      maxPlayerMoves: 1,
+      prompt: "\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306E\u6575(HP3)\u306B\u300C\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B\u300D\u306E\u7279\u52B9\u3092\u53E9\u304D\u8FBC\u3081\uFF01",
+      hint: "\u300C\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B\u300D\u306F\u5BFE\u8C61\u304C\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306A\u30893\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u308B\uFF01",
+      explanation: "\u79FB\u52D5\u4E0D\u53EF\u72B6\u614B\u306E\u6575\u306B3\u30C0\u30E1\u30FC\u30B8\u306E\u7279\u52B9\u3092\u6C7A\u3081\u3066\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "failed_throw_tech", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "onomatopoeia_gamer", side: "B", x: 1, y: 1, hp: 3, moveLock: 1 }
+        ]
+      }
+    }),
+    P3(5, false, {
+      title: "BGM\u52E2\u306E\u30B3\u30F3\u30DC\u30AB\u30C3\u30C8\uFF0B\u8FFD\u52A0\u30C0\u30E1\u30FC\u30B8",
+      difficulty: "novice",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u30DE\u30FC\u30AF\u89E3\u9664",
+      maxPlayerMoves: 1,
+      prompt: "\u5473\u65B9\u306B\u6575\u306E\u300E\u9023\u7E4B\u30DE\u30FC\u30AF\u300F\u304C\u4ED8\u3044\u3066\u3044\u308B\u3002\u300C\u683C\u30B2\u30FC\u306EBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u3067\u89E3\u9664\u3057\u306A\u304C\u3089HP2\u306E\u6575\u3092\u5012\u305B\uFF01",
+      hint: "\u300CBGM\u3060\u3051\u8074\u304F\u4EBA\u300D\u306F\u81EA\u8ECD\u306E\u9023\u7E4B\u30DE\u30FC\u30AF\u3092\u89E3\u9664\u306B\u6210\u529F\u3059\u308B\u30681+1=2\u30C0\u30E1\u30FC\u30B8\u306B\u5F37\u5316\u3055\u308C\u308B\uFF01",
+      explanation: "\u81EA\u8ECD\u3078\u306E\u6575\u30DE\u30FC\u30AF\u89E3\u9664\u306B\u6210\u529F\u3057\u8FFD\u52A01\u30C0\u30E1\uFF08\u8A082\u30C0\u30E1\uFF09\u3067HP2\u306E\u6575\u3092\u6483\u7834\u3002",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: null,
+          B: { initiatorUid: "b1", initiatorCardId: "yukkuri_fast", targetUids: ["a2"], turnCount: 1 }
+        },
+        units: [
+          { uid: "a1", cardId: "bgm_only_listener", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "cabinet_ashtray", side: "A", x: 0, y: 4, hp: 6 },
+          { uid: "b1", cardId: "yukkuri_fast", side: "B", x: 1, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P3(6, false, {
+      title: "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09\u30FB2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u4FB5\u98DF",
+      difficulty: "beginner",
+      theme: "\u9023\u7E4B\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 1,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B\u6700\u5F8C\u5217\u3078\u4FB5\u98DF-1\uFF09\u3002\u4E2D\u592E\u5217\u306E\u6575(HP3)\u306B\u30DE\u30FC\u30AF\u304C\u3042\u308B\uFF01\u4E00\u6C17\u306B\u6700\u5F8C\u5217\u3078\u5439\u304D\u98DB\u3070\u305B\uFF01",
+      hint: "\u300C\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09\u300D\u306E\u9023\u7E4B\u306F2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF01\u4E2D\u592E\u5217(y=2)\u304B\u3089\u6575\u6700\u5F8C\u5217(y=0)\u307E\u3067\u4E00\u6483\u3067\u5C4A\u304F\uFF01",
+      explanation: "\u9023\u7E4B\u767A\u52D5\u30672\u30C0\u30E1\u30FC\u30B8\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF08y=2\u2192y=0\uFF09\u3002\u5DE1\u7D42\u4E86\u6642\u306E\u6700\u5F8C\u5217\u4FB5\u98DF-1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        round: 12,
+        turnParity: "second",
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "jab_spam_man", targetUids: ["b1"], turnCount: 23 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "unblockable_claim", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "jab_spam_man", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 2, hp: 3 }
+        ]
+      }
+    }),
+    P3(7, false, {
+      title: "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u30FB\u5165\u308C\u66FF\u3048\u5947\u8972\u306E1\u30C0\u30E1",
+      difficulty: "beginner",
+      theme: "\u4F4D\u7F6E\u5165\u66FF",
+      maxPlayerMoves: 1,
+      prompt: "HP1\u306E\u6575\u304C\u9060\u304F\u306B\u3044\u308B\u304C\u3001\u3059\u3050\u96A3\u306B\u5473\u65B9\u306E\u300C\u5BFE\u6226\u53F0\u306E\u7070\u76BF\u300D\u304C\u3044\u308B\u3002\u300C\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u300D\u3067\u98DB\u3073\u8FBC\u3081\uFF01",
+      hint: "\u300C\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593\u300D\u306F\u5473\u65B91\u4F53\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u3001\u79FB\u52D5\u5148\u3067\u96A3\u63A5\u3059\u308B\u65751\u4F53\u306B1\u30C0\u30E1\u30FC\u30B8\uFF01",
+      explanation: "\u5473\u65B9\u306E\u7070\u76BF\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u3066\u6575\u306E\u96A3\u3078\u79FB\u52D5\u3057\u3001\u305D\u306E\u307E\u307E\u96A3\u63A51\u30C0\u30E1\u30FC\u30B8\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "lever_mash_time", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "a2", cardId: "cabinet_ashtray", side: "A", x: 2, y: 1, hp: 6 },
+          { uid: "b1", cardId: "one_frame_chance", side: "B", x: 2, y: 0, hp: 1 }
+        ]
+      }
+    }),
+    P3(8, false, {
+      title: "\u3057\u3083\u304C\u307F\u4E2DP\u306E\u66B4\u308C\u306B\u6CE8\u610F\uFF01\u9023\u7E4B\u3092\u6483\u3064\u306A",
+      difficulty: "beginner",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u53CD\u6483\u56DE\u907F",
+      maxPlayerMoves: 1,
+      prompt: "\u6575\u306E\u300C\u6607\u7ADC\u62F3\u3092\u51FA\u305D\u3046\u3068\u3057\u3066\u3057\u3083\u304C\u307F\u4E2DP\u300D(HP2)\u306B\u81EA\u8ECD\u30DE\u30FC\u30AF\u304C\u4ED8\u3044\u3066\u3044\u308B\u3002\u3060\u304C\u81EA\u8ECD\u306FHP2\uFF01",
+      hint: "\u300C\u3057\u3083\u304C\u307F\u4E2DP\u300D\u3092\u300E\u9023\u7E4B\u300F\u3067\u6BB4\u308B\u30682\u30C0\u30E1\u30FC\u30B8\u53CD\u6483\u3055\u308C\u3066\u76F8\u6253\u3061\uFF08\u5F15\u304D\u5206\u3051\uFF09\u306B\u306A\u308B\uFF01\u9023\u7E4B\u3092\u6301\u305F\u306A\u3044\u672D\u304B\u4ED8\u4E0E\u4E3B\u672C\u4EBA\u3067\u6BB4\u308C\uFF01",
+      explanation: "\u30DE\u30FC\u30AF\u4ED8\u4E0E\u4E3B\u306E\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u81EA\u8EAB\u3067\u653B\u6483\u3059\u308C\u3070\u300E\u9023\u7E4B\u300F\u4E0D\u767A\u3067\u901A\u5E382\u30C0\u30E1\u30FC\u30B8\u2192\u53CD\u6483\u3092\u53D7\u3051\u305A\u5B89\u5168\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a1", initiatorCardId: "onomatopoeia_gamer", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 0, y: 2, hp: 2 },
+          { uid: "a2", cardId: "yukkuri_fast", side: "A", x: 2, y: 2, hp: 2 },
+          { uid: "b1", cardId: "crouching_mp", side: "B", x: 1, y: 1, hp: 2 }
+        ]
+      }
+    }),
+    P3(9, false, {
+      title: "\u8D77\u304D\u653B\u3081\u59CB\u52D5\u2192\u64EC\u97F34\u30C0\u30E1\u306E2\u624B\u30B3\u30F3\u30DC",
+      difficulty: "intermediate",
+      theme: "\u9023\u7E4B\u30FB2\u624B\u8A70\u3081",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u300C\u5BFE\u6226\u53F0\u306E\u7070\u76BF\u300D\uFF08\u4E0D\u52D5\uFF09\u30922\u624B\u3067\u5012\u305B\uFF01\u307E\u305A\u306F\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u3001\u6B21\u306B\u5225\u5473\u65B9\u3067\u7206\u767A\u3055\u305B\u308D\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u8D77\u304D\u653B\u3081\u306E\u6982\u5FF5\u3092\u8AA4\u89E3\u3057\u3066\u3044\u308B\u5BA2\u300D\u306E\u7A81\u9032(1\u30C0\u30E1)\u3067\u9023\u7E4B\u30DE\u30FC\u30AF\u4ED8\u4E0E\u30022\u624B\u76EE\u306B\u300C\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u300D\u304C\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u8D77\u304D\u653B\u3081\u7A81\u90321\u30C0\u30E1(\u6B8BHP4\u30FB\u30DE\u30FC\u30AF\u4ED8\u4E0E)\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u304C\u9023\u7E4B4\u30C0\u30E1\u3067\u8A085\u30C0\u30E1\u30FC\u30B8\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "misunderstood_okizeme", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P3(10, false, {
+      title: "\u6614\u306E\u30B3\u30F3\u30DC\u6307\u2192\u6295\u3052\u629C\u3051\u5931\u6557\u306E\u62D8\u675F\u30B3\u30F3\u30DC",
+      difficulty: "intermediate",
+      theme: "\u9023\u7E4B\u30FB\u79FB\u52D5\u4E0D\u53EF\u7279\u52B9",
+      maxPlayerMoves: 2,
+      prompt: "\u30DE\u30FC\u30AF\u4ED8\u304D\u306EHP6\u300C\u5BFE\u6226\u53F0\u306E\u7070\u76BF\u300D\u30922\u624B\u3067\u6C88\u3081\u3088\uFF01\u300C\u6307\u300D\u306E\u9023\u7E4B\u62D8\u675F\u3068\u300C\u53F3\u624B\u300D\u306E\u7279\u52B9\u304C\u565B\u307F\u5408\u3046\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u6614\u306E\u30B3\u30F3\u30DC\u3092\u899A\u3048\u3066\u3044\u306A\u3044\u6307\u300D\u3067\u9023\u7E4B(3\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057\uFF0B\u79FB\u52D5\u4E0D\u53EF)\u30022\u624B\u76EE\u306B\u300C\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B\u300D\u304C\u79FB\u52D5\u4E0D\u53EF\u7279\u52B93\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u30B3\u30F3\u30DC\u6307\u306E\u9023\u7E4B3\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057(1,0\u3078)\uFF0B\u79FB\u52D5\u4E0D\u53EF(\u6B8BHP3)\u30022\u624B\u76EE\uFF1A\u6295\u3052\u629C\u3051\u5931\u6557\u306E\u53F3\u624B\u304C\u62D8\u675F\u7279\u52B93\u30C0\u30E1\u3067\u8A086\u30C0\u30E1\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "failed_throw_tech", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "forgotten_combo_finger", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "a2", cardId: "failed_throw_tech", side: "A", x: 2, y: 1, hp: 4 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P3(11, false, {
+      title: "\u30DE\u30FC\u30AF\u306F\u79FB\u52D5\u3057\u3066\u3082\u6D88\u3048\u306A\u3044\uFF011\u30D5\u30EC\u30FC\u30E0\u8DF3\u8E8D\u7DE0\u3081",
+      difficulty: "intermediate",
+      theme: "\u9023\u7E4B\u30FB2\u30DE\u30B9\u8DF3\u8E8D",
+      maxPlayerMoves: 2,
+      prompt: "\u6575(HP4)\u306B\u306F\u30DE\u30FC\u30AF\u304C\u4ED8\u3044\u3066\u3044\u308B\u304C\u3001\u30D5\u30A3\u30CB\u30C3\u30B7\u30E3\u30FC\u300C1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F\u300D\u304C\u5C04\u7A0B\u5916\u3060\u3002\u3060\u304C\u30DE\u30FC\u30AF\u306F\u79FB\u52D5\u3067\u306F\u6D88\u3048\u306A\u3044\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C1\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u898B\u3048\u305F\u52DD\u6A5F\u300D\u304C2\u30DE\u30B9\u8DF3\u8E8D\u3057\u3066\u8DDD\u96E22\u4EE5\u5185\u3078\uFF012\u624B\u76EE\u306B\u6E29\u5B58\u3055\u308C\u305F\u30DE\u30FC\u30AF\u3092\u6D88\u8CBB\u3057\u30664\u30C0\u30E1\uFF01",
+      explanation: "\u9023\u7E4B\u30DE\u30FC\u30AF\u306F\u5225\u30E6\u30CB\u30C3\u30C8\u306E\u79FB\u52D5\u3092\u631F\u3093\u3067\u3082\u7DAD\u6301\u3055\u308C\u308B\u30021\u624B\u76EE\u8DF3\u8E8D\u21922\u624B\u76EE\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "cabinet_ashtray", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "one_frame_chance", side: "A", x: 1, y: 4, hp: 3 },
+          { uid: "a2", cardId: "cabinet_ashtray", side: "A", x: 0, y: 4, hp: 6 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 0, hp: 4 }
+        ]
+      }
+    }),
+    P3(12, false, {
+      title: "\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u6642\u9593\u30FB\u5F15\u304D\u5BC4\u305B\u304B\u3089\u306E\u9023\u7E4B",
+      difficulty: "intermediate",
+      theme: "\u5F15\u304D\u5BC4\u305B\u30FB\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "\u5965\u306EHP5\u300C\u7070\u76BF\u300D\u304C\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u306E\u5C04\u7A0B\u5916(\u8DDD\u96E23)\u306B\u3044\u308B\uFF01\u5F15\u304D\u5BC4\u305B\u3066\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u30012\u624B\u76EE\u30674\u30C0\u30E1\u6483\u7834\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u3060\u3051\u306E\u6642\u9593\u300D\u3067\u540C\u5217\u306E\u7070\u76BF\u3092\u5F15\u304D\u5BC4\u305B\uFF0B1\u30C0\u30E1(\u30DE\u30FC\u30AF\u4ED8\u4E0E\u30FB\u6B8BHP4)\u3002\u3059\u308B\u3068\u64EC\u97F3\u306E\u5C04\u7A0B2\u306B\u5165\u308B\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u753B\u9762\u7AEF\u3067\u56FA\u307E\u308B\u6642\u9593\u304C\u7070\u76BF\u3092(1,0)\u2192(1,1)\u3078\u5F15\u304D\u5BC4\u305B+1\u30C0\u30E1&\u30DE\u30FC\u30AF\u4ED8\u4E0E\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u306E\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "corner_freeze", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 0, hp: 5 }
+        ]
+      }
+    }),
+    P3(13, false, {
+      title: "\u30AB\u30E9\u30B9\u306B\u30DE\u30FC\u30AF\u306F\u4ED8\u304B\u306A\u3044\uFF01\u6B63\u3057\u3044\u6A19\u7684\u9078\u3073",
+      difficulty: "intermediate",
+      theme: "\u5BFE\u7B56\u672D\u30FB\u30AB\u30E9\u30B9\u5BFE\u7B56",
+      maxPlayerMoves: 2,
+      prompt: "\u65752\u4F53\uFF08\u30AB\u30E9\u30B9HP4\u30FB\u7070\u76BFHP5\uFF09\u306E\u3046\u30612\u4F53\u7834\u58CA\u6226\u3067\u3042\u30681\u4F53\uFF01\u30AB\u30E9\u30B9\u306B\u30DE\u30FC\u30AF\u306F\u5373\u6D88\u3055\u308C\u308B\u306E\u3067\u6CE8\u610F\uFF01",
+      hint: "\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u306E\u7E04\u5F35\u308A\u4E89\u3044\u300D\u306F\u9023\u7E4B\u30DE\u30FC\u30AF\u3092\u76F4\u3061\u306B\u6D88\u3059\u3002\u30DE\u30FC\u30AF\u304C\u901A\u308B\u300C\u7070\u76BF\u300D\u306B\u6905\u5B50\u5F15\u304D(1\u30C0\u30E1)\u2192\u64EC\u97F3\u9023\u7E4B(4\u30C0\u30E1)\u3067\u843D\u3068\u305B\uFF01",
+      explanation: "\u30AB\u30E9\u30B9\u306F\u30DE\u30FC\u30AF\u7121\u52B9\u3060\u304C\u7070\u76BF\u306B\u306F\u30DE\u30FC\u30AF\u304C\u901A\u308B\u30021\u624B\u76EE\u6905\u5B50\u5F15\u304D1\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057(1,0\u3078)\u21922\u624B\u76EE\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u7070\u76BF(HP5)\u3092\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        killsToWin: 2,
+        kills: { A: 1, B: 0 },
+        units: [
+          { uid: "a1", cardId: "chair_scrape_sound", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 2, hp: 5 },
+          { uid: "b1", cardId: "crow_pigeon_turf", side: "B", x: 0, y: 1, hp: 4 },
+          { uid: "b2", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P3(14, false, {
+      title: "\u30DE\u30FC\u30AF\u4E0A\u66F8\u304D\u306E\u7F60\u3092\u907F\u3051\u3088\uFF01",
+      difficulty: "intermediate",
+      theme: "\u9023\u7E4B\u30FB\u30DE\u30FC\u30AF\u7BA1\u7406",
+      maxPlayerMoves: 2,
+      prompt: "\u65752\u4F53(\u7070\u76BFHP4\u30FB\u6905\u5B50\u5F15\u304DHP2\u30FB\u79FB\u52D5\u4E0D\u53EF)\u3002\u7070\u76BF\u306B\u306F\u65E2\u306B\u30DE\u30FC\u30AF\u304C\u3042\u308B\uFF01\u5148\u306B\u6905\u5B50\u5F15\u304D\u3092\u6BB4\u308B\u3068\u30DE\u30FC\u30AF\u304C\u4E0A\u66F8\u304D\u3055\u308C\u308B\u305E\uFF01",
+      hint: "\u81EA\u8ECD\u306E\u9023\u7E4B\u30DE\u30FC\u30AF\u306F\u76E4\u9762\u6700\u59271\u4F53\u3002\u5148\u306B\u7070\u76BF\u3078\u64EC\u97F3\u9023\u7E4B(4\u30C0\u30E1)\u3092\u6D88\u8CBB\u3057\u3066\u304B\u3089\u30012\u624B\u76EE\u3067\u6B8B\u308BHP2\u3092\u5012\u305B\uFF01",
+      explanation: "\u5148\u306B\u7070\u76BF\u3078\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\u3057\u3001\u6B8B\u3063\u305F\u6575(HP2)\u30922\u624B\u76EE\u306B\u901A\u5E382\u30C0\u30E1\u3067\u4ED5\u7559\u3081\u308B\u624B\u9806\u304C\u6B63\u89E3\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "jab_spam_man", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "a2", cardId: "jab_spam_man", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 4 },
+          { uid: "b2", cardId: "chair_scrape_sound", side: "B", x: 0, y: 1, hp: 2, moveLock: 2, sealed: 2 }
+        ]
+      }
+    }),
+    P3(15, false, {
+      title: "100\u5186\u7389\u898B\u5B66\u52E2\u306E\u5EF6\u547D\u30FB\u4FB5\u98DF-2\u3092\u8D8A\u3048\u308B\u9023\u7E4B",
+      difficulty: "advanced",
+      theme: "\u56DE\u5FA9\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C18\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u5DE1\u7D42\u4E86\u6642\u306B\u5168\u30DE\u30B9\u4FB5\u98DF-2\uFF09\u3002\u6575\u300C\u7070\u76BF\u300D(HP6)\u306B\u30DE\u30FC\u30AF\u6E08\u307F\u3060\u304C\u3001\u4ECA\u3059\u30504\u30C0\u30E1\u9023\u7E4B\u3092\u6483\u3064\u3068\u4FB5\u98DF-2\u3067\u76F8\u6253\u3061\uFF08\u5F15\u304D\u5206\u3051\uFF09\u306B\u306A\u308B\uFF01",
+      hint: "\u9023\u7E4B\u30DE\u30FC\u30AF\u306F\u56DE\u5FA9\u3057\u3066\u3082\u6D88\u3048\u306A\u3044\uFF011\u624B\u76EE\u306B\u300C100\u5186\u7389\u898B\u5B66\u52E2\u300D\u3067\u64EC\u97F3\u3092HP4\u3078\u56DE\u5FA9\u3059\u308C\u3070\u3001\u4FB5\u98DF-2\u3068\u7070\u76BF\u306E1\u30C0\u30E1\u3092\u8010\u3048\u30662\u624B\u76EE\u306B4\u30C0\u30E1\u9023\u7E4B\u3067\u52DD\u5229\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A100\u5186\u7389\u898B\u5B66\u52E2\u3067\u64EC\u97F3\u3092HP2\u21924\u3078\u56DE\u5FA9\uFF08\u30DE\u30FC\u30AF\u7DAD\u6301\u30FB\u5DE1\u7D42\u4E86\u4FB5\u98DF\u3067\u7070\u76BFHP4\u30FB\u64EC\u97F3HP2\uFF09\u3002\u65751\u30C0\u30E1\u3092HP1\u3067\u8010\u3048\u30012\u624B\u76EE\u306B\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u5373\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        round: 18,
+        turnParity: "second",
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "coin_stack_spectator", targetUids: ["b1"], turnCount: 35 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 2 },
+          { uid: "a2", cardId: "coin_stack_spectator", side: "A", x: 0, y: 4, hp: 2 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P3(16, false, {
+      title: "\u5DEE\u3057\u5408\u3044\u30D0\u30B0\u306E\u659C\u3081\u72D9\u6483\u59CB\u52D5\u2192\u9023\u7E4B\u7DE0\u3081",
+      difficulty: "advanced",
+      theme: "\u8EF8\u305A\u3089\u3057\u30FB\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "HP6\u306E\u300C\u5BFE\u6226\u53F0\u306E\u7070\u76BF\u300D\u30922\u624B\u3067\u524A\u308A\u5207\u308C\uFF01\u659C\u3081\u524D2\u30DE\u30B9\u72D9\u6483\u30672\u30C0\u30E1\uFF0B\u30DE\u30FC\u30AF\u3001\u6B21\u306B4\u30C0\u30E1\u9023\u7E4B\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u5DEE\u3057\u5408\u3044\u306E\u8DDD\u96E2\u611F\u304C\u30D0\u30B0\u3063\u3066\u308B\u4EBA\u300D\u304C\u659C\u3081\u524D2\u30DE\u30B9\u304B\u30892\u30C0\u30E1\uFF0B\u30DE\u30FC\u30AF\u4ED8\u4E0E(\u6B8BHP4)\u30022\u624B\u76EE\u306B\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u5DEE\u3057\u5408\u3044\u30D0\u30B0(0,3)\u2192(2,1)\u30782\u30C0\u30E1&\u30DE\u30FC\u30AF(\u6B8BHP4)\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u306E\u9023\u7E4B4\u30C0\u30E1\u3067HP6\u306E\u7070\u76BF\u30922\u624B\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "bad_footsies", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 2, y: 3, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 2, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P3(17, false, {
+      title: "\u63A7\u3048\u304B\u3089\u64EC\u97F3\u51FA\u6483\u30FB\u6E29\u5B58\u30DE\u30FC\u30AF\u306E\u7206\u767A",
+      difficulty: "advanced",
+      theme: "\u63A7\u3048\u51FA\u6483\u30FB\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "\u6575HP4\u300C\u7070\u76BF\u300D\u306B\u30DE\u30FC\u30AF\u6E08\u307F\u3060\u304C\u3001\u76E4\u9762\u306B\u306F\u4ED8\u4E0E\u4E3B\u306E\u300C\u5F31\u30D1\u30F3\u30C1\u7537\u300D\u306E\u307F\u3002\u63A7\u3048\u306E\u300C\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u300D\u3092\u51FA\u6483\u3055\u305B\u308D\uFF01",
+      hint: "\u63A7\u3048\u51FA\u6483\u3092\u631F\u3093\u3067\u3082\u9023\u7E4B\u30DE\u30FC\u30AF\u306F\u6D88\u3048\u306A\u3044\uFF011\u624B\u76EE\u306B\u64EC\u97F3\u3092\u51FA\u6483\u21922\u624B\u76EE\u306B\u5C04\u7A0B2\u304B\u3089\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u63A7\u3048\u306E\u64EC\u97F3\u683C\u30B2\u30FC\u30DE\u30FC\u3092(1,4)\u3078\u51FA\u6483\uFF08\u30DE\u30FC\u30AF\u7DAD\u6301\uFF09\u30022\u624B\u76EE\uFF1A\u7070\u76BF(1,2)\u3078\u5C04\u7A0B2\u306E\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        reserve: { A: "onomatopoeia_gamer", B: null },
+        comboState: {
+          A: { initiatorUid: "a1", initiatorCardId: "jab_spam_man", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "jab_spam_man", side: "A", x: 0, y: 4, hp: 5 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 2, hp: 4 }
+        ]
+      }
+    }),
+    P3(18, false, {
+      title: "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u59CB\u52D5\u21921\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F4\u30C0\u30E1",
+      difficulty: "advanced",
+      theme: "\u4F4D\u7F6E\u5165\u66FF\u30FB\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u6575\u300C\u7070\u76BF\u300D\u304C\u5965\u306B\u3044\u308B\u30021\u624B\u76EE\u306B\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u3067\u5473\u65B9\u3068\u5165\u308C\u66FF\u308F\u308A1\u30C0\u30E1\uFF0B\u30DE\u30FC\u30AF\u30012\u624B\u76EE\u306B4\u30C0\u30E1\u9023\u7E4B\uFF01",
+      hint: "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u306E\u5165\u66FF\uFF0B\u96A3\u63A51\u30C0\u30E1\u3082\u9023\u7E4B\u30DE\u30FC\u30AF\u3092\u4ED8\u4E0E\u3059\u308B\uFF01\u5473\u65B9\u300C1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F\u300D\u3068\u5165\u308C\u66FF\u3048\u3066\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u3088\u3002",
+      explanation: "1\u624B\u76EE\uFF1A\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u304C(1,2)\u306E\u5473\u65B9\u3068\u5165\u308C\u66FF\u308F\u308A\u96A3\u63A51\u30C0\u30E1&\u30DE\u30FC\u30AF\u4ED8\u4E0E(\u6B8BHP4)\u30022\u624B\u76EE\uFF1A1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F(or\u64EC\u97F3)\u306E\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        units: [
+          { uid: "a1", cardId: "lever_mash_time", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "a2", cardId: "cabinet_ashtray", side: "A", x: 1, y: 2, hp: 6 },
+          { uid: "a3", cardId: "one_frame_chance", side: "A", x: 1, y: 3, hp: 3 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P3(19, false, {
+      title: "\u62BC\u3057\u51FA\u30572\u9023\u30FB\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u3067\u4FB5\u98DF\u5730\u7344\u3078",
+      difficulty: "master",
+      theme: "\u9023\u7E4B\u30FB\u4FB5\u98DF\u6C7A\u7740",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C12\u5DE1\u30FB\u5F8C\u653B\u306E\u624B\u756A\uFF08\u6700\u5F8C\u5217\u306B\u4FB5\u98DF-1\uFF09\u3002\u6575HP5\u300C\u7070\u76BF\u300D\u306F\u4E2D\u592E\u5217(y=2)\u306B\u3044\u308B\u30021\u624B\u76EE\u306B\u30DE\u30FC\u30AF\u3092\u4ED8\u3051\u30012\u624B\u76EE\u306B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3067\u6700\u5F8C\u5217\u3078\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u3086\u3063\u304F\u308A\uFF08\u65E9\u53E3\uFF09\u300D\u30672\u30C0\u30E1\uFF0B\u30DE\u30FC\u30AF(\u6B8BHP3)\u30022\u624B\u76EE\u306B\u300C\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09\u300D\u306E\u9023\u7E4B2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u2192\u6700\u5F8C\u5217\u4FB5\u98DF-1\u3067\u8A085\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u3086\u3063\u304F\u308A2\u30C0\u30E1&\u30DE\u30FC\u30AF(\u6B8BHP3)\u30022\u624B\u76EE\uFF1A\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u304C\u9023\u7E4B2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057(y=2\u2192y=0\u30FB\u6B8BHP1)\u2192\u5DE1\u7D42\u4E86\u4FB5\u98DF-1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        round: 12,
+        turnParity: "second",
+        units: [
+          { uid: "a1", cardId: "yukkuri_fast", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "a2", cardId: "unblockable_claim", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 2, hp: 5 }
+        ]
+      }
+    }),
+    P3(20, false, {
+      title: "\u9023\u7E4B\u306E\u7A3D\u53E4\u5834\u30FB\u514D\u8A31\u7686\u4F1D\uFF083\u624B\u8A70\u3081\uFF09",
+      difficulty: "master",
+      theme: "\u9023\u7E4B\u30FB3\u624B\u8A70\u3081",
+      maxPlayerMoves: 3,
+      prompt: "\u65752\u4F53\uFF08\u7070\u76BFHP5\u30FB\u65E9\u53E3HP4\uFF09\u30923\u624B\u3067\u5B8C\u5168\u6483\u7834\u305B\u3088\uFF01\u30DE\u30FC\u30AF\u306E\u4ED8\u3051\u66FF\u3048\u30682\u9023\u30B3\u30F3\u30DC\u3092\u8A2D\u8A08\u3057\u308D\uFF01",
+      hint: "1\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u30DE\u30FC\u30AF\u6E08\u307F\u306E\u65E9\u53E3\u3092\u5373\u6483\u7834\uFF012\u624B\u76EE\uFF1A\u6905\u5B50\u5F15\u304D\u3067\u7070\u76BF(HP5)\u306B1\u30C0\u30E1&\u62BC\u3057\u51FA\u3057&\u30DE\u30FC\u30AF\u4ED8\u4E0E\u21923\u624B\u76EE\uFF1A1\u30D5\u30EC\u30FC\u30E0\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u30DE\u30FC\u30AF\u6E08\u307F\u306E\u65E9\u53E3(HP4)\u3092\u5373\u6483\u7834\uFF012\u624B\u76EE\uFF1A\u6905\u5B50\u5F15\u304D\u3067\u7070\u76BF(HP5)\u306B1\u30C0\u30E1\uFF0B\u62BC\u3057\u51FA\u3057(1,0\u3078)\uFF0B\u30DE\u30FC\u30AF\u4ED8\u4E0E(\u6B8BHP4)\u30023\u624B\u76EE\uFF1A1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F\u304C\u9023\u7E4B4\u30C0\u30E1\u3067\u7070\u76BF\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "chair_scrape_sound", targetUids: ["b2"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 0, y: 3, hp: 5 },
+          { uid: "a2", cardId: "chair_scrape_sound", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a3", cardId: "one_frame_chance", side: "A", x: 2, y: 1, hp: 3 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 5 },
+          { uid: "b2", cardId: "yukkuri_fast", side: "B", x: 0, y: 1, hp: 4, moveLock: 2, sealed: 2 }
+        ]
+      }
+    }),
+    // =========================================================================
+    // 第1〜3弾 全弾混合問題 (21〜30: 全10問)
+    // =========================================================================
+    P3(21, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u30E9\u30C3\u30B7\u30FC\uFF0B\u64EC\u97F3\u9023\u7E4B\uFF1D\u4E00\u64836\u30C0\u30E1\u30FC\u30B8\uFF01",
+      difficulty: "beginner",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u6700\u5927\u706B\u529B",
+      maxPlayerMoves: 2,
+      prompt: "HP6\u306E\u300C\u30DE\u30FC\u30D7\u300D\uFF08\u79FB\u52D5\u4E0D\u53EF\u30FB\u5C01\u3058\u4E2D\uFF09\u306B\u30DE\u30FC\u30AF\u304C\u4ED8\u3044\u3066\u3044\u308B\u3002\u7B2C2\u5F3E\u300C\u30E9\u30C3\u30B7\u30FC\u300D\u306E\u8ABF\u5408\u30D0\u30D5\u3068\u7B2C3\u5F3E\u300C\u64EC\u97F3\u300D\u306E\u9023\u7E4B\u3092\u639B\u3051\u5408\u308F\u305B\u308D\uFF01",
+      hint: "\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408(\u653B+2)\u3092\u64EC\u97F3\u306B\u8F09\u305B\u308C\u3070\u3001\u64EC\u97F3\u9023\u7E4B(4\u30C0\u30E1)\uFF0B2\uFF1D6\u30C0\u30E1\u30FC\u30B8\u3067\u30DE\u30FC\u30D7\u3092\u4E00\u6483\u7C89\u7815\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u30E9\u30C3\u30B7\u30FC\u8ABF\u5408\u3067\u64EC\u97F3\u306B\u653B+2\uFF08\u30DE\u30FC\u30AF\u7DAD\u6301\uFF09\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4+2=6\u30C0\u30E1\u3067HP6\u30DE\u30FC\u30D7\u3092\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "sweet_lassi", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "a2", cardId: "sweet_lassi", side: "A", x: 0, y: 3, hp: 3 },
+          { uid: "b1", cardId: "maap", side: "B", x: 1, y: 1, hp: 6, moveLock: 2, sealed: 2 }
+        ]
+      }
+    }),
+    P3(22, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u30AC\u30FC\u30C9\u4E0D\u80FD2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u2192\u3086\u8650\u306E\u6ABB",
+      difficulty: "beginner",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u7F60\u30B3\u30F3\u30DC",
+      maxPlayerMoves: 1,
+      prompt: "\u4E2D\u592E\u5217\u306EHP5\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u306B\u30DE\u30FC\u30AF\u3042\u308A\u30022\u30DE\u30B9\u5F8C\u308D\u306E\u6700\u5F8C\u5217(1,0)\u306B\u7B2C1\u5F3E\u306E\u300C\u3086\u8650\u306E\u6ABB\u300D\u304C\u5F85\u3063\u3066\u3044\u308B\uFF01",
+      hint: "\u300C\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\uFF08\u81EA\u79F0\uFF09\u300D\u306E\u9023\u7E4B\u306F2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\uFF01\u3086\u8650\u306E\u6ABB(3\u30C0\u30E1)\u307E\u3067\u4E00\u6C17\u306B\u62BC\u3057\u8FBC\u3093\u3067\u8A085\u30C0\u30E1\uFF01",
+      explanation: "\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u304C2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3067\u6575\u3092(1,2)\u2192(1,0)\u306E\u6ABB\u3078\u53E9\u304D\u8FBC\u307F\u3001\u8FFD\u52A03\u30C0\u30E1\uFF1D\u8A085\u30C0\u30E1\u4E00\u6483\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        comboState: {
+          A: { initiatorUid: "a2", initiatorCardId: "ori", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "unblockable_claim", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "a2", cardId: "ori", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 1, y: 2, hp: 5 }
+        ],
+        traps: [{ x: 1, y: 0, side: "A", kind: "ori" }]
+      }
+    }),
+    P3(23, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u96A0\u3057\u5473\u30B3\u30FC\u30D2\u30FC\u62D8\u675F\u2192\u6295\u3052\u629C\u3051\u5931\u6557\u306E\u53F3\u624B",
+      difficulty: "intermediate",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u62D8\u675F\u7279\u52B9",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u300C\u81EA\u5DF1\u7D39\u4ECB\u3092\u805E\u304B\u3055\u308C\u305F\u77F3\u300D\u30922\u624B\u3067\u843D\u3068\u305B\uFF01\u7B2C2\u5F3E\u30B3\u30FC\u30D2\u30FC\u306E\u8ABF\u5408\u79FB\u52D5\u4E0D\u53EF\u3068\u7B2C3\u5F3E\u53F3\u624B\u306E\u7279\u52B9\u30B3\u30F3\u30DC\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u96A0\u3057\u5473\u306E\u30A4\u30F3\u30B9\u30BF\u30F3\u30C8\u30B3\u30FC\u30D2\u30FC\u300D\u8ABF\u5408\u30672\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF(\u6B8BHP3)\u30022\u624B\u76EE\u306B\u300C\u6295\u3052\u629C\u3051\u306B\u5931\u6557\u3057\u305F\u53F3\u624B\u300D\u304C\u62D8\u675F\u7279\u52B93\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u30B3\u30FC\u30D2\u30FC\u8ABF\u54082\u30C0\u30E1\uFF0B\u79FB\u52D5\u4E0D\u53EF(\u6B8BHP3)\u30022\u624B\u76EE\uFF1A\u6295\u3052\u629C\u3051\u5931\u6557\u306E\u53F3\u624B\u304C\u79FB\u52D5\u4E0D\u53EF\u7279\u52B93\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "instant_coffee", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "failed_throw_tech", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "b1", cardId: "ishi", side: "B", x: 1, y: 1, hp: 5 }
+        ]
+      }
+    }),
+    P3(24, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u5473\u899A\u6B7B\u3093\u3060\u5BA2\u3067\u3057\u3083\u304C\u307F\u4E2DP\u306E\u53CD\u6483\u3092\u5C01\u3058\u308D",
+      difficulty: "intermediate",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u5C01\u3058\u3068\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "HP5\u306E\u300C\u3057\u3083\u304C\u307F\u4E2DP\u300D\uFF08\u79FB\u52D5\u4E0D\u53EF\u30FB\u5C01\u3058\u4E2D\uFF09\u3002\u81EA\u8ECD\u306E\u64EC\u97F3\u306FHP1\u306A\u306E\u3067\u53CD\u6483\u3092\u98DF\u3089\u3046\u3068\u76F8\u6253\u3061\u306B\u306A\u308B\uFF01\u7B2C2\u5F3E\u306E\u5C01\u3058\u672D\u3067\u30D1\u30C3\u30B7\u30D6\u3092\u6D88\u305B\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u6C34\u3092\u98F2\u307F\u3059\u304E\u3066\u5473\u899A\u304C\u6B7B\u3093\u3060\u5BA2\u300D\u30672\u30C0\u30E1\uFF0B\u30D1\u30C3\u30B7\u30D6\u5C01\u3058\uFF0B\u9023\u7E4B\u30DE\u30FC\u30AF\u4ED8\u4E0E\uFF012\u624B\u76EE\u306B\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u7121\u50B7\u6483\u7834\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u5473\u899A\u6B7B\u3093\u3060\u5BA2\u304C2\u30C0\u30E1\uFF0B\u30D1\u30C3\u30B7\u30D6\u5C01\u3058\uFF0B\u30DE\u30FC\u30AF\u4ED8\u4E0E(\u6B8BHP3)\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u53CD\u6483\u3055\u308C\u305A\u306B\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "water_drinker", side: "A", x: 0, y: 2, hp: 1 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 1 },
+          { uid: "b1", cardId: "crouching_mp", side: "B", x: 1, y: 1, hp: 5, moveLock: 2, sealed: 2 }
+        ]
+      }
+    }),
+    P3(25, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u30AB\u30E9\u30B9\u3092\u9ED9\u3089\u305B\u308D",
+      difficulty: "intermediate",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u30AB\u30E9\u30B9\u5C01\u3058",
+      maxPlayerMoves: 2,
+      prompt: "\u6575\u306EHP5\u300C\u30AB\u30E9\u30B9\u3068\u30CF\u30C8\u300D\uFF08\u79FB\u52D5\u4E0D\u53EF\uFF09\u306F\u901A\u5E38\u30DE\u30FC\u30AF\u3092\u5373\u6D88\u3059\u304C\u3001\u30D1\u30C3\u30B7\u30D6\u3092\u5C01\u3058\u308C\u3070\u30DE\u30FC\u30AF\u304C\u901A\u308B\uFF01",
+      hint: "1\u624B\u76EE\u306B\u7B2C1\u5F3E\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u30672\u30C0\u30E1\uFF0B\u52B9\u679C\u5C01\u3058\u3092\u4E0E\u3048\u308C\u3070\u3001\u30D1\u30C3\u30B7\u30D6\u304C\u7121\u52B9\u5316\u3055\u308C\u9023\u7E4B\u30DE\u30FC\u30AF\u304C\u6B8B\u308B\uFF012\u624B\u76EE\u306B\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u66F8\u304D\u8FBC\u307F\u898F\u5236\u30672\u30C0\u30E1\uFF0B\u52B9\u679C\u5C01\u3058\u2192\u30AB\u30E9\u30B9\u306E\u30D1\u30C3\u30B7\u30D6\u304C\u6D88\u3048\u30DE\u30FC\u30AF\u4ED8\u7740(\u6B8BHP3)\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 1, y: 3, hp: 5 },
+          { uid: "b1", cardId: "crow_pigeon_turf", side: "B", x: 1, y: 1, hp: 5, moveLock: 2 }
+        ]
+      }
+    }),
+    P3(26, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u3089\u3063\u304D\u3087\u3046\u306EHP6\u7279\u52B9 vs \u5BFE\u6226\u53F0\u306E\u7070\u76BF",
+      difficulty: "intermediate",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u7279\u52B9\u30AF\u30ED\u30B9",
+      maxPlayerMoves: 2,
+      prompt: "\u7B2C3\u5F3E\u306EHP6\u58C1\u300C\u5BFE\u6226\u53F0\u306E\u7070\u76BF\u300D\u3092\u7B2C2\u5F3E\u300C\u3089\u3063\u304D\u3087\u3046\u300D\u3068\u7B2C1\u5F3E\u300C\u66F8\u304D\u8FBC\u307F\u898F\u5236\u300D\u306E2\u624B\u3067\u89E3\u4F53\u305B\u3088\uFF01",
+      hint: "\u5148\u306B\u66F8\u304D\u8FBC\u307F\u898F\u5236(2\u30C0\u30E1)\u3092\u6483\u3064\u3068HP4\u306B\u306A\u3063\u3066\u3089\u3063\u304D\u3087\u3046\u306EHP6\u7279\u52B9(4\u30C0\u30E1)\u304C\u6D88\u3048\u308B\uFF01\u5FC5\u305A\u3089\u3063\u304D\u3087\u3046\u304C\u5148\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u3089\u3063\u304D\u3087\u3046\u304CHP6\u306E\u7070\u76BF\u306B\u7279\u52B94\u30C0\u30E1(\u6B8BHP2)\u30022\u624B\u76EE\uFF1A\u66F8\u304D\u8FBC\u307F\u898F\u52362\u30C0\u30E1\u3067\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "rakkyo", side: "A", x: 0, y: 2, hp: 4 },
+          { uid: "a2", cardId: "kisei", side: "A", x: 2, y: 2, hp: 4 },
+          { uid: "b1", cardId: "cabinet_ashtray", side: "B", x: 1, y: 1, hp: 6 }
+        ]
+      }
+    }),
+    P3(27, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u7D66\u98DF\u306E\u5ECA\u4E0B\uFF0B\u30AC\u30FC\u30C9\u4E0D\u80FD2\u30DE\u30B9\u62BC\u3057\u51FA\u3057",
+      difficulty: "advanced",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB2\u30DE\u30B9\u7F60\u62BC\u3057",
+      maxPlayerMoves: 2,
+      prompt: "\u4E2D\u592E\u5217\u306EHP4\u300C\u30BF\u30FC\u89D2\u300D\u306B\u30DE\u30FC\u30AF\u6E08\u307F\u30021\u624B\u76EE\u306B\u6700\u5F8C\u5217(1,0)\u3078\u300C\u7D66\u98DF\u306E\u5ECA\u4E0B\u300D\u306E\u7F60\u3092\u5F35\u308A\u30012\u624B\u76EE\u30672\u30DE\u30B9\u62BC\u3057\u8FBC\u3081\uFF01",
+      hint: "\u7F60\u3092\u5F35\u3063\u3066\u3082\u9023\u7E4B\u30DE\u30FC\u30AF\u306F\u6D88\u3048\u306A\u3044\uFF011\u624B\u76EE\u306B\u5ECA\u4E0B\u7F60(1,0)\u21922\u624B\u76EE\u306B\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u306E2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3067\u5ECA\u4E0B\u7F60(+2\u30C0\u30E1)\uFF1D\u8A084\u30C0\u30E1\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u7D66\u98DF\u306E\u5ECA\u4E0B\u3067(1,0)\u306B\u7F60\uFF08\u30DE\u30FC\u30AF\u7DAD\u6301\uFF09\u30022\u624B\u76EE\uFF1A\u30AC\u30FC\u30C9\u4E0D\u80FD\u9023\u643A\u304C2\u30C0\u30E1\uFF0B2\u30DE\u30B9\u62BC\u3057\u51FA\u3057\u3067\u5ECA\u4E0B\u7F60(+2\u30C0\u30E1)\u3092\u8E0F\u307F\u8A084\u30C0\u30E1\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        comboState: {
+          A: { initiatorUid: "a1", initiatorCardId: "school_corridor", targetUids: ["b1"], turnCount: 1 },
+          B: null
+        },
+        units: [
+          { uid: "a1", cardId: "school_corridor", side: "A", x: 0, y: 4, hp: 4 },
+          { uid: "a2", cardId: "unblockable_claim", side: "A", x: 1, y: 3, hp: 4 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 1, y: 2, hp: 4 }
+        ]
+      }
+    }),
+    P3(28, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u3067\u4F50\u3005\u6728\u3092\u4E2D\u592E\u3078\uFF0B\u540C\u6642\u653B\u6483",
+      difficulty: "advanced",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u7279\u6B8A\u52DD\u5229",
+      maxPlayerMoves: 1,
+      prompt: "\u300C\u4F50\u3005\u6728\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u300D(\u30AB\u30A6\u30F3\u30C82\u30FB\u79FB\u52D5\u4E0D\u53EF)\u304C\u81EA\u9663\u306B\u8DB3\u6B62\u3081\u3055\u308C\u3066\u3044\u308B\u3002\u7B2C3\u5F3E\u306E\u300C\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u300D\u3067\u4E2D\u592E\u5217\u3078\u904B\u3079\uFF01",
+      hint: "\u4E2D\u592E\u5217\u306B\u3044\u308B\u300C\u30EC\u30D0\u30FC\u3092\u30AC\u30C1\u30E3\u30AC\u30C1\u30E3\u3059\u308B\u3060\u3051\u306E\u6642\u9593\u300D\u304C\u4F50\u3005\u6728\u3068\u4F4D\u7F6E\u3092\u5165\u308C\u66FF\u3048\u308C\u3070\u3001\u4F50\u3005\u6728\u306F\u4E2D\u592E\u5217\u306B\u7740\u5730\u3057\u5373\u30AB\u30A6\u30F3\u30C83\u7279\u6B8A\u52DD\u5229\uFF01",
+      explanation: "\u30EC\u30D0\u30FC\u30AC\u30C1\u30E3\u304C\u4E2D\u592E\u5217\u304B\u3089\u4F50\u3005\u6728\u3068\u4F4D\u7F6E\u5165\u66FF\uFF0B\u6575\u30781\u30C0\u30E1\u3002\u4F50\u3005\u6728\u304C\u4E2D\u592E\u5217\u3067\u624B\u756A\u7D42\u4E86\u3092\u8FCE\u3048\u30AB\u30A6\u30F3\u30C83\u7279\u6B8A\u52DD\u5229\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "lever_mash_time", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "a2", cardId: "sasaki", side: "A", x: 0, y: 4, hp: 4, moveLock: 1, centerCount: 2 },
+          { uid: "b1", cardId: "second_day_pot", side: "B", x: 2, y: 0, hp: 5 },
+          { uid: "b2", cardId: "cabinet_ashtray", side: "B", x: 1, y: 4, hp: 6 }
+        ]
+      }
+    }),
+    P3(29, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408\u59CB\u52D5\u21921\u30D5\u30EC\u30FC\u30E0\u9023\u7E4B\u7DE0\u3081",
+      difficulty: "advanced",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u8ABF\u5408\u304B\u3089\u9023\u7E4B",
+      maxPlayerMoves: 2,
+      prompt: "\u6A2A1\u5217\u306B\u65752\u4F53\uFF08\u30BF\u30FC\u89D2HP2\u30FB\u5909\u8EAB\u6E08\u300E\u30AB\u30EC\u30FC\u300FHP6\u30FB\u79FB\u52D5\u4E0D\u53EF\uFF09\u3002\u7B2C2\u5F3E\u306E\u8ABF\u5408\u6A2A\u5217\u713C\u304D\u304B\u3089\u7B2C3\u5F3E\u306E\u9023\u7E4B4\u30C0\u30E1\u3078\u7E4B\u3052\uFF01",
+      hint: "1\u624B\u76EE\u306B\u300C\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u300D\u306E\u8ABF\u5408\u6A2A\u5217\u713C\u304D(2\u30C0\u30E1)\u3067\u300E\u30AB\u30EC\u30FC\u300F\u3092\u5BFE\u8C61\u306B\u3059\u308C\u3070\u3001\u30BF\u30FC\u89D2\u3092\u5012\u3057\u3064\u3064\u300E\u30AB\u30EC\u30FC\u300F(\u6B8BHP4)\u306B\u9023\u7E4B\u30DE\u30FC\u30AF\u304C\u4ED8\u304F\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u6FC0\u8F9B\u30BF\u30FC\u30EA\u30FC\u8ABF\u5408\u3067\u300E\u30AB\u30EC\u30FC\u300F\u3092\u5BFE\u8C61\u306B\u6A2A\u5217\u713C\u304D\uFF08\u30BF\u30FC\u89D2\u6483\u7834\uFF06\u300E\u30AB\u30EC\u30FC\u300F\u6B8BHP4\uFF0B\u30DE\u30FC\u30AF\u4ED8\u4E0E\uFF09\u30022\u624B\u76EE\uFF1A1\u30D5\u30EC\u30FC\u30E0\u52DD\u6A5F\u306E\u9023\u7E4B4\u30C0\u30E1\u3067\u300E\u30AB\u30EC\u30FC\u300F\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        units: [
+          { uid: "a1", cardId: "spicy_thali", side: "A", x: 1, y: 2, hp: 4 },
+          { uid: "a2", cardId: "one_frame_chance", side: "A", x: 2, y: 2, hp: 3 },
+          { uid: "b1", cardId: "taakaku", side: "B", x: 0, y: 1, hp: 2 },
+          { uid: "b2", cardId: "turmeric_rice", side: "B", x: 2, y: 1, hp: 6, maxhp: 6, isCurry: true, moveLock: 2, sealed: 2 }
+        ]
+      }
+    }),
+    P3(30, true, {
+      title: "\u3010\u5168\u5F3E\u6DF7\u5408\u3011\u4E09\u5F3E\u96C6\u5927\u6210\u30FB\u5BBF\u3068\u30AB\u30EC\u30FC\u3068\u683C\u30B2\u30FC\u306E3\u624B\u8A70\u3081",
+      difficulty: "master",
+      theme: "\u5168\u5F3E\u6DF7\u5408\u30FB\u6700\u7D42\u8A66\u9A13",
+      maxPlayerMoves: 3,
+      prompt: "HP6\u306E\u300C\u5909\u8EAB\u6E08\u300E\u30AB\u30EC\u30FC\u300F\u300D\u3068HP4\u306E\u300C\u4E8C\u65E5\u76EE\u306E\u934B\u300D\u30923\u624B\u3067\u4E00\u6383\u305B\u3088\uFF01\u7B2C1\u5F3E\u30FB\u7B2C2\u5F3E\u30FB\u7B2C3\u5F3E\u306E\u6280\u3092\u3059\u3079\u3066\u565B\u307F\u5408\u308F\u305B\u308D\uFF01",
+      hint: "1\u624B\u76EE\uFF1A\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u934B(HP2?\u3044\u3084HP4)\u3067\u306F\u306A\u304F\u300E\u30AB\u30EC\u30FC\u300F\u306B2\u30C0\u30E1+\u30DE\u30FC\u30AF\u21922\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u300E\u30AB\u30EC\u30FC\u300F\u6483\u7834\u21923\u624B\u76EE\uFF1A\u30EC\u30AA\u30F33\u30C0\u30E1+\u30BF\u30FC\u89D21\u30C0\u30E1\u3067\u934B\u6483\u7834\uFF01",
+      explanation: "1\u624B\u76EE\uFF1A\u66F8\u304D\u8FBC\u307F\u898F\u5236\u3067\u300E\u30AB\u30EC\u30FC\u300F(HP6)\u306B2\u30C0\u30E1&\u30DE\u30FC\u30AF\u4ED8\u4E0E(\u6B8BHP4)\u30022\u624B\u76EE\uFF1A\u64EC\u97F3\u9023\u7E4B4\u30C0\u30E1\u3067\u300E\u30AB\u30EC\u30FC\u300F\u6483\u7834\u30023\u624B\u76EE\uFF1A\u30EC\u30AA\u30F3\u306E\u5F3E\u4E38\u304C\u6B63\u97623\u30C0\u30E1\uFF0B\u5DE1\u7D42\u4E86\u30BF\u30FC\u89D21\u30C0\u30E1\u3067\u4E2D\u592E\u306E\u4E8C\u65E5\u76EE\u306E\u934B(HP4)\u3092\u6483\u7834\uFF01",
+      setup: {
+        expansionIds: ["exp01", "exp02", "exp03"],
+        turnParity: "first",
+        units: [
+          { uid: "a1", cardId: "kisei", side: "A", x: 0, y: 3, hp: 4 },
+          { uid: "a2", cardId: "onomatopoeia_gamer", side: "A", x: 0, y: 2, hp: 5 },
+          { uid: "a3", cardId: "dangan", side: "A", x: 2, y: 3, hp: 3 },
+          { uid: "a4", cardId: "taakaku", side: "A", x: 1, y: 4, hp: 4 },
+          { uid: "b1", cardId: "turmeric_rice", side: "B", x: 0, y: 1, hp: 6, maxhp: 6, isCurry: true, moveLock: 2, sealed: 2 },
+          { uid: "b2", cardId: "second_day_pot", side: "B", x: 2, y: 2, hp: 4, sealed: 2 }
+        ]
+      }
+    })
+  ];
+  var EXP03_CHALLENGE_PACK = {
+    id: "exp03",
+    expansionId: "exp03",
+    order: 3,
+    title: "\u7B2C3\u5F3E\uFF1A\u683C\u30B2\u30FC\u7DE8 \u8A70\u5C06\u68CB",
+    subtitle: "\u516830\u554F\uFF08\u683C\u30B2\u30FC\u7DE8\u5358\u72EC20\u554F\uFF0B\u7B2C1\u301C3\u5F3E\u6DF7\u540810\u554F\uFF09",
+    pureCount: 20,
+    mixedCount: 10,
+    puzzles: EXP03_CHALLENGES
+  };
+
+  // src/challenges/registry.ts
+  var packs = /* @__PURE__ */ new Map();
+  var puzzleIndex = /* @__PURE__ */ new Map();
+  function registerChallengePack(pack) {
+    packs.set(pack.id, pack);
+    for (const p of pack.puzzles) {
+      puzzleIndex.set(p.id, p);
+    }
+  }
+  registerChallengePack(EXP01_CHALLENGE_PACK);
+  registerChallengePack(EXP02_CHALLENGE_PACK);
+  registerChallengePack(EXP03_CHALLENGE_PACK);
+  function getAllChallengePacks() {
+    return [...packs.values()].sort((a, b) => a.order - b.order);
+  }
+  function getChallengePack(packId) {
+    return packs.get(packId);
+  }
+  function getAllChallengePuzzles() {
+    const out = [];
+    for (const pack of getAllChallengePacks()) {
+      out.push(...pack.puzzles);
+    }
+    return out;
+  }
+  function getChallengePuzzle(puzzleId) {
+    return puzzleIndex.get(puzzleId);
+  }
+
+  // src/challenges/types.ts
+  var CHALLENGE_DIFFICULTY_META = {
+    novice: {
+      label: "\u5165\u9580",
+      order: 1,
+      badgeClass: "diff-novice",
+      desc: "\u57FA\u672C\u306E1\u624B\u8A70\u3081\u3002\u672D\u306E\u5C04\u7A0B\u30FB\u30C0\u30E1\u30FC\u30B8\u30FB\u7279\u6B8A\u6761\u4EF6\u3092\u78BA\u8A8D"
+    },
+    beginner: {
+      label: "\u521D\u7D1A",
+      order: 2,
+      badgeClass: "diff-beginner",
+      desc: "\u5BFE\u7B56\u672D\u30FB\u4F4D\u7F6E\u5E72\u6E09\u30FB\u72B6\u614B\u7570\u5E38\u30FB\u8ABF\u5408\uFF0F\u9023\u7E4B\u306E\u6C7A\u3081\u65B9"
+    },
+    intermediate: {
+      label: "\u4E2D\u7D1A",
+      order: 3,
+      badgeClass: "diff-intermediate",
+      desc: "2\u624B\u8A70\u3081\u4E2D\u5FC3\u3002\u76F8\u624B\u306E\u9003\u3052\u9053\u3084\u53CD\u6483\u3092\u5C01\u3058\u3066\u4ED5\u7559\u3081\u308B"
+    },
+    advanced: {
+      label: "\u4E0A\u7D1A",
+      order: 4,
+      badgeClass: "diff-advanced",
+      desc: "2\u301C3\u624B\u8A70\u3081\u3002\u4FB5\u98DF\u30FB\u63A7\u3048\u51FA\u6483\u30FB\u8907\u6570\u52B9\u679C\u306E\u9023\u9396\u3092\u8AAD\u3080"
+    },
+    master: {
+      label: "\u9054\u4EBA",
+      order: 5,
+      badgeClass: "diff-master",
+      desc: "\u96E3\u95A2\u8A70\u3081\u3002\u7D1B\u3089\u308F\u3057\u3044\u7F60\u624B\u3092\u898B\u629C\u304D\u6700\u5584\u624B\u3067\u8A70\u307E\u3059"
+    }
+  };
 
   // src/main.ts
   function createEmptyOnlineState() {
@@ -11562,7 +14571,9 @@
       storyFirstClear: ui.storyFirstClear,
       storyClearedEpisodes: [...ui.storyClearedEpisodes],
       battleSoftGuardSeen: ui.battleSoftGuardSeen,
-      arcadeBest: { ...ui.arcadeBest }
+      arcadeBest: { ...ui.arcadeBest },
+      tutorialDojoCleared: [...ui.tutorialDojoCleared],
+      challengeCleared: [...ui.challengeCleared]
     });
   }
   function shouldShowStoryOnboarding() {
@@ -11585,7 +14596,25 @@
     titleFlippedSlot: null,
     dexTab: "cards",
     dexFilter: "all",
-    dexExpansion: "exp01",
+    dexExpansion: "all",
+    dexMoveFilter: "all",
+    dexSearch: "",
+    dexSortKey: "expansion",
+    dexSortDir: "asc",
+    dexSelectedCardId: "maap",
+    hoverCardId: null,
+    hoverUnitUid: null,
+    hoverOwnerSide: null,
+    tutorialDojoCleared: [...initialSettings.tutorialDojoCleared],
+    activeTutorialLessonId: null,
+    tutorialLessonCompleted: false,
+    tutorialLessonHintShown: false,
+    challengeCleared: [...initialSettings.challengeCleared],
+    challengePackTab: "exp01",
+    challengeDiffFilter: "all",
+    challengeMixFilter: "all",
+    challengeStatusFilter: "all",
+    challengeRuntime: null,
     settingsTab: "general",
     storyFirstClear: initialSettings.storyFirstClear,
     storyClearedEpisodes: [...initialSettings.storyClearedEpisodes],
@@ -11647,7 +14676,186 @@
     return ui.online.active && ui.game.mode === "online";
   }
   function isArcadeMode() {
-    return ui.arcadeRun !== null && ui.arcadeActiveMatchStage !== null && !isOnlineMode() && ui.activeStoryEpisodeId === null;
+    return ui.arcadeRun !== null && ui.arcadeActiveMatchStage !== null && !isOnlineMode() && ui.activeStoryEpisodeId === null && ui.challengeRuntime === null && ui.activeTutorialLessonId === null;
+  }
+  function isChallengeMode() {
+    return ui.challengeRuntime !== null && !isOnlineMode();
+  }
+  function isTutorialDojoMode() {
+    return ui.activeTutorialLessonId !== null && !isOnlineMode();
+  }
+  function getActiveTutorialLesson() {
+    return ui.activeTutorialLessonId ? getTutorialLesson(ui.activeTutorialLessonId) ?? null : null;
+  }
+  function markTutorialLessonCleared(lessonId) {
+    if (!ui.tutorialDojoCleared.includes(lessonId)) {
+      ui.tutorialDojoCleared = [...ui.tutorialDojoCleared, lessonId];
+      persistSettings();
+    }
+  }
+  function markChallengeCleared(puzzleId) {
+    if (!ui.challengeCleared.includes(puzzleId)) {
+      ui.challengeCleared = [...ui.challengeCleared, puzzleId];
+      persistSettings();
+    }
+  }
+  function startChallengePuzzle(puzzleId) {
+    const puzzle = getChallengePuzzle(puzzleId);
+    if (!puzzle) return;
+    cleanupOnlineSession(true);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    const initSt = buildChallengeState(puzzle);
+    ui.activeStoryEpisodeId = null;
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
+    ui.challengePackTab = puzzle.packId;
+    ui.challengeRuntime = {
+      puzzle,
+      initialState: initSt,
+      history: [],
+      playerMovesUsed: 0,
+      hintsRevealed: 0,
+      hintActionLabel: null,
+      status: "playing",
+      failReason: null
+    };
+    ui.screen = "game";
+    ui.game = initSt;
+    ui.draftFocusId = null;
+    ui.placeSlots = [null, null, null];
+    ui.placeSelectedCardId = null;
+    ui.selectedUnitUid = null;
+    ui.deployMode = false;
+    const firstOwn = aliveUnits(initSt, "A")[0];
+    ui.inspectedUnitUid = firstOwn?.uid ?? null;
+    ui.inspectedCardId = firstOwn?.cardId ?? null;
+    ui.inspectedReserveSide = null;
+    ui.hoverCardId = null;
+    ui.hoverUnitUid = null;
+    ui.hoverOwnerSide = null;
+    ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    ui.resultOverlayReady = false;
+    ui.resultOverlayDismissed = false;
+    render();
+  }
+  function undoChallengeMove() {
+    const rt = ui.challengeRuntime;
+    if (!rt || rt.history.length === 0) return;
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    const prev = rt.history.pop();
+    rt.playerMovesUsed = Math.max(0, rt.playerMovesUsed - 1);
+    rt.status = "playing";
+    rt.failReason = null;
+    rt.hintActionLabel = null;
+    if (rt.hintsRevealed === 2) rt.hintsRevealed = 1;
+    ui.game = prev;
+    ui.selectedUnitUid = null;
+    ui.deployMode = false;
+    ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    ui.resultOverlayReady = false;
+    ui.resultOverlayDismissed = false;
+    sfx.playWoodClack(480, 0.14);
+    render();
+  }
+  function resetChallengePuzzle() {
+    const rt = ui.challengeRuntime;
+    if (!rt) return;
+    sfx.playWoodClack(460, 0.16);
+    startChallengePuzzle(rt.puzzle.id);
+  }
+  function revealChallengeHint() {
+    const rt = ui.challengeRuntime;
+    if (!rt || rt.status !== "playing") return;
+    if (rt.hintsRevealed === 0) {
+      rt.hintsRevealed = 1;
+      sfx.playWoodClack(600, 0.14);
+      render();
+      return;
+    }
+    const rem = Math.max(1, rt.puzzle.maxPlayerMoves - rt.playerMovesUsed);
+    const res = findWinningActions(ui.game, rem, 25e3);
+    rt.hintsRevealed = 2;
+    rt.hintActionLabel = res.winning.length > 0 ? res.winning[0].label : "\u3053\u306E\u5C40\u9762\u304B\u3089\u306F\u6B8B\u308A\u624B\u6570\u3067\u8A70\u307F\u307E\u305B\u3093\u3002\u300C1\u624B\u623B\u3059\u300D\u307E\u305F\u306F\u300C\u3084\u308A\u76F4\u3057\u300D\u3092\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002";
+    sfx.playWoodClack(660, 0.15);
+    render();
+  }
+  function startTutorialLesson(lessonId) {
+    const lesson = getTutorialLesson(lessonId);
+    if (!lesson) return;
+    cleanupOnlineSession(true);
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    const initSt = lesson.buildState();
+    ui.activeStoryEpisodeId = null;
+    ui.arcadeActiveMatchStage = null;
+    ui.arcadeMatchRecorded = false;
+    ui.challengeRuntime = null;
+    ui.tutorialLines = [];
+    ui.tutorialLineIndex = 0;
+    ui.tutorialActionHint = null;
+    ui.ep2ErosionWarningShown = false;
+    ui.ep2ErosionWarningVisible = false;
+    ui.activeTutorialLessonId = lesson.id;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
+    ui.screen = "game";
+    ui.game = initSt;
+    ui.draftFocusId = initSt.phase === "draft" ? initSt.pool[0] ?? initSt.initialPool[0] ?? null : null;
+    ui.placeSlots = [null, null, null];
+    ui.placeSelectedCardId = initSt.phase === "place" ? initSt.picks.A[0] ?? null : null;
+    ui.selectedUnitUid = null;
+    ui.deployMode = false;
+    const firstOwn = aliveUnits(initSt, "A")[0];
+    ui.inspectedUnitUid = firstOwn?.uid ?? null;
+    ui.inspectedCardId = firstOwn?.cardId ?? ui.draftFocusId ?? ui.placeSelectedCardId ?? initSt.picks.A[0] ?? null;
+    ui.inspectedReserveSide = null;
+    ui.hoverCardId = null;
+    ui.hoverUnitUid = null;
+    ui.hoverOwnerSide = null;
+    ui.actionSubMode = "move";
+    ui.nekoRushDest = null;
+    ui.modal = null;
+    ui.animEvents = [];
+    ui.destroyedGhosts = [];
+    ui.resultOverlayReady = false;
+    ui.resultOverlayDismissed = false;
+    render();
+  }
+  function skipTutorialLesson() {
+    const lesson = getActiveTutorialLesson();
+    if (!lesson) return;
+    clearCpuTimer();
+    clearResultOverlayTimer();
+    clearTransientAnimations();
+    markTutorialLessonCleared(lesson.id);
+    const next = TUTORIAL_LESSONS.find((l) => l.order === lesson.order + 1);
+    if (next) {
+      startTutorialLesson(next.id);
+    } else {
+      ui.activeTutorialLessonId = null;
+      ui.tutorialLessonCompleted = false;
+      navigateTo("tutorial-dojo");
+    }
   }
   function commitArcadeBestIfNeeded(run) {
     if (ui.arcadeBestCommittedRunId === run.runId) return;
@@ -11799,6 +15007,8 @@
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30B2\u30B9\u30C8" : "\u30DB\u30B9\u30C8";
     }
+    if (isChallengeMode()) return "\u8A70\u5C06\u68CB";
+    if (isTutorialDojoMode()) return "\u7A3D\u53E4\u76F8\u624B";
     if (isArcadeMode() && ui.arcadeActiveMatchStage) {
       return `${ui.arcadeActiveMatchStage.stage}\u4EBA\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}`;
     }
@@ -11809,6 +15019,8 @@
     if (ui.online.active) {
       return ui.online.role === "host" ? "\u30D5\u30EC\u30F3\u30C9\uFF08\u30B2\u30B9\u30C8\uFF09" : "\u30D5\u30EC\u30F3\u30C9\uFF08\u30DB\u30B9\u30C8\uFF09";
     }
+    if (isChallengeMode()) return "\u8A70\u5C06\u68CB\uFF08\u9632\u885BCPU\uFF09";
+    if (isTutorialDojoMode()) return "\u9053\u5834\u7A3D\u53E4\u76F8\u624B";
     if (isArcadeMode() && ui.arcadeActiveMatchStage) {
       return `${ui.arcadeActiveMatchStage.stage}\u4EBA\u76EE\uFF1A${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.tier.rankName}\uFF09`;
     }
@@ -11979,6 +15191,10 @@
     ui.activeStoryEpisodeId = null;
     ui.arcadeActiveMatchStage = null;
     ui.arcadeMatchRecorded = false;
+    ui.challengeRuntime = null;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
@@ -12623,14 +15839,21 @@
     ui.modal = null;
     ui.animEvents = [];
     ui.destroyedGhosts = [];
-    if (screen === "title" || screen === "match-select" || screen === "story-select") {
+    if (screen === "title" || screen === "match-select" || screen === "story-select" || screen === "tutorial-dojo" || screen === "challenge-select") {
       ui.activeStoryEpisodeId = null;
+      ui.challengeRuntime = null;
+      ui.activeTutorialLessonId = null;
+      ui.tutorialLessonCompleted = false;
+      ui.tutorialLessonHintShown = false;
       ui.tutorialLines = [];
       ui.tutorialLineIndex = 0;
       ui.tutorialActionHint = null;
       ui.ep2ErosionWarningShown = false;
       ui.ep2ErosionWarningVisible = false;
     }
+    ui.hoverCardId = null;
+    ui.hoverUnitUid = null;
+    ui.hoverOwnerSide = null;
     if (screen === "title" && opts?.reshuffleTitle !== false) {
       ui.titleShowcase = pickTitleShowcaseCards();
       ui.titleFlippedSlot = null;
@@ -12847,6 +16070,10 @@
     ui.activeStoryEpisodeId = null;
     ui.arcadeActiveMatchStage = null;
     ui.arcadeMatchRecorded = false;
+    ui.challengeRuntime = null;
+    ui.activeTutorialLessonId = null;
+    ui.tutorialLessonCompleted = false;
+    ui.tutorialLessonHintShown = false;
     ui.tutorialLines = [];
     ui.tutorialLineIndex = 0;
     ui.tutorialActionHint = null;
@@ -12956,10 +16183,42 @@
         }
       }
     }
+    const chRt = ui.challengeRuntime;
+    if (chRt && chRt.status === "playing" && prevState.phase === "battle" && prevState.turnSide === "A") {
+      chRt.history.push(prevState);
+      chRt.playerMovesUsed++;
+      chRt.hintActionLabel = null;
+    }
     ui.game = next;
     ui.animEvents = next.lastEvents;
     ui.destroyedGhosts = ghosts;
     ui.deployMode = false;
+    const tutLesson = getActiveTutorialLesson();
+    if (tutLesson && !ui.tutorialLessonCompleted && tutLesson.isCompleted(next, action)) {
+      ui.tutorialLessonCompleted = true;
+      markTutorialLessonCleared(tutLesson.id);
+      clearCpuTimer();
+      sfx.playMatchEnd("win");
+    }
+    if (chRt && chRt.status === "playing") {
+      if (next.winner === "A" && chRt.playerMovesUsed <= chRt.puzzle.maxPlayerMoves) {
+        chRt.status = "won";
+        chRt.failReason = null;
+        markChallengeCleared(chRt.puzzle.id);
+        clearCpuTimer();
+        sfx.playMatchEnd("win");
+      } else if (next.phase === "end") {
+        chRt.status = "failed";
+        chRt.failReason = next.winner === "draw" ? "\u5F15\u304D\u5206\u3051\u306B\u306A\u3063\u3066\u3057\u307E\u3044\u307E\u3057\u305F\u3002\u5225\u306E\u624B\u9806\u3092\u8A66\u3057\u3066\u307F\u307E\u3057\u3087\u3046\u3002" : "\u6557\u5317\u3057\u3066\u3057\u307E\u3044\u307E\u3057\u305F\u3002\u5225\u306E\u624B\u9806\u3092\u8A66\u3057\u3066\u307F\u307E\u3057\u3087\u3046\u3002";
+        clearCpuTimer();
+        sfx.playMatchEnd("lose");
+      } else if (next.turnSide === "A" && chRt.playerMovesUsed >= chRt.puzzle.maxPlayerMoves) {
+        chRt.status = "failed";
+        chRt.failReason = `\u898F\u5B9A\u306E${chRt.puzzle.maxPlayerMoves}\u624B\u4EE5\u5185\u306B\u52DD\u5229\u6761\u4EF6\u3092\u6E80\u305F\u305B\u307E\u305B\u3093\u3067\u3057\u305F\u3002`;
+        clearCpuTimer();
+        sfx.playMatchEnd("lose");
+      }
+    }
     playEventSounds(next.lastEvents);
     const me = localSide();
     if (prevPhase === "draft" && next.phase === "place") {
@@ -13030,7 +16289,7 @@
     }
     syncEp2ErosionWarning(next);
     const animDuration = estimateActionAnimDuration(next.lastEvents);
-    if (next.phase === "end" && next.winner) {
+    if (next.phase === "end" && next.winner && !isChallengeMode() && !isTutorialDojoMode()) {
       if (isOnlineMode() && ui.online.series) {
         ui.online.series = recordSeriesGameResult(ui.online.series, next.winner);
       }
@@ -13148,6 +16407,24 @@
       }
       return;
     }
+    if (isChallengeMode() && ui.challengeRuntime) {
+      const rt = ui.challengeRuntime;
+      if (rt.status !== "playing") return;
+      if (st.phase === "battle" && st.turnSide === "B") {
+        const rem = Math.max(0, rt.puzzle.maxPlayerMoves - rt.playerMovesUsed);
+        const act = chooseChallengeDefenderAction(ui.game, rem);
+        dispatch(act);
+      }
+      return;
+    }
+    if (isTutorialDojoMode()) {
+      if (ui.tutorialLessonCompleted) return;
+      if (st.phase === "battle" && st.turnSide === "B") {
+        const act = chooseChallengeDefenderAction(ui.game, 2);
+        dispatch(act);
+      }
+      return;
+    }
     if (isArcadeMode() && ui.arcadeActiveMatchStage) {
       const profile = {
         tier: ui.arcadeActiveMatchStage.tier.tier,
@@ -13183,6 +16460,8 @@
     clearCpuTimer();
     const st = ui.game;
     if (st.winner || st.mode !== "cpu") return;
+    if (isChallengeMode() && ui.challengeRuntime?.status !== "playing") return;
+    if (isTutorialDojoMode() && ui.tutorialLessonCompleted) return;
     if (st.phase === "draft" && st.pickTurn === "B") {
       ui.cpuAnimPending = true;
       ui.cpuTimer = window.setTimeout(() => {
@@ -14455,10 +17734,12 @@
     const bo3Series = isOnlineMode() && ui.online.series && ui.online.series.matchFormat === "bo3" ? ui.online.series : null;
     const bo3Score = bo3Series ? formatSeriesScoreFromPerspective(bo3Series, me) : null;
     const bo3PillHtml = bo3Series && bo3Score ? `<span class="bo3-score-pill" data-bo3-score="1" title="BO3\uFF082\u672C\u5148\u53D6\uFF09\u73FE\u5728\u30B9\u30B3\u30A2">BO3 \u7B2C${bo3Series.gameNumber}\u6226 ${bo3Score.compact}${bo3Series.draws > 0 ? ` \u5F15${bo3Series.draws}` : ""}</span>` : "";
-    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]${bo3Series && bo3Score ? ` \u30FB BO3 \u7B2C${bo3Series.gameNumber}\u6226(${bo3Score.withDraws})` : ""}` : isArcadeMode() && ui.arcadeActiveMatchStage ? `\u9023\u6226${ui.arcadeActiveMatchStage.stage}\u6226\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? "\u30FB2\u4F53\u6226" : ""}\uFF09` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
+    const brandSub = isOnlineMode() ? `\u30AA\u30F3\u30E9\u30A4\u30F3\u30FB${ui.online.role === "host" ? "\u30DB\u30B9\u30C8" : "\u30B2\u30B9\u30C8"} [${ui.online.roomCode}]${bo3Series && bo3Score ? ` \u30FB BO3 \u7B2C${bo3Series.gameNumber}\u6226(${bo3Score.withDraws})` : ""}` : isChallengeMode() && ui.challengeRuntime ? `\u8A70\u5C06\u68CB ${ui.challengeRuntime.puzzle.id.toUpperCase()}\u30FB${CHALLENGE_DIFFICULTY_META[ui.challengeRuntime.puzzle.difficulty].label}\uFF08${ui.challengeRuntime.puzzle.maxPlayerMoves}\u624B\u8A70\u3081\uFF09` : isTutorialDojoMode() && getActiveTutorialLesson() ? `\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u9053\u5834\u30FB${getActiveTutorialLesson().badge} ${getActiveTutorialLesson().title}` : isArcadeMode() && ui.arcadeActiveMatchStage ? `\u9023\u6226${ui.arcadeActiveMatchStage.stage}\u6226\u76EE\u30FB${ui.arcadeActiveMatchStage.persona.name}\uFF08${ui.arcadeActiveMatchStage.expansionShortLabel}${ui.arcadeActiveMatchStage.killsToWin === 2 ? "\u30FB2\u4F53\u6226" : ""}\uFF09` : storyEp ? `${getStoryArcMeta(storyEp.arc).epPrefix ? `${getStoryArcMeta(storyEp.arc).epPrefix} ` : ""}${storyEp.numeral}\u30FB${storyEp.opponentShort}\u6226` : `\u5BBF\u5834\u756A\u4ED8\u5408\u6226 ${APP_VERSION}`;
+    const backShortcutBtn = isChallengeMode() ? `<button class="icon-btn" data-action="open-challenge-select" title="\u8A70\u5C06\u68CB\u4E00\u89A7\u3078\u623B\u308B">\u2190 \u8A70\u5C06\u68CB\u4E00\u89A7</button>` : isTutorialDojoMode() ? `<button class="icon-btn" data-action="open-tutorial-dojo" title="\u8B1B\u5EA7\u4E00\u89A7\u3078\u623B\u308B">\u2190 \u8B1B\u5EA7\u4E00\u89A7</button>` : "";
     return `
     <header class="top-header">
       <div class="brand-block">
+        ${backShortcutBtn}
         <span class="brand-title">\u30BF\u30FC\u30F3\u30BF</span>
         <span class="brand-sub">${escapeHtml(brandSub)}</span>
       </div>
@@ -14708,7 +17989,7 @@
       const tutCls = isTutTarget ? "tut-target-card" : isTutMasked ? "tut-masked" : "";
       return `
         <div class="draft-card ${c.threat ? "is-threat" : ""} ${ownerCls} ${isFocused ? "focused" : ""} ${isRecommended ? "is-story-rec" : ""} ${tutCls}"
-             data-action="focus-draft-card" data-card-id="${cid}">
+             data-action="focus-draft-card" data-card-id="${cid}" data-hover-card="${cid}">
           <div class="draft-card-top">
             <div class="draft-art-window">
               <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
@@ -14716,9 +17997,12 @@
             <div class="draft-card-meta">
               <div class="draft-card-stats">
                 <span class="hp-badge"><span class="hp-heart">\u2665</span>${c.hp}</span>
-                ${renderMoveDotsSVG(c.move, "move-dots")}
+                <span class="draft-move-pill" title="${escapeHtml(MOVE_DETAIL[c.move])}">
+                  ${renderMoveDotsSVG(c.move, "move-dots draft-move-svg")}
+                  <span class="draft-move-label">${escapeHtml(MOVE_LABEL[c.move])}</span>
+                </span>
               </div>
-              ${isTutTarget ? '<span class="tut-pick-badge">\u3053\u3053\u3092\u9078\u629E</span>' : c.threat ? '<span class="threat-stamp-mini">\u8981\u6CE8\u610F</span>' : isRecommended ? '<span class="story-rec-tag">\u63A8\u5968</span>' : ""}
+              ${isTutTarget ? '<span class="tut-pick-badge">\u3053\u3053\u3092\u9078\u629E</span>' : c.threat ? '<span class="threat-stamp-mini">\u8981\u6CE8\u610F</span>' : c.counters && c.counters.length > 0 ? '<span class="counter-stamp-mini">\u5BFE\u7B56</span>' : isRecommended ? '<span class="story-rec-tag">\u63A8\u5968</span>' : ""}
             </div>
           </div>
           <div class="draft-card-name">${escapeHtml(c.name)}</div>
@@ -14733,7 +18017,7 @@
     const c = getCard(cardId);
     const shape = getPieceShapeForCard(cardId);
     const displayName = unitDisplayTitle(cardId, opts.isCurry);
-    const displayArt = unitArtPath(cardId, opts.isCurry);
+    const displayArt2 = unitArtPath(cardId, opts.isCurry);
     const curHp = Math.max(0, opts.hp);
     const maxHp = Math.max(1, opts.maxhp);
     const hpState = getHpBarState(curHp, maxHp);
@@ -14779,7 +18063,7 @@
     <div class="piece-wrap ${sideCls} ${opts.selected ? "selected" : ""} ${opts.isThreatInspected ? "is-enemy-threat-focus" : ""} ${opts.animCls || ""} ${opts.isDefeatedGhost ? "is-defeated-ghost" : ""}" ${dataAttrs}>
       <div class="piece ${sideCls} ${c.threat ? "is-threat" : ""} ${opts.isCurry ? "is-curry" : ""} hp-state-${hpState}" data-shape="${shape}" data-card-id="${cardId}" aria-label="${escapeHtml(displayName)} HP ${curHp}/${maxHp}">
         <span class="piece-dir-tip" aria-hidden="true"></span>
-        <div class="piece-art"><img src="${displayArt}" alt="${escapeHtml(displayName)}"></div>
+        <div class="piece-art"><img src="${displayArt2}" alt="${escapeHtml(displayName)}"></div>
         <div class="piece-hp-row">
           <span class="piece-hp is-${hpState}"><span class="piece-hp-heart">\u2665</span>${curHp}</span>
           <div class="piece-hp-bar is-${hpState} ${predDmg > 0 ? "has-pred-dmg" : ""}" aria-hidden="true">${hpSegmentsHtml}</div>
@@ -15951,8 +19235,8 @@
           ${rangeOverlaySvg}
           ${comboOverlaySvg}
           <div class="board-fx-layer" id="board-fx-layer"></div>
-          ${pieceDockHtml}
         </div>
+        ${pieceDockHtml}
         ${enemyThreatBannerHtml || comboPressureBannerHtml}
         <div class="round-toast-host" id="round-toast-host"></div>
         <div class="cutin-host" id="cutin-host"></div>
@@ -15964,13 +19248,20 @@
     </div>
   `;
   }
-  function renderCardInspector(st) {
+  function renderCardInspector(st, includeActionDeck = true) {
     const me = localSide();
     const opp = remoteSide();
     let cardId = null;
     let unit;
     let ownerSide = null;
-    if (st.phase === "draft") {
+    const isHoverPreview = Boolean(ui.hoverCardId || ui.hoverUnitUid);
+    if (isHoverPreview) {
+      if (ui.hoverUnitUid) {
+        unit = st.units.find((u) => u.uid === ui.hoverUnitUid && u.hp > 0);
+      }
+      cardId = unit?.cardId ?? ui.hoverCardId;
+      ownerSide = unit?.side ?? ui.hoverOwnerSide ?? (st.phase === "draft" && cardId ? sidePickedOwner(st, cardId) : null);
+    } else if (st.phase === "draft") {
       cardId = ui.draftFocusId || st.initialPool[0] || null;
       if (cardId) ownerSide = sidePickedOwner(st, cardId);
     } else if (st.phase === "place") {
@@ -15982,85 +19273,30 @@
       cardId = unit?.cardId ?? ui.inspectedCardId ?? aliveUnits(st, me)[0]?.cardId ?? st.picks[me][0] ?? null;
       ownerSide = unit?.side ?? ui.inspectedReserveSide ?? (cardId && st.picks[opp].includes(cardId) ? opp : me);
     }
-    if (!cardId) return "";
-    const c = getCard(cardId);
-    const displayName = unitDisplayTitle(cardId, unit?.isCurry);
-    const displayArt = unitArtPath(cardId, unit?.isCurry);
-    const displayText = unit?.isCurry ? "\u300E\u30AB\u30EC\u30FC\u300F\u306B\u5909\u8EAB\u6E08\u307F\uFF08\u6700\u5927HP6\uFF0F2\u30DE\u30B9\u4EE5\u5185\u306E\u65751\u4F53\u306B2\u30C0\u30E1\u30FC\u30B8\u3001\u96A3\u63A5\u306A\u30893\u30C0\u30E1\u30FC\u30B8\uFF09" : c.text;
-    const hpText = unit ? `${Math.max(unit.hp, 0)}/${unit.maxhp}` : `${c.hp}`;
-    const statusNotes = [];
-    if (!unit && ownerSide && st.reserve[ownerSide] === cardId) {
-      statusNotes.push("\u63A7\u3048\uFF08\u672A\u51FA\u6483\uFF09");
-    }
-    if (unit?.isCurry) statusNotes.push("\u5909\u8EAB\u6E08");
-    if (unit && (unit.nextAtkBonus ?? 0) > 0) statusNotes.push(`\u6B21\u306E\u653B\u6483 +${unit.nextAtkBonus}`);
-    if (unit && isChougouCard(unit.cardId) && !unit.isCurry) {
-      if (isChougouActive(st, unit)) statusNotes.push("\u8ABF\u5408\u53EF");
-      else if (isChougouBlockedAt(st, unit.side, unit.x, unit.y)) statusNotes.push("\u8ABF\u5408\u5C01\u3058\u4E2D");
-    }
-    if (unit && st.phase === "battle") {
-      const oppOfUnit = otherSide(unit.side);
-      if (isComboMarkedTarget(st, oppOfUnit, unit.uid)) {
-        statusNotes.push(
-          isComboBlockedForSide(st, oppOfUnit) ? "\u9023\u7E4B\u5BFE\u8C61\uFF08\u5C01\u3058\u4E2D\uFF09" : "\u9023\u7E4B\u5BFE\u8C61"
-        );
+    return renderPermanentInspectorPanel(st, cardId, unit, {
+      localSide: me,
+      isHoverPreview,
+      ownerSide,
+      actionDeckHtml: includeActionDeck ? renderActionDeck(st) : ""
+    });
+  }
+  function refreshHoverInspectorDOM() {
+    if (ui.screen === "game") {
+      const slot = rootEl.querySelector('[data-pc-inspector-slot="1"]');
+      if (slot) {
+        slot.innerHTML = renderCardInspector(ui.game, ui.game.phase === "draft");
       }
-      if (isComboCard(unit.cardId) && isComboBlockedForSide(st, unit.side)) {
-        statusNotes.push("\u9023\u7E4B\u5C01\u3058\u4E2D");
+    } else if (ui.screen === "dex" && ui.dexTab === "cards") {
+      const slot = rootEl.querySelector('[data-dex-preview-slot="1"]');
+      if (slot) {
+        const cid = ui.hoverCardId ?? ui.dexSelectedCardId;
+        slot.innerHTML = renderPermanentInspectorPanel(ui.game, cid, void 0, {
+          localSide: "A",
+          isHoverPreview: Boolean(ui.hoverCardId),
+          ownerSide: null
+        });
       }
     }
-    if (unit?.charged) statusNotes.push("\u30C1\u30E3\u30FC\u30B8\u4E2D");
-    if (unit && unit.sealed > 0) statusNotes.push("\u52B9\u679C\u5C01\u3058\u4E2D");
-    if (unit && (unit.buffSealed ?? 0) > 0) statusNotes.push("\u5F37\u5316\u30FB\u30D1\u30C3\u30B7\u30D6\u5C01\u3058\u4E2D");
-    if (unit && unit.moveLock > 0) statusNotes.push("\u79FB\u52D5\u4E0D\u53EF");
-    if (unit && unit.cardId === "sasaki" && unit.centerCount > 0) {
-      statusNotes.push(`\u4E2D\u592E\u30AB\u30A6\u30F3\u30C8 ${unit.centerCount}/3`);
-    }
-    const storyEp = getActiveStoryEpisode();
-    const isStoryFixedEnemyFocus = st.phase === "draft" && !ownerSide && Boolean(storyEp) && Boolean(cardId && st.picks.B.includes(cardId));
-    const sideTag = ownerSide === me ? '<span class="inspector-tag tag-A">\u81EA\u5206</span>' : ownerSide === opp ? '<span class="inspector-tag tag-B">\u76F8\u624B</span>' : isStoryFixedEnemyFocus ? '<span class="inspector-tag tag-B">\u76F8\u624B\u56FA\u5B9A</span>' : "";
-    const shape = getPieceShapeForCard(c.id);
-    const moveMeta = MOVE_BADGE_META[c.move];
-    const showLargeMoveBox = st.phase === "draft" || st.phase === "place";
-    const hpState = unit ? getHpBarState(unit.hp, unit.maxhp) : "high";
-    const liveHpBarHtml = unit ? `<span class="inspector-hp-bar is-${hpState}" aria-hidden="true">${Array.from(
-      { length: Math.max(1, unit.maxhp) },
-      (_, i) => `<span class="ihp-seg ${i < Math.max(0, unit.hp) ? `is-filled is-${hpState}` : "is-empty"}"></span>`
-    ).join("")}</span>` : "";
-    const unitRangeBadge = unit && st.phase === "battle" ? `<span class="inspector-range-chip">${escapeHtml(getUnitRangeGeometry(st, unit).shapeLabel)}</span>` : "";
-    const headDetailBtn = st.phase !== "draft" ? `<button type="button" class="inspector-detail-btn" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ""}>\u8A73\u7D30</button>` : "";
-    return `
-    <div class="banzuke-card phase-${st.phase} ${c.threat ? "is-threat" : ""}">
-      <div class="inspector-row">
-        <div class="inspector-art" data-action="open-detail" data-card-id="${c.id}" ${unit ? `data-uid="${unit.uid}"` : ""} title="\u62E1\u5927\u3057\u3066\u78BA\u8A8D">
-          <img src="${displayArt}" alt="${escapeHtml(displayName)}">
-        </div>
-        <div class="inspector-body">
-          <div class="inspector-head">
-            <span class="inspector-name">${escapeHtml(displayName)}</span>
-            ${sideTag}
-            ${c.threat ? '<span class="inspector-tag tag-threat">\u8981\u6CE8\u610F</span>' : ""}
-            ${headDetailBtn}
-          </div>
-          <div class="inspector-stats">
-            <span class="inspector-hp-wrap is-${hpState}">\u2665 HP ${hpText}${liveHpBarHtml}</span>
-            ${!showLargeMoveBox ? `<span class="inspector-move-inline">
-                     ${renderMoveDotsSVG(c.move, "move-dots")}
-                     <span>${MOVE_LABEL[c.move]}</span>
-                   </span>` : `<span class="move-tone-pill tone-${moveMeta.tone}">${escapeHtml(moveMeta.tag)}\u30FB${escapeHtml(moveMeta.short)}</span>`}
-            ${unitRangeBadge}
-            ${statusNotes.length ? `<span>\u3010${statusNotes.join("\u30FB")}\u3011</span>` : ""}
-          </div>
-          <div class="inspector-text">${escapeHtml(displayText)}</div>
-        </div>
-        ${showLargeMoveBox ? `<div class="inspector-move-box tone-${moveMeta.tone}" data-action="open-detail" data-card-id="${c.id}" title="\u79FB\u52D5\u7BC4\u56F2\uFF1A${escapeHtml(MOVE_DETAIL[c.move])}">
-                 ${renderMoveDiagramLargeSVG(c.move, shape, { threat: !!c.threat, className: "inspector-move-svg" })}
-                 <span class="inspector-move-cap">${escapeHtml(moveMeta.tag)}</span>
-               </div>` : ""}
-      </div>
-      ${renderActionDeck(st)}
-    </div>
-  `;
   }
   function renderActionDeck(st) {
     const me = localSide();
@@ -16490,43 +19726,6 @@
     </div>
   `;
   }
-  function renderDesktopRoster(st) {
-    const me = localSide();
-    const opp = remoteSide();
-    const renderMini = (side) => {
-      const picks = st.picks[side];
-      if (!picks.length) return `<div style="font-size:11px;color:var(--ink-muted);">\u672A\u30D4\u30C3\u30AF</div>`;
-      return picks.map((cid) => {
-        const c = getCard(cid);
-        const unit = st.units.find((u) => u.side === side && u.cardId === cid);
-        const isReserve = !unit && st.reserve[side] === cid;
-        const dead = unit && unit.hp <= 0;
-        const hpLabel = unit ? dead ? "\u7834\u58CA" : `\u2665${unit.hp}` : isReserve ? `\u63A7\u3048 \u2665${c.hp}` : `\u2665${c.hp}`;
-        return `
-          <div class="pick-slot filled ${c.threat ? "is-threat" : ""}" style="${dead ? "opacity:0.45;" : ""}"
-               data-action="open-detail" data-card-id="${cid}" ${unit ? `data-uid="${unit.uid}"` : ""}>
-            <img class="pick-slot-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
-            <span class="pick-slot-name">${escapeHtml(c.name)} (${hpLabel})</span>
-          </div>
-        `;
-      }).join("");
-    };
-    const enemyHeading = `\u6575\u8ECD(${escapeHtml(opponentShortLabel())})`;
-    return `
-    <div class="desktop-roster">
-      <div class="desktop-roster-grid">
-        <div>
-          <div style="font-size:10px;font-weight:700;color:var(--accent-vermilion);margin-bottom:3px;">${enemyHeading}</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(opp)}</div>
-        </div>
-        <div>
-          <div style="font-size:10px;font-weight:700;color:var(--bg-night);margin-bottom:3px;">\u81EA\u8ECD(\u3042\u306A\u305F)</div>
-          <div style="display:flex;flex-direction:column;gap:3px;">${renderMini(me)}</div>
-        </div>
-      </div>
-    </div>
-  `;
-  }
   function renderDesktopLog(st) {
     const lines = st.log.slice(-30).reverse().map((line) => `<div class="log-line">${escapeHtml(line)}</div>`).join("");
     return `
@@ -16542,7 +19741,7 @@
       const c = getCard(ui.modalCardId);
       const unit = ui.modalUnitUid ? st.units.find((u) => u.uid === ui.modalUnitUid) : void 0;
       const displayName = unitDisplayTitle(c.id, unit?.isCurry);
-      const displayArt = unitArtPath(c.id, unit?.isCurry);
+      const displayArt2 = unitArtPath(c.id, unit?.isCurry);
       const hpText = unit ? `${Math.max(unit.hp, 0)} / ${unit.maxhp}` : `${c.hp}`;
       const shape = getPieceShapeForCard(c.id);
       const moveMeta = MOVE_BADGE_META[c.move];
@@ -16572,7 +19771,7 @@
           <div class="modal-body">
             <div class="detail-hero">
               <div class="detail-art-frame">
-                <img src="${displayArt}" alt="${escapeHtml(displayName)}">
+                <img src="${displayArt2}" alt="${escapeHtml(displayName)}">
               </div>
               <div class="detail-meta">
                 ${c.threat ? '<span class="inspector-tag tag-threat" style="width:max-content;">\u26A0 \u8981\u6CE8\u610F\u30AB\u30FC\u30C9</span>' : ""}
@@ -16819,23 +20018,70 @@
     }
     return "";
   }
+  function renderTitleShowcasePiece(cardId, slot) {
+    const c = getCard(cardId);
+    const shape = getPieceShapeForCard(cardId);
+    const isCenter = slot === 1;
+    const isFlipped = ui.titleFlippedSlot === slot;
+    return `
+    <button
+      type="button"
+      class="title-piece-btn ${isCenter ? "is-center-piece" : ""} ${isFlipped ? "is-flipping" : ""}"
+      data-action="flip-showcase"
+      data-slot="${slot}"
+      aria-label="${escapeHtml(c.name)}\uFF08\u30BF\u30C3\u30D7\u3067\u5225\u306E\u99D2\u306B\u88CF\u8FD4\u3059\uFF09"
+      title="\u30BF\u30C3\u30D7\u3067\u5225\u306E\u99D2\u306B\u88CF\u8FD4\u3059"
+    >
+      <div class="piece side-A ${c.threat ? "is-threat" : ""} title-piece" data-shape="${shape}">
+        <div class="title-piece-top">
+          <div class="title-piece-art"><img src="${c.artPath}" alt="${escapeHtml(c.name)}"></div>
+          <div class="title-piece-stat">
+            <span class="title-piece-hp"><span class="piece-hp-heart">\u2665</span>${c.hp}</span>
+            ${renderMoveDotsSVG(c.move, "move-dots title-piece-dots")}
+          </div>
+        </div>
+        <div class="title-piece-name">${escapeHtml(c.name)}</div>
+        ${c.threat ? '<span class="title-piece-threat-tag">\u8981\u6CE8\u610F</span>' : ""}
+      </div>
+    </button>
+  `;
+  }
   function renderTitleScreen() {
     const showOnboarding = shouldShowStoryOnboarding();
     const storyDisabled = !STORY_ENABLED;
     const best = ui.arcadeBest;
     const arcadeSub = best.bestStreak > 0 ? `CPU\u9023\u6226\u30FB\u6700\u9AD8 ${best.bestStreak}\u9023\u52DD\uFF08\u7B2C${best.bestStage}\u6226\u5230\u9054\uFF09` : "CPU\u9023\u6226\u30FB\u52DD\u3061\u629C\u304D\u756A\u4ED8";
+    const totalChallenges = getAllChallengePuzzles().length;
+    const clearedChallenges = ui.challengeCleared.length;
+    const clearedDojo = ui.tutorialDojoCleared.length;
+    const totalDojo = TUTORIAL_LESSONS.length;
     return `
     <div class="title-screen">
-      <div class="title-inner">
-        <header class="title-hero">
-          <h1 class="title-logo-lockup" aria-label="\u30BF\u30FC\u30F3\u30BF\uFF08TURN-TA\uFF09">
-            <img class="title-logo-img" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF TURN-TA">
-          </h1>
-          <p class="title-catchcopy">\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u306E\u5BBF\u30FB\u756A\u4ED8\u5408\u6226</p>
-          <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
-        </header>
+      <div class="title-inner pc-title-grid">
+        <div class="pc-title-hero-col">
+          <header class="title-hero">
+            <h1 class="title-logo-lockup" aria-label="\u30BF\u30FC\u30F3\u30BF\uFF08TURN-TA\uFF09">
+              <img class="title-logo-img" src="assets/logo.png" alt="\u30BF\u30FC\u30F3\u30BF TURN-TA">
+            </h1>
+            <p class="title-catchcopy">\u5F37\u3055\u8B70\u8AD6\u30B9\u30EC\u306E\u5BBF\u30FB\u756A\u4ED8\u5408\u6226</p>
+            <div class="title-exp-badge">${CURRENT_EXPANSION_BADGE}</div>
+          </header>
 
-        <nav class="title-menu" aria-label="\u30E1\u30A4\u30F3\u30E1\u30CB\u30E5\u30FC">
+          <div class="pc-title-showcase" aria-label="\u767B\u5834\u3059\u308B\u672D\uFF08\u30AF\u30EA\u30C3\u30AF\u3067\u88CF\u8FD4\u3057\uFF09">
+            ${ui.titleShowcase.map((cid, idx) => renderTitleShowcasePiece(cid, idx)).join("")}
+          </div>
+          <p class="pc-title-showcase-hint">\u99D2\u3092\u30AF\u30EA\u30C3\u30AF\u3059\u308B\u3068\u5225\u306E\u672D\u306B\u88CF\u8FD4\u305B\u307E\u3059</p>
+
+          <footer class="title-footer">
+            <button type="button" class="title-sound-toggle ${sfx.muted ? "is-muted" : ""}" data-action="toggle-mute">
+              <span class="title-sound-dot"></span>
+              <span>\u97F3 ${sfx.muted ? "OFF" : "ON"}</span>
+            </button>
+            <span class="title-version">${APP_VERSION} / PC\u5927\u753B\u9762\u7248</span>
+          </footer>
+        </div>
+
+        <nav class="title-menu pc-title-menu-col" aria-label="\u30E1\u30A4\u30F3\u30E1\u30CB\u30E5\u30FC">
           <button
             type="button"
             class="kifuda-btn ${storyDisabled ? "is-disabled" : ""} ${showOnboarding ? "is-onboarding" : ""}"
@@ -16844,10 +20090,32 @@
           >
             <div class="kifuda-text">
               <span class="kifuda-main">\u30B9\u30C8\u30FC\u30EA\u30FC</span>
-              <span class="kifuda-sub">\u5BBF\u306E\u5EA7\u5B66\u30FB\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB</span>
+              <span class="kifuda-sub">\u5BBF\u306E\u5EA7\u5B66\u30FB\u516812\u8A71\uFF08${ui.storyClearedEpisodes.length}/12\u30AF\u30EA\u30A2\uFF09</span>
             </div>
             ${storyDisabled ? '<span class="shikomi-stamp">\u4ED5\u8FBC\u307F\u4E2D</span>' : '<span class="kifuda-arrow">\u25B8</span>'}
             ${showOnboarding ? '<span class="kifuda-onboarding-badge">\u307E\u305A\u306F\u3053\u3053\u304B\u3089</span>' : ""}
+          </button>
+
+          <button type="button" class="kifuda-btn is-dojo-entry" data-action="open-tutorial-dojo">
+            <div class="kifuda-text">
+              <span class="kifuda-main">\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u9053\u5834</span>
+              <span class="kifuda-sub">\u30EB\u30FC\u30EB\u5225 \u6BB5\u968E\u6F14\u7FD2\uFF08\u30C9\u30E9\u30D5\u30C8\u30FB\u63A7\u3048\u30FB\u4FB5\u98DF\u30FB\u8ABF\u5408\u30FB\u9023\u7E4B\u30FB\u7279\u6B8A\u52DD\u5229\uFF09</span>
+            </div>
+            <div class="kifuda-right-pack">
+              <span class="kifuda-progress-chip ${clearedDojo >= totalDojo ? "is-done" : ""}">${clearedDojo}/${totalDojo}\u8AB2</span>
+              <span class="kifuda-arrow">\u25B8</span>
+            </div>
+          </button>
+
+          <button type="button" class="kifuda-btn is-challenge-entry" data-action="open-challenge-select">
+            <div class="kifuda-text">
+              <span class="kifuda-main">\u30C1\u30E3\u30EC\u30F3\u30B8\uFF08\u8A70\u5C06\u68CB\uFF09</span>
+              <span class="kifuda-sub">\u6307\u5B9A\u624B\u6570\u3067\u8A70\u307E\u3059\u5B9F\u6226\u8A70\u3081\u554F\u984C\u30FB\u5168${totalChallenges}\u554F</span>
+            </div>
+            <div class="kifuda-right-pack">
+              <span class="kifuda-progress-chip ${clearedChallenges >= totalChallenges ? "is-done" : ""}">${clearedChallenges}/${totalChallenges}\u554F</span>
+              <span class="kifuda-arrow">\u25B8</span>
+            </div>
           </button>
 
           <button type="button" class="kifuda-btn is-arcade-entry" data-action="open-arcade">
@@ -16864,7 +20132,7 @@
           <button type="button" class="kifuda-btn" data-action="open-match-select">
             <div class="kifuda-text">
               <span class="kifuda-main">\u5BFE\u6226</span>
-              <span class="kifuda-sub">CPU\u6226\u30FB\u30D5\u30EC\u30F3\u30C9\u6226</span>
+              <span class="kifuda-sub">CPU\u6226\u30FB\u30D5\u30EC\u30F3\u30C9\u6226\uFF08\u30AA\u30F3\u30E9\u30A4\u30F3BO3\u5BFE\u5FDC\uFF09</span>
             </div>
             <span class="kifuda-arrow">\u25B8</span>
           </button>
@@ -16873,7 +20141,7 @@
             <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-dex">
               <div class="kifuda-text">
                 <span class="kifuda-main">\u672D\u4E00\u89A7</span>
-                <span class="kifuda-sub">\u30AB\u30FC\u30C9\u30FB\u7528\u8A9E</span>
+                <span class="kifuda-sub">\u6BD4\u8F03\u8868\u30FB\u7528\u8A9E\u89E3\u8AAC</span>
               </div>
               <span class="kifuda-arrow">\u25B8</span>
             </button>
@@ -16881,20 +20149,12 @@
             <button type="button" class="kifuda-btn kifuda-btn-compact" data-action="open-settings-screen">
               <div class="kifuda-text">
                 <span class="kifuda-main">\u8A2D\u5B9A</span>
-                <span class="kifuda-sub">\u97F3\u30FB\u30EB\u30FC\u30EB</span>
+                <span class="kifuda-sub">\u97F3\u30FB\u30EB\u30FC\u30EB\u30FB\u30AF\u30EC\u30B8\u30C3\u30C8</span>
               </div>
               <span class="kifuda-arrow">\u25B8</span>
             </button>
           </div>
         </nav>
-
-        <footer class="title-footer">
-          <button type="button" class="title-sound-toggle ${sfx.muted ? "is-muted" : ""}" data-action="toggle-mute">
-            <span class="title-sound-dot"></span>
-            <span>\u97F3 ${sfx.muted ? "OFF" : "ON"}</span>
-          </button>
-          <span class="title-version">${APP_VERSION}</span>
-        </footer>
       </div>
     </div>
   `;
@@ -17516,78 +20776,173 @@
     if (c.counters && c.counters.length > 0) return "counter";
     return "standard";
   }
-  function renderDexCardItem(c) {
-    const cat = getCardCategory(c);
-    const catLabel = cat === "threat" ? "\u8981\u6CE8\u610F" : cat === "counter" ? "\u5BFE\u7B56" : "\u6A19\u6E96";
-    const expTag = c.expansionId === "exp03" ? "\u683C\u30B2\u30FC\u7DE8\u30FB\u6728\u672D" : c.expansionId === "exp02" ? "\u30AB\u30EC\u30FC\u7DE8\u30FB\u516D\u89D2" : "\u7B2C1\u5F3E\u30FB\u5C06\u68CB";
-    return `
-    <button
-      type="button"
-      class="dex-card ${c.threat ? "is-threat" : ""} cat-${cat}"
-      data-action="open-detail"
-      data-card-id="${c.id}"
-    >
-      <div class="dex-card-art">
-        <img src="${c.artPath}" alt="${escapeHtml(c.name)}">
-      </div>
-      <div class="dex-card-body">
-        <div class="dex-card-head">
-          <span class="dex-card-name">${escapeHtml(c.name)}</span>
-          <span class="dex-cat-badge cat-${cat}">${catLabel}</span>
-        </div>
-        <div class="dex-card-stats">
-          <span class="hp-badge"><span class="hp-heart">\u2665</span>${c.hp}</span>
-          <span class="dex-move-pill">
-            ${renderMoveDotsSVG(c.move, "move-dots dex-move-dots")}
-            <span>${MOVE_LABEL[c.move]}</span>
-          </span>
-          <span class="dex-exp-tag">${expTag}</span>
-          ${c.role && cat !== "threat" ? `<span class="dex-role-tag">${escapeHtml(c.role)}</span>` : ""}
-        </div>
-        <div class="dex-card-text">${escapeHtml(c.text)}</div>
-      </div>
-    </button>
-  `;
-  }
   function renderDexScreen() {
     const registeredIds = getAllExpansions().map((e) => e.id);
     const dexIds = ui.dexExpansion === "all" ? registeredIds : registeredIds.includes(ui.dexExpansion) ? [ui.dexExpansion] : ["exp01"];
-    const allCards = getCardsForExpansions(dexIds);
-    const threatCards = allCards.filter((c) => getCardCategory(c) === "threat");
-    const counterCards = allCards.filter((c) => getCardCategory(c) === "counter");
-    const standardCards = allCards.filter((c) => getCardCategory(c) === "standard");
+    const poolCards = getCardsForExpansions(dexIds);
+    const threatCount = poolCards.filter((c) => getCardCategory(c) === "threat").length;
+    const counterCount = poolCards.filter((c) => getCardCategory(c) === "counter").length;
+    const standardCount = poolCards.filter((c) => getCardCategory(c) === "standard").length;
+    const query = ui.dexSearch.trim().toLowerCase();
+    const filteredCards = poolCards.filter((c) => {
+      if (ui.dexFilter !== "all" && getCardCategory(c) !== ui.dexFilter) return false;
+      if (ui.dexMoveFilter !== "all" && c.move !== ui.dexMoveFilter) return false;
+      if (query) {
+        const hay = `${c.name} ${c.text} ${c.role ?? ""} ${(c.keywords ?? []).join(" ")} ${MOVE_LABEL[c.move]}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+    const catOrder = {
+      threat: 1,
+      counter: 2,
+      standard: 3
+    };
+    const moveOrder = {
+      orth: 1,
+      side: 2,
+      diag: 3,
+      jump: 4,
+      warp: 5,
+      none: 6
+    };
+    const dirMult = ui.dexSortDir === "asc" ? 1 : -1;
+    const sortedCards = [...filteredCards].sort((a, b) => {
+      let cmp = 0;
+      switch (ui.dexSortKey) {
+        case "name":
+          cmp = a.name.localeCompare(b.name, "ja");
+          break;
+        case "expansion":
+          cmp = a.expansionId.localeCompare(b.expansionId) || catOrder[getCardCategory(a)] - catOrder[getCardCategory(b)];
+          break;
+        case "category":
+          cmp = catOrder[getCardCategory(a)] - catOrder[getCardCategory(b)];
+          break;
+        case "hp":
+          cmp = a.hp - b.hp;
+          break;
+        case "move":
+          cmp = moveOrder[a.move] - moveOrder[b.move];
+          break;
+        case "text":
+          cmp = a.text.localeCompare(b.text, "ja");
+          break;
+      }
+      if (cmp === 0) cmp = a.name.localeCompare(b.name, "ja");
+      return cmp * dirMult;
+    });
+    const previewCardId = ui.hoverCardId ?? (ui.dexSelectedCardId && sortedCards.some((c) => c.id === ui.dexSelectedCardId) ? ui.dexSelectedCardId : sortedCards[0]?.id ?? poolCards[0]?.id ?? null);
+    const sortHeader = (key, label, cls = "") => {
+      const active = ui.dexSortKey === key;
+      const arrow = active ? ui.dexSortDir === "asc" ? " \u25B2" : " \u25BC" : " \u21C5";
+      return `<th class="${cls}"><button type="button" class="dex-sort-btn ${active ? "is-active" : ""}" data-action="set-dex-sort" data-value="${key}">${escapeHtml(label)}<span class="dex-sort-arrow">${arrow}</span></button></th>`;
+    };
     let bodyHtml = "";
     if (ui.dexTab === "cards") {
-      const sections = [
-        { key: "threat", title: `\u8981\u6CE8\u610F\u30AB\u30FC\u30C9\uFF08${threatCards.length}\u679A\uFF09`, badgeCls: "cat-threat", cards: threatCards },
-        { key: "counter", title: `\u5BFE\u7B56\u30AB\u30FC\u30C9\uFF08${counterCards.length}\u679A\uFF09`, badgeCls: "cat-counter", cards: counterCards },
-        { key: "standard", title: `\u6A19\u6E96\u30FB\u5F79\u5272\u30AB\u30FC\u30C9\uFF08${standardCards.length}\u679A\uFF09`, badgeCls: "cat-standard", cards: standardCards }
+      const moveFilters = [
+        { key: "all", label: "\u79FB\u52D5:\u3059\u3079\u3066" },
+        { key: "orth", label: "\u524D\u5F8C\u5DE6\u53F31" },
+        { key: "side", label: "\u5DE6\u53F31" },
+        { key: "diag", label: "\u659C\u30811" },
+        { key: "jump", label: "2\u30DE\u30B9\u8DF3\u8E8D" },
+        { key: "warp", label: "\u30EF\u30FC\u30D7" },
+        { key: "none", label: "\u79FB\u52D5\u4E0D\u53EF" }
       ];
-      const visibleSections = ui.dexFilter === "all" ? sections : sections.filter((s) => s.key === ui.dexFilter);
-      bodyHtml = `
-      <div class="dex-filter-bar" role="group" aria-label="\u533A\u5206\u30D5\u30A3\u30EB\u30BF">
-        <button type="button" class="filter-chip ${ui.dexFilter === "all" ? "active" : ""}" data-action="set-dex-filter" data-value="all">\u3059\u3079\u3066(${allCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === "threat" ? "active" : ""}" data-action="set-dex-filter" data-value="threat">\u8981\u6CE8\u610F(${threatCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === "counter" ? "active" : ""}" data-action="set-dex-filter" data-value="counter">\u5BFE\u7B56(${counterCards.length})</button>
-        <button type="button" class="filter-chip ${ui.dexFilter === "standard" ? "active" : ""}" data-action="set-dex-filter" data-value="standard">\u6A19\u6E96(${standardCards.length})</button>
-      </div>
-      <div class="dex-scroll-body">
-        ${visibleSections.map(
-        (sec) => `
-              <section class="dex-section">
-                <h2 class="dex-section-head ${sec.badgeCls}">${sec.title}</h2>
-                <div class="dex-grid">
-                  ${sec.cards.map((c) => renderDexCardItem(c)).join("")}
+      const rowsHtml = sortedCards.map((c) => {
+        const cat = getCardCategory(c);
+        const catLabel = cat === "threat" ? "\u8981\u6CE8\u610F" : cat === "counter" ? "\u5BFE\u7B56" : "\u6A19\u6E96";
+        const expLabel = c.expansionId === "exp03" ? "\u7B2C3\u5F3E\u30FB\u683C\u30B2\u30FC" : c.expansionId === "exp02" ? "\u7B2C2\u5F3E\u30FB\u30AB\u30EC\u30FC" : "\u7B2C1\u5F3E\u30FB\u57FA\u672C";
+        const isSel = previewCardId === c.id;
+        return `
+          <tr class="dex-table-row ${c.threat ? "is-threat" : ""} cat-${cat} ${isSel ? "is-selected" : ""}"
+              data-action="select-dex-card"
+              data-card-id="${c.id}"
+              data-hover-card="${c.id}">
+            <td class="dex-col-name">
+              <div class="dex-row-name-cell">
+                <img class="dex-row-thumb" src="${c.artPath}" alt="${escapeHtml(c.name)}">
+                <div>
+                  <div class="dex-row-title">${escapeHtml(c.name)}</div>
+                  ${c.role ? `<div class="dex-row-role">${escapeHtml(c.role)}</div>` : ""}
                 </div>
-              </section>
-            `
+              </div>
+            </td>
+            <td class="dex-col-exp"><span class="dex-exp-pill exp-${c.expansionId}">${expLabel}</span></td>
+            <td class="dex-col-cat"><span class="dex-cat-badge cat-${cat}">${catLabel}</span></td>
+            <td class="dex-col-hp"><span class="hp-badge"><span class="hp-heart">\u2665</span>${c.hp}</span></td>
+            <td class="dex-col-move">
+              <span class="dex-move-pill">
+                ${renderMoveDotsSVG(c.move, "move-dots dex-move-dots")}
+                <span>${MOVE_LABEL[c.move]}</span>
+              </span>
+            </td>
+            <td class="dex-col-text">${escapeHtml(c.text)}</td>
+          </tr>
+        `;
+      }).join("");
+      bodyHtml = `
+      <div class="dex-controls-panel">
+        <div class="dex-filter-row">
+          <div class="dex-filter-bar" role="group" aria-label="\u533A\u5206\u30D5\u30A3\u30EB\u30BF">
+            <button type="button" class="filter-chip ${ui.dexFilter === "all" ? "active" : ""}" data-action="set-dex-filter" data-value="all">\u3059\u3079\u3066(${poolCards.length})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === "threat" ? "active" : ""}" data-action="set-dex-filter" data-value="threat">\u8981\u6CE8\u610F(${threatCount})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === "counter" ? "active" : ""}" data-action="set-dex-filter" data-value="counter">\u5BFE\u7B56(${counterCount})</button>
+            <button type="button" class="filter-chip ${ui.dexFilter === "standard" ? "active" : ""}" data-action="set-dex-filter" data-value="standard">\u6A19\u6E96(${standardCount})</button>
+          </div>
+          <div class="dex-search-wrap">
+            <input
+              type="search"
+              id="dex-search-input"
+              class="dex-search-input"
+              placeholder="\u672D\u540D\u30FB\u52B9\u679C\u30FB\u5F79\u5272\u30FB\u30AD\u30FC\u30EF\u30FC\u30C9\u3067\u7D5E\u308A\u8FBC\u307F\u2026"
+              value="${escapeHtml(ui.dexSearch)}"
+              aria-label="\u672D\u3092\u691C\u7D22"
+            >
+            <span class="dex-count-badge">${sortedCards.length} / ${poolCards.length}\u679A\u8868\u793A</span>
+          </div>
+        </div>
+        <div class="dex-filter-bar dex-move-filter-bar" role="group" aria-label="\u79FB\u52D5\u30BF\u30A4\u30D7\u30D5\u30A3\u30EB\u30BF">
+          ${moveFilters.map(
+        (m) => `<button type="button" class="filter-chip is-sm ${ui.dexMoveFilter === m.key ? "active" : ""}" data-action="set-dex-move-filter" data-value="${m.key}">${escapeHtml(m.label)}</button>`
       ).join("")}
+        </div>
+      </div>
+
+      <div class="dex-pc-layout">
+        <div class="dex-table-wrap">
+          <table class="dex-table" aria-label="\u30AB\u30FC\u30C9\u6BD4\u8F03\u8868">
+            <thead>
+              <tr>
+                ${sortHeader("name", "\u672D\u540D", "dex-col-name")}
+                ${sortHeader("expansion", "\u53CE\u9332\u5F3E", "dex-col-exp")}
+                ${sortHeader("category", "\u533A\u5206", "dex-col-cat")}
+                ${sortHeader("hp", "HP", "dex-col-hp")}
+                ${sortHeader("move", "\u79FB\u52D5", "dex-col-move")}
+                ${sortHeader("text", "\u52B9\u679C", "dex-col-text")}
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml || `<tr><td colspan="6" class="dex-empty-row">\u6761\u4EF6\u306B\u4E00\u81F4\u3059\u308B\u672D\u304C\u3042\u308A\u307E\u305B\u3093</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="dex-preview-col" aria-label="\u672D\u306E\u8A73\u7D30\u30D7\u30EC\u30D3\u30E5\u30FC">
+          <div class="dex-preview-sticky" data-dex-preview-slot="1">
+            ${renderPermanentInspectorPanel(ui.game, previewCardId, void 0, {
+        localSide: "A",
+        isHoverPreview: Boolean(ui.hoverCardId),
+        ownerSide: null
+      })}
+          </div>
+        </aside>
       </div>
     `;
     } else {
       bodyHtml = `
       <div class="dex-scroll-body">
-        <div class="glossary-list">
+        <div class="glossary-list pc-glossary-grid">
           ${GLOSSARY_ENTRIES.map(
         (g) => `
               <article class="glossary-item">
@@ -17606,12 +20961,12 @@
     }
     return `
     <div class="sub-screen dex-screen">
-      <div class="sub-screen-inner">
-        ${renderSubScreenHeader("\u672D\u4E00\u89A7", "\u5168\u30AB\u30FC\u30C9\u30FB\u7528\u8A9E\u89E3\u8AAC")}
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader("\u672D\u4E00\u89A7", "\u6BD4\u8F03\u30C6\u30FC\u30D6\u30EB\u30FB\u8A73\u7D30\u56F3\u30FB\u7528\u8A9E\u89E3\u8AAC")}
         <div class="dex-top-controls">
           ${renderDexExpansionTabBar()}
           <div class="sub-tabs" role="tablist">
-            <button type="button" class="sub-tab-btn ${ui.dexTab === "cards" ? "active" : ""}" data-action="set-dex-tab" data-value="cards">\u5168${allCards.length}\u679A</button>
+            <button type="button" class="sub-tab-btn ${ui.dexTab === "cards" ? "active" : ""}" data-action="set-dex-tab" data-value="cards">\u672D\u6BD4\u8F03\u8868 (${poolCards.length}\u679A)</button>
             <button type="button" class="sub-tab-btn ${ui.dexTab === "glossary" ? "active" : ""}" data-action="set-dex-tab" data-value="glossary">\u7528\u8A9E\u89E3\u8AAC</button>
           </div>
         </div>
@@ -17796,14 +21151,278 @@
           <div class="exp-tab-bar story-arc-tabs" role="tablist" aria-label="\u30B9\u30C8\u30FC\u30EA\u30FC\u7DE8\u9078\u629E">
             ${arcTabsHtml}
           </div>
-          <span class="story-progress-pill ${arcAllCleared ? "is-complete" : ""}">
-            ${arcAllCleared ? `\u5168${arcEpisodes.length}\u8A71\u30AF\u30EA\u30A2\u6E08` : `\u9032\u884C ${arcClearedCount} / ${arcEpisodes.length}\u8A71`}
-          </span>
+          <div class="story-select-bar-right">
+            <button type="button" class="btn btn-teal story-dojo-shortcut" data-action="open-tutorial-dojo">
+              \u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u9053\u5834\uFF08${ui.tutorialDojoCleared.length}/${TUTORIAL_LESSONS.length}\u8AB2\uFF09\u25B8
+            </button>
+            <span class="story-progress-pill ${arcAllCleared ? "is-complete" : ""}">
+              ${arcAllCleared ? `\u5168${arcEpisodes.length}\u8A71\u30AF\u30EA\u30A2\u6E08` : `\u9032\u884C ${arcClearedCount} / ${arcEpisodes.length}\u8A71`}
+            </span>
+          </div>
         </div>
-        <div class="story-ep-list" role="list">
+        <div class="story-ep-list pc-story-grid" role="list">
           ${episodesHtml}
         </div>
       </div>
+    </div>
+  `;
+  }
+  function renderTutorialDojoScreen() {
+    const clearedSet = new Set(ui.tutorialDojoCleared);
+    const total = TUTORIAL_LESSONS.length;
+    const clearedCount = TUTORIAL_LESSONS.filter((l) => clearedSet.has(l.id)).length;
+    const cardsHtml = TUTORIAL_LESSONS.map((lesson) => {
+      const done = clearedSet.has(lesson.id);
+      return `
+      <article class="dojo-card ${done ? "is-done" : ""}">
+        <div class="dojo-card-head">
+          <div class="dojo-card-badges">
+            <span class="dojo-num-pill">${escapeHtml(lesson.badge)}</span>
+            <span class="dojo-cat-pill">${escapeHtml(lesson.category)}</span>
+          </div>
+          ${done ? '<span class="dojo-clear-stamp">\u4FEE\u5F97\u6E08</span>' : '<span class="dojo-new-tag">\u672A\u4FEE\u5F97</span>'}
+        </div>
+        <h2 class="dojo-card-title">${escapeHtml(lesson.title)}</h2>
+        <p class="dojo-card-summary">${escapeHtml(lesson.summary)}</p>
+        <ul class="dojo-points">
+          ${lesson.keyPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("")}
+        </ul>
+        <div class="dojo-card-foot">
+          <button type="button" class="btn ${done ? "btn-teal" : "btn-primary"}" data-action="start-tutorial-lesson" data-lesson-id="${lesson.id}">
+            ${done ? "\u3082\u3046\u4E00\u5EA6\u6F14\u7FD2\u3059\u308B" : "\u3053\u306E\u8AB2\u3092\u59CB\u3081\u308B \u25B8"}
+          </button>
+        </div>
+      </article>
+    `;
+    }).join("");
+    return `
+    <div class="sub-screen dojo-screen">
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader("\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u9053\u5834", "\u30EB\u30FC\u30EB\u8981\u7D20\u5225\u306E\u6BB5\u968E\u7684\u30A4\u30F3\u30BF\u30E9\u30AF\u30C6\u30A3\u30D6\u8B1B\u5EA7\uFF08\u51688\u8AB2\u30FB\u3044\u3064\u3067\u3082\u30B9\u30AD\u30C3\u30D7\u53EF\uFF09")}
+        <div class="dojo-hero-bar">
+          <div class="dojo-hero-text">
+            <strong>\u4FEE\u5F97\u9032\u6357\uFF1A${clearedCount} / ${total}\u8AB2</strong>
+            <span>\u5404\u8AB2\u306F1\u301C2\u624B\u3067\u5B8C\u7D50\u3059\u308B\u77ED\u7DE8\u6F14\u7FD2\u3067\u3059\u3002\u30B9\u30C8\u30FC\u30EA\u30FC\u7B2C1\u8A71\u306E\u56FA\u5B9A\u30C1\u30E5\u30FC\u30C8\u30EA\u30A2\u30EB\u3068\u3042\u308F\u305B\u3066\u5168\u30EB\u30FC\u30EB\u3092\u4F53\u5F97\u3067\u304D\u307E\u3059\u3002</span>
+          </div>
+          <div class="dojo-hero-actions">
+            <button type="button" class="btn btn-primary" data-action="start-tutorial-lesson" data-lesson-id="${TUTORIAL_LESSONS.find((l) => !clearedSet.has(l.id))?.id ?? TUTORIAL_LESSONS[0].id}">
+              ${clearedCount >= total ? "\u7B2C1\u8AB2\u304B\u3089\u5FA9\u7FD2\u3059\u308B" : "\u672A\u4FEE\u5F97\u306E\u8AB2\u304B\u3089\u958B\u59CB \u25B8"}
+            </button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">\u8A70\u5C06\u68CB\uFF08\u30C1\u30E3\u30EC\u30F3\u30B8\uFF09\u3078 \u25B8</button>
+          </div>
+        </div>
+        <div class="dojo-grid">
+          ${cardsHtml}
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  function renderChallengeSelectScreen() {
+    const packs2 = getAllChallengePacks();
+    const clearedSet = new Set(ui.challengeCleared);
+    const allPuzzles = getAllChallengePuzzles();
+    const totalCleared = allPuzzles.filter((p) => clearedSet.has(p.id)).length;
+    const activePack = getChallengePack(ui.challengePackTab) ?? packs2[0];
+    const packTabsHtml = packs2.map((pack) => {
+      const pCleared = pack.puzzles.filter((p) => clearedSet.has(p.id)).length;
+      const active = pack.id === activePack.id;
+      return `
+        <button type="button" class="exp-tab challenge-pack-tab ${active ? "active" : ""}" role="tab" aria-selected="${active}" data-action="set-challenge-pack" data-value="${pack.id}">
+          <span>${escapeHtml(pack.title.replace(" \u8A70\u5C06\u68CB", ""))}</span>
+          <span class="challenge-pack-count">${pCleared}/${pack.puzzles.length}</span>
+        </button>
+      `;
+    }).join("");
+    const filtered = activePack.puzzles.filter((p) => {
+      if (ui.challengeDiffFilter !== "all" && p.difficulty !== ui.challengeDiffFilter) return false;
+      if (ui.challengeMixFilter === "pure" && p.isMixed) return false;
+      if (ui.challengeMixFilter === "mixed" && !p.isMixed) return false;
+      if (ui.challengeStatusFilter === "cleared" && !clearedSet.has(p.id)) return false;
+      if (ui.challengeStatusFilter === "uncleared" && clearedSet.has(p.id)) return false;
+      return true;
+    });
+    const diffKeys = [
+      "all",
+      "novice",
+      "beginner",
+      "intermediate",
+      "advanced",
+      "master"
+    ];
+    const cardsHtml = filtered.map((p) => {
+      const cleared = clearedSet.has(p.id);
+      const diffMeta = CHALLENGE_DIFFICULTY_META[p.difficulty];
+      return `
+        <button type="button" class="challenge-card ${cleared ? "is-cleared" : ""} ${diffMeta.badgeClass}" data-action="start-challenge" data-puzzle-id="${p.id}">
+          <div class="challenge-card-top">
+            <span class="challenge-num">#${String(p.numberInPack).padStart(2, "0")}</span>
+            <span class="challenge-diff-pill ${diffMeta.badgeClass}">${diffMeta.label}</span>
+            <span class="challenge-moves-pill">${p.maxPlayerMoves}\u624B\u8A70\u3081</span>
+            ${p.isMixed ? '<span class="challenge-mix-pill">\u6DF7\u5408</span>' : ""}
+            ${cleared ? '<span class="challenge-clear-stamp">\u6E08</span>' : ""}
+          </div>
+          <div class="challenge-card-title">${escapeHtml(p.title)}</div>
+          <div class="challenge-card-meta">
+            <span class="challenge-theme-tag">${escapeHtml(p.theme)}</span>
+          </div>
+          <p class="challenge-card-prompt">${escapeHtml(p.prompt)}</p>
+        </button>
+      `;
+    }).join("");
+    const packClearedCount = activePack.puzzles.filter((p) => clearedSet.has(p.id)).length;
+    const pctTotal = Math.round(totalCleared / Math.max(1, allPuzzles.length) * 100);
+    return `
+    <div class="sub-screen challenge-select-screen">
+      <div class="sub-screen-inner pc-wide-inner">
+        ${renderSubScreenHeader("\u30C1\u30E3\u30EC\u30F3\u30B8\u30E2\u30FC\u30C9\uFF08\u8A70\u5C06\u68CB\uFF09", `\u5168${allPuzzles.length}\u554F\u30FB\u5168\u554F\u30BD\u30EB\u30D0\u30FC\u691C\u8A3C\u6E08\u307F\uFF08\u5225\u89E3\u3082\u6B63\u89E3\u6271\u3044\uFF09`)}
+
+        <div class="challenge-overview-bar">
+          <div class="challenge-progress-block">
+            <div class="challenge-progress-head">
+              <strong>\u7DCF\u5408\u9032\u6357\uFF1A${totalCleared} / ${allPuzzles.length}\u554F\u30AF\u30EA\u30A2\uFF08${pctTotal}%\uFF09</strong>
+              <span>\u9078\u629E\u4E2D\u30D1\u30C3\u30AF\uFF1A${escapeHtml(activePack.title)}\uFF08${packClearedCount}/${activePack.puzzles.length}\uFF09</span>
+            </div>
+            <div class="challenge-progress-track">
+              <div class="challenge-progress-fill" style="width:${pctTotal}%"></div>
+            </div>
+          </div>
+          <div class="challenge-pack-tabs-row" role="tablist" aria-label="\u53CE\u9332\u5F3E\u30D1\u30C3\u30AF">
+            ${packTabsHtml}
+          </div>
+        </div>
+
+        <div class="challenge-filter-panel">
+          <div class="dex-filter-bar" role="group" aria-label="\u96E3\u6613\u5EA6\u30D5\u30A3\u30EB\u30BF">
+            ${diffKeys.map((dk) => {
+      const label = dk === "all" ? "\u96E3\u6613\u5EA6:\u3059\u3079\u3066" : CHALLENGE_DIFFICULTY_META[dk].label;
+      return `<button type="button" class="filter-chip ${ui.challengeDiffFilter === dk ? "active" : ""}" data-action="set-challenge-diff" data-value="${dk}">${label}</button>`;
+    }).join("")}
+          </div>
+          <div class="dex-filter-bar" role="group" aria-label="\u554F\u984C\u7A2E\u5225\u3068\u9032\u6357\u30D5\u30A3\u30EB\u30BF">
+            ${activePack.mixedCount > 0 ? `<button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === "all" ? "active" : ""}" data-action="set-challenge-mix" data-value="all">\u7A2E\u5225:\u3059\u3079\u3066</button>
+                   <button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === "pure" ? "active" : ""}" data-action="set-challenge-mix" data-value="pure">\u5358\u72EC(${activePack.pureCount})</button>
+                   <button type="button" class="filter-chip is-sm ${ui.challengeMixFilter === "mixed" ? "active" : ""}" data-action="set-challenge-mix" data-value="mixed">\u6DF7\u5408(${activePack.mixedCount})</button>` : ""}
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === "all" ? "active" : ""}" data-action="set-challenge-status" data-value="all">\u9032\u6357:\u3059\u3079\u3066</button>
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === "uncleared" ? "active" : ""}" data-action="set-challenge-status" data-value="uncleared">\u672A\u30AF\u30EA\u30A2</button>
+            <button type="button" class="filter-chip is-sm ${ui.challengeStatusFilter === "cleared" ? "active" : ""}" data-action="set-challenge-status" data-value="cleared">\u30AF\u30EA\u30A2\u6E08</button>
+            <span class="dex-count-badge">${filtered.length}\u554F\u8868\u793A</span>
+          </div>
+        </div>
+
+        <div class="challenge-grid">
+          ${cardsHtml || '<div class="challenge-empty">\u6761\u4EF6\u306B\u4E00\u81F4\u3059\u308B\u554F\u984C\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>'}
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  function renderTutorialDojoBanner() {
+    const lesson = getActiveTutorialLesson();
+    if (!lesson) return "";
+    const nextLesson = TUTORIAL_LESSONS.find((l) => l.order === lesson.order + 1);
+    if (ui.tutorialLessonCompleted) {
+      return `
+      <div class="mode-top-banner is-dojo is-won" data-tutorial-dojo-banner="1">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="dojo-num-pill">${escapeHtml(lesson.badge)} \u4FEE\u5F97\uFF01</span>
+            <strong class="mode-banner-title">${escapeHtml(lesson.title)} \u30AF\u30EA\u30A2</strong>
+          </div>
+          <div class="mode-banner-actions">
+            ${nextLesson ? `<button type="button" class="btn btn-primary" data-action="start-tutorial-lesson" data-lesson-id="${nextLesson.id}">\u6B21\u306E\u8AB2\uFF08${escapeHtml(nextLesson.badge)}\uFF09\u3078 \u25B8</button>` : `<button type="button" class="btn btn-primary" data-action="open-challenge-select">\u8A70\u5C06\u68CB\uFF08\u30C1\u30E3\u30EC\u30F3\u30B8\uFF09\u306B\u6311\u6226 \u25B8</button>`}
+            <button type="button" class="btn btn-ghost" data-action="open-tutorial-dojo">\u8B1B\u5EA7\u4E00\u89A7\u3078</button>
+          </div>
+        </div>
+        <p class="mode-banner-body">${escapeHtml(lesson.successText)}</p>
+      </div>
+    `;
+    }
+    return `
+    <div class="mode-top-banner is-dojo" data-tutorial-dojo-banner="1">
+      <div class="mode-banner-head">
+        <div class="mode-banner-tags">
+          <span class="dojo-num-pill">${escapeHtml(lesson.badge)}</span>
+          <strong class="mode-banner-title">${escapeHtml(lesson.title)}</strong>
+          <span class="mode-goal-pill">\u76EE\u6A19\uFF1A${escapeHtml(lesson.goalText)}</span>
+        </div>
+        <div class="mode-banner-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-tutorial-hint">\u30D2\u30F3\u30C8</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="reset-tutorial-lesson">\u3084\u308A\u76F4\u3057</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="skip-tutorial-lesson">\u30B9\u30AD\u30C3\u30D7 \u25B8\u25B8</button>
+        </div>
+      </div>
+      <p class="mode-banner-body"><strong>${escapeHtml(lesson.introSpeaker)}\uFF1A</strong>${escapeHtml(lesson.introText)}</p>
+      ${ui.tutorialLessonHintShown ? `<div class="mode-hint-box"><strong>\u30D2\u30F3\u30C8\uFF1A</strong>${escapeHtml(lesson.hintText)}</div>` : ""}
+    </div>
+  `;
+  }
+  function renderChallengeBanner() {
+    const rt = ui.challengeRuntime;
+    if (!rt) return "";
+    const p = rt.puzzle;
+    const diffMeta = CHALLENGE_DIFFICULTY_META[p.difficulty];
+    const remMoves = Math.max(0, p.maxPlayerMoves - rt.playerMovesUsed);
+    const pack = getChallengePack(p.packId);
+    const nextPuzzle = pack?.puzzles.find((x) => x.numberInPack === p.numberInPack + 1) ?? null;
+    if (rt.status === "won") {
+      return `
+      <div class="mode-top-banner is-challenge is-won" data-challenge-banner="won">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="challenge-clear-stamp is-lg">\u8A70\u307F\u9054\u6210\uFF01</span>
+            <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, "0")} ${escapeHtml(p.title)}\uFF08${rt.playerMovesUsed}\u624B\u3067\u52DD\u5229\uFF09</strong>
+          </div>
+          <div class="mode-banner-actions">
+            ${nextPuzzle ? `<button type="button" class="btn btn-primary" data-action="start-challenge" data-puzzle-id="${nextPuzzle.id}">\u6B21\u306E\u554F\u984C\uFF08#${String(nextPuzzle.numberInPack).padStart(2, "0")}\uFF09\u3078 \u25B8</button>` : ""}
+            <button type="button" class="btn btn-ghost" data-action="challenge-reset">\u3082\u3046\u4E00\u5EA6</button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">\u554F\u984C\u4E00\u89A7\u3078</button>
+          </div>
+        </div>
+        <p class="mode-banner-body"><strong>\u89E3\u8AAC\uFF1A</strong>${escapeHtml(p.explanation)}</p>
+      </div>
+    `;
+    }
+    if (rt.status === "failed") {
+      return `
+      <div class="mode-top-banner is-challenge is-failed" data-challenge-banner="failed">
+        <div class="mode-banner-head">
+          <div class="mode-banner-tags">
+            <span class="challenge-fail-stamp">\u8A70\u307F\u5931\u6557</span>
+            <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, "0")} ${escapeHtml(p.title)}</strong>
+          </div>
+          <div class="mode-banner-actions">
+            <button type="button" class="btn btn-primary" data-action="challenge-undo" ${rt.history.length === 0 ? "disabled" : ""}>1\u624B\u623B\u3059</button>
+            <button type="button" class="btn btn-teal" data-action="challenge-reset">\u6700\u521D\u304B\u3089\u3084\u308A\u76F4\u3059</button>
+            <button type="button" class="btn btn-ghost" data-action="open-challenge-select">\u554F\u984C\u4E00\u89A7\u3078</button>
+          </div>
+        </div>
+        <p class="mode-banner-body">${escapeHtml(rt.failReason ?? "\u898F\u5B9A\u624B\u6570\u4EE5\u5185\u306B\u8A70\u307F\u307E\u305B\u3093\u3067\u3057\u305F\u3002")}</p>
+      </div>
+    `;
+    }
+    return `
+    <div class="mode-top-banner is-challenge" data-challenge-banner="playing">
+      <div class="mode-banner-head">
+        <div class="mode-banner-tags">
+          <span class="challenge-diff-pill ${diffMeta.badgeClass}">${diffMeta.label}</span>
+          <strong class="mode-banner-title">#${String(p.numberInPack).padStart(2, "0")} ${escapeHtml(p.title)}</strong>
+          <span class="challenge-rem-pill ${remMoves <= 1 ? "is-last" : ""}">\u6B8B\u308A\u81EA\u624B\u6570\uFF1A${remMoves} / ${p.maxPlayerMoves}</span>
+          <span class="challenge-theme-tag">${escapeHtml(p.theme)}</span>
+        </div>
+        <div class="mode-banner-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-hint">
+            ${rt.hintsRevealed === 0 ? "\u30D2\u30F3\u30C8\uFF08\u8003\u3048\u65B9\uFF09" : "\u30D2\u30F3\u30C8\uFF081\u624B\u76EE\u8868\u793A\uFF09"}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-undo" ${rt.history.length === 0 ? "disabled" : ""}>1\u624B\u623B\u3059</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="challenge-reset">\u3084\u308A\u76F4\u3057</button>
+        </div>
+      </div>
+      <p class="mode-banner-body">${escapeHtml(p.prompt)}</p>
+      ${rt.hintsRevealed >= 1 ? `<div class="mode-hint-box">
+               <div><strong>\u30D2\u30F3\u30C81\uFF08\u72D9\u3044\uFF09\uFF1A</strong>${escapeHtml(p.hint)}</div>
+               ${rt.hintsRevealed >= 2 && rt.hintActionLabel ? `<div class="mode-hint-step1"><strong>\u30D2\u30F3\u30C82\uFF08\u6B21\u306E\u4E00\u624B\uFF09\uFF1A</strong>${escapeHtml(rt.hintActionLabel)}</div>` : ""}
+             </div>` : ""}
     </div>
   `;
   }
@@ -17983,34 +21602,86 @@
       rootEl.innerHTML = `${renderDexScreen()}${renderModal(ui.game)}`;
       return;
     }
+    if (ui.screen === "tutorial-dojo") {
+      rootEl.innerHTML = `${renderTutorialDojoScreen()}${renderModal(ui.game)}`;
+      return;
+    }
+    if (ui.screen === "challenge-select") {
+      rootEl.innerHTML = `${renderChallengeSelectScreen()}${renderModal(ui.game)}`;
+      return;
+    }
     if (ui.screen === "settings") {
       rootEl.innerHTML = `${renderSettingsScreen()}${renderModal(ui.game)}`;
       return;
     }
     const st = ui.game;
-    const latestLog = st.log[st.log.length - 1] || "";
+    const me = localSide();
+    const opp = remoteSide();
     const isFixedTut = isEp1TutorialActive();
     const tutBarHtml = isFixedTut ? renderTutorialGuideBar(st) : "";
     const ep2WarnHtml = !isFixedTut ? renderEp2ErosionWarningBar() : "";
-    const stageHtml = st.phase === "draft" ? `${renderDraftRibbon(st)}${tutBarHtml}${renderDraftPool(st)}` : `
+    const challengeBannerHtml = isChallengeMode() ? renderChallengeBanner() : "";
+    const dojoBannerHtml = isTutorialDojoMode() ? renderTutorialDojoBanner() : "";
+    const topModeBanner = challengeBannerHtml || dojoBannerHtml || tutBarHtml || ep2WarnHtml;
+    if (st.phase === "draft") {
+      rootEl.innerHTML = `
+      ${renderHeader(st)}
+      <main class="main-workspace pc-draft-workspace">
+        <section class="stage-col pc-draft-stage">
+          ${renderDraftRibbon(st)}
+          ${topModeBanner}
+          ${renderDraftPool(st)}
+        </section>
+        <aside class="side-panel pc-right-inspector">
+          <div class="banzuke-roof">\u672D \u8A73 \u7D30</div>
+          <div class="side-panel-inner">
+            <div class="pc-inspector-slot" data-pc-inspector-slot="1">
+              ${renderCardInspector(st, true)}
+            </div>
+            ${renderDesktopLog(st)}
+          </div>
+        </aside>
+      </main>
+      ${renderOnlineDisconnectOverlay(st)}
+      ${renderModal(st)}
+    `;
+      return;
+    }
+    const canDeploySelf = st.phase === "battle" && st.turnSide === me && st.reserve[me] !== null && (!isChallengeMode() || ui.challengeRuntime?.status === "playing") && (!isTutorialDojoMode() || !ui.tutorialLessonCompleted) && !isTutorialReadingDialogue();
+    const banzukeOpts = {
+      localSide: me,
+      opponentLabel: opponentShortLabel(),
+      selectedUnitUid: ui.selectedUnitUid,
+      deployMode: ui.deployMode,
+      canDeploySelf
+    };
+    const leftBanzukeHtml = `
+    <aside class="pc-left-banzuke" aria-label="\u4E21\u8ECD\u306E\u756A\u4ED8\u30FB\u63A7\u3048\u30FB\u4FB5\u98DF">
+      <div class="banzuke-roof">\u4E21 \u8ECD \u756A \u4ED8</div>
+      <div class="pc-left-banzuke-inner">
+        ${renderPermanentSideBanzuke(st, opp, banzukeOpts)}
         ${renderErosionHud(st)}
-        ${isFixedTut ? tutBarHtml : ep2WarnHtml || `<div class="log-ticker" data-action="open-log">
-                 <span class="log-ticker-text">${escapeHtml(latestLog)}</span>
-                 <span class="log-ticker-btn">\u8A18\u9332 \u25B8</span>
-               </div>`}
-        ${renderBoard(st)}
-      `;
+        ${renderPermanentSideBanzuke(st, me, banzukeOpts)}
+      </div>
+    </aside>
+  `;
     rootEl.innerHTML = `
     ${renderHeader(st)}
-    <main class="main-workspace">
-      <section class="stage-col">
-        ${stageHtml}
+    <main class="main-workspace pc-battle-workspace">
+      ${leftBanzukeHtml}
+      <section class="stage-col pc-board-center">
+        ${topModeBanner}
+        ${renderBoard(st)}
+        <div class="pc-center-action-deck">
+          ${renderActionDeck(st)}
+        </div>
       </section>
-      <aside class="side-panel">
-        <div class="banzuke-roof">\u756A \u4ED8</div>
+      <aside class="side-panel pc-right-inspector">
+        <div class="banzuke-roof">\u672D \u8A73 \u7D30 \u30FB \u8A18 \u9332</div>
         <div class="side-panel-inner">
-          ${renderCardInspector(st)}
-          ${st.phase !== "draft" ? renderDesktopRoster(st) : ""}
+          <div class="pc-inspector-slot" data-pc-inspector-slot="1">
+            ${renderCardInspector(st, false)}
+          </div>
           ${renderDesktopLog(st)}
         </div>
       </aside>
@@ -18456,6 +22127,132 @@
             matchId: ui.online.matchId ?? ""
           });
           sfx.playWoodClack(560, 0.14);
+          render();
+        }
+        return;
+      }
+      if (act === "open-tutorial-dojo") {
+        sfx.playWoodClack(520, 0.16);
+        navigateTo("tutorial-dojo");
+        return;
+      }
+      if (act === "start-tutorial-lesson") {
+        const lid = actionEl.dataset.lessonId;
+        if (lid) {
+          sfx.playWoodClack(540, 0.18);
+          startTutorialLesson(lid);
+        }
+        return;
+      }
+      if (act === "skip-tutorial-lesson") {
+        sfx.playWoodClack(480, 0.14);
+        skipTutorialLesson();
+        return;
+      }
+      if (act === "reset-tutorial-lesson") {
+        if (ui.activeTutorialLessonId) {
+          sfx.playWoodClack(460, 0.14);
+          startTutorialLesson(ui.activeTutorialLessonId);
+        }
+        return;
+      }
+      if (act === "toggle-tutorial-hint") {
+        ui.tutorialLessonHintShown = !ui.tutorialLessonHintShown;
+        sfx.playWoodClack(580, 0.12);
+        render();
+        return;
+      }
+      if (act === "open-challenge-select") {
+        sfx.playWoodClack(520, 0.16);
+        navigateTo("challenge-select");
+        return;
+      }
+      if (act === "set-challenge-pack") {
+        const v = actionEl.dataset.value;
+        if (v && getChallengePack(v)) {
+          ui.challengePackTab = v;
+          ui.challengeMixFilter = "all";
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "set-challenge-diff") {
+        const v = actionEl.dataset.value;
+        if (v === "all" || v === "novice" || v === "beginner" || v === "intermediate" || v === "advanced" || v === "master") {
+          ui.challengeDiffFilter = v;
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "set-challenge-mix") {
+        const v = actionEl.dataset.value;
+        if (v === "all" || v === "pure" || v === "mixed") {
+          ui.challengeMixFilter = v;
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "set-challenge-status") {
+        const v = actionEl.dataset.value;
+        if (v === "all" || v === "uncleared" || v === "cleared") {
+          ui.challengeStatusFilter = v;
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "start-challenge") {
+        const pid = actionEl.dataset.puzzleId;
+        if (pid) {
+          sfx.playWoodClack(520, 0.18);
+          startChallengePuzzle(pid);
+        }
+        return;
+      }
+      if (act === "challenge-undo") {
+        undoChallengeMove();
+        return;
+      }
+      if (act === "challenge-reset") {
+        resetChallengePuzzle();
+        return;
+      }
+      if (act === "challenge-hint") {
+        revealChallengeHint();
+        return;
+      }
+      if (act === "set-dex-sort") {
+        const v = actionEl.dataset.value;
+        if (v === "name" || v === "expansion" || v === "category" || v === "hp" || v === "move" || v === "text") {
+          if (ui.dexSortKey === v) {
+            ui.dexSortDir = ui.dexSortDir === "asc" ? "desc" : "asc";
+          } else {
+            ui.dexSortKey = v;
+            ui.dexSortDir = v === "hp" ? "desc" : "asc";
+          }
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "set-dex-move-filter") {
+        const v = actionEl.dataset.value;
+        if (v === "all" || v === "orth" || v === "side" || v === "diag" || v === "warp" || v === "jump" || v === "none") {
+          ui.dexMoveFilter = v;
+          sfx.playWoodClack(560, 0.12);
+          render();
+        }
+        return;
+      }
+      if (act === "select-dex-card") {
+        const cid = actionEl.dataset.cardId;
+        if (cid) {
+          ui.dexSelectedCardId = cid;
+          ui.hoverCardId = null;
+          sfx.playWoodClack(540, 0.12);
           render();
         }
         return;
@@ -18916,6 +22713,9 @@
     if (target.closest(".piece-action-dock")) {
       return;
     }
+    if (isChallengeMode() && ui.challengeRuntime?.status !== "playing" || isTutorialDojoMode() && ui.tutorialLessonCompleted) {
+      return;
+    }
     if (ui.game.phase === "battle" && ui.game.turnSide === me) {
       const deployCell = target.closest("[data-cell-deploy]");
       if (deployCell && ui.game.reserve[me]) {
@@ -19062,6 +22862,18 @@
   });
   rootEl.addEventListener("input", (e) => {
     const el = e.target;
+    if (el && el.id === "dex-search-input") {
+      const input = el;
+      const caret = input.selectionStart ?? input.value.length;
+      ui.dexSearch = input.value;
+      render();
+      const nextInput = document.getElementById("dex-search-input");
+      if (nextInput) {
+        nextInput.focus();
+        nextInput.setSelectionRange(caret, caret);
+      }
+      return;
+    }
     if (el && el.id === "online-code-input") {
       const input = el;
       const normalized = normalizeRoomCode(input.value);
@@ -19082,6 +22894,63 @@
       e.preventDefault();
       const input = el;
       void connectGuestToRoom(input.value);
+    }
+  });
+  rootEl.addEventListener("pointerover", (e) => {
+    if (ui.modal !== null) return;
+    const target = e.target;
+    if (!target) return;
+    if (ui.screen === "game") {
+      const unitEl = target.closest("[data-hover-uid], .piece-wrap[data-uid]");
+      if (unitEl) {
+        const uid = unitEl.dataset.hoverUid || unitEl.dataset.uid || null;
+        const unit = uid ? ui.game.units.find((u) => u.uid === uid && u.hp > 0) : void 0;
+        if (unit && (ui.hoverUnitUid !== unit.uid || ui.hoverCardId !== unit.cardId)) {
+          ui.hoverUnitUid = unit.uid;
+          ui.hoverCardId = unit.cardId;
+          ui.hoverOwnerSide = unit.side;
+          refreshHoverInspectorDOM();
+        }
+        return;
+      }
+      const cardEl = target.closest("[data-hover-card], .draft-card[data-card-id], .pick-slot[data-card-id], .reserve-slot[data-card-id]");
+      if (cardEl) {
+        const cid = cardEl.dataset.hoverCard || cardEl.dataset.cardId || null;
+        const rSide = cardEl.dataset.reserveSide;
+        if (cid && (ui.hoverCardId !== cid || ui.hoverUnitUid !== null)) {
+          ui.hoverUnitUid = null;
+          ui.hoverCardId = cid;
+          ui.hoverOwnerSide = rSide ?? (ui.game.phase === "draft" ? sidePickedOwner(ui.game, cid) : null);
+          refreshHoverInspectorDOM();
+        }
+        return;
+      }
+      if ((ui.hoverCardId || ui.hoverUnitUid) && !target.closest(".pc-right-inspector")) {
+        ui.hoverCardId = null;
+        ui.hoverUnitUid = null;
+        ui.hoverOwnerSide = null;
+        refreshHoverInspectorDOM();
+      }
+    } else if (ui.screen === "dex" && ui.dexTab === "cards") {
+      const rowEl = target.closest(".dex-table-row[data-card-id]");
+      if (rowEl) {
+        const cid = rowEl.dataset.cardId || null;
+        if (cid && ui.hoverCardId !== cid) {
+          ui.hoverCardId = cid;
+          refreshHoverInspectorDOM();
+        }
+      } else if (ui.hoverCardId && !target.closest(".dex-preview-col")) {
+        ui.hoverCardId = null;
+        refreshHoverInspectorDOM();
+      }
+    }
+  });
+  rootEl.addEventListener("pointerleave", () => {
+    if (ui.hoverCardId || ui.hoverUnitUid) {
+      ui.hoverCardId = null;
+      ui.hoverUnitUid = null;
+      ui.hoverOwnerSide = null;
+      refreshHoverInspectorDOM();
     }
   });
   window.addEventListener("keydown", (e) => {
@@ -19111,8 +22980,33 @@
       storyFirstClear: ui.storyFirstClear,
       storyClearedEpisodes: [...ui.storyClearedEpisodes],
       battleSoftGuardSeen: ui.battleSoftGuardSeen,
-      arcadeBest: { ...ui.arcadeBest }
+      arcadeBest: { ...ui.arcadeBest },
+      tutorialDojoCleared: [...ui.tutorialDojoCleared],
+      challengeCleared: [...ui.challengeCleared]
     }),
+    getChallengeState: () => ({
+      cleared: [...ui.challengeCleared],
+      packTab: ui.challengePackTab,
+      runtime: ui.challengeRuntime ? {
+        puzzleId: ui.challengeRuntime.puzzle.id,
+        status: ui.challengeRuntime.status,
+        playerMovesUsed: ui.challengeRuntime.playerMovesUsed,
+        maxPlayerMoves: ui.challengeRuntime.puzzle.maxPlayerMoves,
+        hintsRevealed: ui.challengeRuntime.hintsRevealed,
+        hintActionLabel: ui.challengeRuntime.hintActionLabel
+      } : null
+    }),
+    startChallengeForTest: (puzzleId) => {
+      startChallengePuzzle(puzzleId);
+    },
+    getTutorialDojoState: () => ({
+      cleared: [...ui.tutorialDojoCleared],
+      activeLessonId: ui.activeTutorialLessonId,
+      completed: ui.tutorialLessonCompleted
+    }),
+    startTutorialLessonForTest: (lessonId) => {
+      startTutorialLesson(lessonId);
+    },
     getArcadeState: () => ({
       best: { ...ui.arcadeBest },
       run: ui.arcadeRun,
