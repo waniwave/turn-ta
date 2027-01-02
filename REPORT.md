@@ -1,95 +1,135 @@
-# ターンタ（TURN-TA）オンライン対戦 設定選択＋BO3 実装・検証レポート
+# ターンタ（TURN-TA）グラフィックアップデート＋チュートリアル拡充＋チャレンジモード（詰将棋）実装・検証レポート
 
 更新日: 2027-01-02  
 成果物ディレクトリ: `C:\Users\waniw\turn-ta-build\`  
-対象発注書: `antigravity-brief-online-options.md`
+対象発注書: `antigravity-brief-graphics-update.md`
 
 ---
 
 ## 1. 実装サマリー・制約遵守確認
 
-- **ゲーム本体のルール・カード数値・裁定は無変更**（`src/engine/`・`src/expansions/` は未改変。完全情報の原則を維持）。
-- **ファイル保全**：かずきのファイル削除0件、`assets/audio/bgm-battle.mp3`（783,360 bytes）未改変（`assets/audio` 上書き削除なし）、GitHub push未実施。
-- **ホスト側設定選択（ルーム作成画面）**：CPU対戦と同じ設定をホスト待機画面（`host-waiting`）から直接選択・リアルタイム同期できるように実装。
-  - **カードセット**：実装済み弾のON/OFFトグル（第1弾：基本／第2弾：カレー編／第3弾：格ゲー編）。`EXPANSION_SLOTS`（`implemented: true`）と `getAllExpansions()` から動的に生成するため、将来の追加弾も自動表示される（最低1弾ON必須ガード維持）。
-  - **抽選方式**：競技抽選／完全ランダム
-  - **勝利条件**：3体全滅／2体破壊戦
-  - **対戦形式**：1本勝負（BO1）／**BO3（2本先取）**（`localStorage` 永続化対応）
-  - **ドラフト先手**：ランダム／ホスト先手／ゲスト先手（既存3択を維持）
-- **ゲスト側表示と同意・退出**：
-  - 入室時にホスト設定（カードセット・抽選方式・勝利条件・対戦形式・ドラフト先手）を一覧表示。
-  - **「この設定に同意して準備完了」**（`GUEST_READY` 送信）を押すまで、ホスト側の「対局を開始する」ボタンは無効。
-  - 同意後にホストがいずれかの設定を変更した場合、`configRevision` をインクリメントして双方の同意状態を自動リセットし、ゲストへ「ホストが設定を変更しました。内容を確認して再度同意してください。」と通知。
-  - 設定が合わない場合は **「設定が合わないため退出」** から即退出して対戦選択画面へ戻れる。
-- **バージョン不整合チェック**：
-  - `ONLINE_PROTOCOL_VERSION = 2` と `APP_VERSION`（`v1.8`）およびカードセットIDの存在確認を、`HELLO` / `ROOM_CONFIG` / `MATCH_INIT` / `STATE_SYNC` の全経路で双方向検証。
-  - 不一致時は `VERSION_MISMATCH` を返送して接続を遮断し、双方に明確なエラーを表示して対戦を開始しない。
-- **切断・再接続（`STATE_SYNC` 復帰）**：
-  - `STATE_SYNC` に `OnlineSeriesState`（`seriesId`・`matchFormat`・`gameNumber`・`scores`・`draws`・`game1DraftFirst`・`recordedGameNumber`・`seriesWinner`）を同梱。
-  - 対局中（ドラフト・配置・バトル）およびBO3ゲーム間リザルト待機中の切断から「再接続を試す」で復帰しても、盤面状態・手番・BO3スコア・ゲーム番号を完全に復元する。
+- **ルール・数値・裁定・脚本は無変更**：`src/engine/`、`src/expansions/`、`src/data/story.ts`、`src/data/tutorialEp1.ts` のゲームルール・カード数値・裁定・ストーリー脚本セリフを一切変更せず実装。
+- **ファイル・素材保全**：かずきのファイル削除0件、`assets/audio/bgm-battle.mp3`（783,360 bytes / `2026/12/27 14:18:21`）無改変、既存カード／イベントイラスト絵柄の差し替えなし（配置・サイズ調整のみ）。GitHub push 未実施。
+- **デザイン基盤の維持と可読性向上**：
+  - 6色パレット（`#171a2e` / `#efe6d0` / `#e2553f` / `#6cc8bd` / `#f2b648` / `#4a4e69`）および夜・宿・和の「真面目な器×バカな中身」を維持。
+  - `Dela Gothic One`（大見出し・ハンコ・章題）と `Zen Kaku Gothic New`（本文・中見出し・効果全文・セリフ）の役割分担を見直し、PC画面での可読性（本文14–15px、ストーリーセリフ19px、行間1.55–1.82、コントラスト）を大幅に引き上げ。
 
 ---
 
-## 2. BO3 進行仕様（先後入れ替え・引き分け時の表示方針）
+## 2. PC前提の画面構造作り変え（主な変更点）
 
-### 2-1. 先手後手の入れ替え方針
-- シリーズ開始時（第1戦開始時）にホスト設定 `draftFirstPref`（`host` / `guest` / `random`）から **第1戦のドラフト先手 `game1DraftFirst`**（`'A'`=ホスト または `'B'`=ゲスト）を確定し、`OnlineSeriesState.game1DraftFirst` としてホスト・ゲスト間で共有する。
-- 第 $N$ 戦（$N = 1, 2, 3, \dots$）のドラフト先手とバトル先攻は以下の純粋関数で一意に決定する（`src/net/onlineSeries.ts`）：
-  - **奇数戦（第1戦・第3戦・第5戦…）**：ドラフト先手 = `game1DraftFirst` ／ バトル先攻 = 相手側
-  - **偶数戦（第2戦・第4戦・第6戦…）**：ドラフト先手 = `otherSide(game1DraftFirst)` ／ バトル先攻 = `game1DraftFirst`
-- 各ゲームは毎回新規シードで通常通りドラフト→初期配置→バトルを実施する。
-- 引き分けが発生した場合もゲーム番号 $N$ をインクリメントするため、次戦の先手後手も通常通り交互に入れ替わる。
+### 2-1. 対戦画面（バトル／初期配置）：PC 3カラム常設レイアウト
+- **左カラム（常設・両軍番付パネル）**：`src/ui/pcPanels.ts`（`renderPermanentSideBanzuke`）
+  - 敵軍・自軍それぞれのピック済み札、ライブHPバー、状態異常バッジ（溜め／封じ／縛／無力／変身／調合可／連繋標的）、**連繋マーク状態**、**控えカード（自手番時はワンクリックで出撃モードへ）**を常時表示。
+  - 中央に**侵食ゲージパネル**（現在段階・残り巡数・12R/14R/16R/18R目盛り・次段階範囲アイコン）を常設。
+- **中央カラム（盤面拡大・操作バー分離）**：
+  - 3×5盤面を中央に大きく配置。既存のダメージ予測バッジ・脅威範囲オーバーレイ・連繋プレッシャー線・侵食透かしを維持しつつ拡大表示。
+  - 駒選択時の「移動／技」切替ドック（`.piece-action-dock`）を盤面直下へドッキング配置し、隣接マスへのクリック干渉を完全に解消。
+- **右カラム（常設・札詳細パネル＋対局ログ）**：`src/ui/pcPanels.ts`（`renderPermanentInspectorPanel`）
+  - **ホバー／選択で即時更新**（盤面・番付・控え・ドラフト札にマウスを合わせると、盤面選択やアニメーションを壊さずに右パネルだけを即時更新）。
+  - カード絵・札名・収録弾・区分・ライブHPバー・状態・**効果全文**に加え、**移動範囲図（`renderMoveDiagramLargeSVG`）**と**技の射程図（`renderCardRangePreviewSVG`）**を横並びで常時表示。
+  - 下段に直近の行動履歴ログ（最新順・スクロール可）を常設。
 
-### 2-2. スコア表示・シリーズ決着・再戦
-- **対戦画面ヘッダー**：BO3対局中（ドラフト／配置／バトル／決着）は常に自分視点のスコアバッジ（例：`BO3 第2戦 1-0`、引き分け発生時は `BO3 第3戦 1-0 引1`）を表示。対局メニューモーダル内にもBO3進行状況を表示。
-- **結果画面（ゲーム終了時・シリーズ決着時）**：
-  - 自分視点のスコアボード（勝星ドット2個＋スコア数値＋次戦のドラフト先手予告）を表示。
-  - 未決着時（両者とも2勝未満）はゲストが「第N+1戦の準備完了」（`NEXT_GAME_READY`）を通知でき、ホストが「次のゲームへ（第N+1戦を開始）」で次ゲームへ移行。
-  - いずれかが2勝に到達するとシリーズ決着画面（「シリーズ勝利！」「シリーズ敗北」）を表示し、ホストの「同一設定でもう一度BO3（再戦）」／ゲストの「再戦をリクエスト」から**同一ルーム・同一設定のまま新BO3シリーズ（第1戦・0-0）を開始**できる。
+### 2-2. ドラフト画面：PC 2カラム大判プール
+- 共有プール9枚を大きく3×3配置し、各札の**効果全文（省略なし）**と**移動範囲図＋移動ラベル**をその場で読めるように再設計。
+- 相手ピック済みの**太い朱枠＋「相手」ハンコ**、自分ピック済みの青緑枠＋「自分」ハンコを維持。
+- 右常設パネルにホバー／選択札の移動範囲図・射程図・効果全文・獲得決定ボタン・ログを配置。
 
-### 2-3. 引き分けが続いた場合の表示方針（上限なし）
-- 引き分けのゲームは `scores.A` / `scores.B` を加算せず、`draws` のみ加算し、無限ループ防止の上限は設けずに次ゲームへ進む（先手入れ替えは通常通り）。
-- **1回以上の引き分けがある場合**：
-  - ヘッダーバッジに `引{draws}` を併記（例：`BO3 第3戦 0-0 引2`）。
-  - リザルト画面サブタイトルで「引き分けは勝ち数に数えません（現在 0-0（引分2））。先後を入れ替えて第3戦へ。」と案内。
-  - BO3スコアボード内に `引き分け：{draws}戦（勝数加算なし）` を表示。
-- **2回以上の引き分け（連続・複数引き分け）が続いている場合**：
-  - スコアボード内の引き分け表示を `引き分け：{draws}戦（勝数加算なし・2本先取まで上限なしで継続）` に拡張し、ゲーム番号（第4戦・第5戦…）が増える理由と「上限なく2本先取まで継続する」仕様をプレイヤーへ明示する。
-
----
-
-## 3. 変更・追加ファイル一覧
-
-| ファイル | 内容 |
-|---|---|
-| `src/types.ts` | `OnlineMatchFormat = 'bo1' \| 'bo3'` を追加 |
-| `src/storage/settings.ts` | `PersistedSettings` に `onlineMatchFormat` を追加・読込／保存対応 |
-| `src/net/onlineSeries.ts` | 新規作成。`ONLINE_PROTOCOL_VERSION = 2`、設定正規化、バージョン／拡張セット互換性検証、BO3シリーズ状態管理（先後交互決定・冪等な勝敗/引分記録・視点別スコア整形）を純粋関数として実装 |
-| `src/net/peerClient.ts` | `OnlineMessage` に `version` / `protocolVersion` / `configRevision` / `series`、`GUEST_READY` / `NEXT_GAME_READY` / `VERSION_MISMATCH` を追加。不整合クライアント遮断用の `closeActiveConnection()` を追加 |
-| `src/main.ts` | ホスト側設定UI（カードセット動的ON/OFF・抽選・勝利条件・BO1/BO3・先手）、ゲスト側設定確認＆同意/退出UI、設定変更時の同意自動リセット、バージョン不整合エラー遮断、BO3ゲーム間進行・シリーズ決着・同一設定再戦・`STATE_SYNC` BO3復帰を実装 |
-| `styles.css` | ホスト設定パネル、動的カードセットチップ、ゲスト同意通知、ヘッダーBO3スコアピル、結果画面BO3スコアボード、iPhone SE（375×667）向けゼロスクロール調整を追加 |
-| `tests/online.test.ts` | 新規作成。設定正規化、バージョン／プロトコル／未知弾不整合拒否、BO3先後交互、2-0/2-1決着、冪等性、連続引き分け、BO1決着、クローン検証のユニットテストを追加 |
-| `scripts/verify-online-options.mjs` | 新規作成。実機2タブPeerJS P2Pによるホスト設定ライブ同期・同意リセット・不一致退出・バージョン不整合遮断・BO3完走・途中切断`STATE_SYNC`復帰・同一ルーム再戦のE2E検証スクリプト |
-| `dist/app.js` / `dist/sim.js` / `dist/sim-worker.js` | `npm run build` により再ビルド |
+### 2-3. タイトル／対戦選択／札一覧／設定／ストーリー選択・会話／アーケード
+- **タイトル画面**：PC横長2カラム構成（左：ロゴ＋キャッチコピー＋裏返せる3駒ショーケース＋音量／バージョン、右：木札メニューに**チュートリアル道場**・**チャレンジ（詰将棋）**を新設）。
+- **札一覧（カード比較テーブル＋常設プレビュー）**：
+  - **名前・収録弾・区分・HP・移動・効果**の全列ソート（昇順／降順）、収録弾・区分・移動タイプ・フリーワード検索フィルタを実装。
+  - 行ホバー／クリックで右側の常設詳細パネルに拡大アート・移動範囲図・射程図を即時表示。用語解説タブはPC 2カラムグリッド化。
+- **対戦選択・設定・ストーリー選択**：横長PCグリッドへ再構成。ストーリー選択からチュートリアル道場への導線も配置。
+- **ストーリー会話**：イベント画表示枠を最大860px幅・最大54vhまで大幅拡大し、セリフ欄を19px・行間1.82の高可読性レイアウトへ刷新（キーボード `Enter`/`Space` 送り対応維持）。
+- **アーケード記録カード**：既存の1200×630 PNG生成（`generateArcadeRecordPng`）を維持・検証済み。
+- **モバイルフォールバック（`< 1024px`）**：縦積みスクロール可能なフォールバックを維持し、390×844でも操作可能であることを確認。
 
 ---
 
-## 4. 検証結果
+## 3. チュートリアル拡充（チュートリアル道場・全8課）
 
-### 4-1. ビルド・ユニットテスト
-- **ビルド**：`npm run build` 成功（`dist/app.js`, `dist/sim-worker.js`, `dist/sim.js`）。
-- **全ユニットテスト**：`node --test tests/engine.test.ts tests/online.test.ts tests/cpu-algorithms.test.ts tests/big-match.test.ts tests/sim-gui.test.ts` → **62 / 62 PASS**（失敗 0）。
+- 新規ファイル：`src/data/tutorialDojo.ts`
+- 既存のストーリー第1話固定チュートリアル（脚本無変更）はそのまま維持し、新たにルール要素別の短編インタラクティブ講座 **「チュートリアル道場」全8課** を実装：
+  1. **第1課：ドラフトの極意**（要注意札に対する対策札ピック）
+  2. **第2課：初期配置と完全公開の控え**（3体から2体配置・残り1体は控え）
+  3. **第3課：控え出撃のタイミング**（盤面全滅敗北の回避と反撃）
+  4. **第4課：侵食ペナルティと押し出し**（第12巡・押し出しによる侵食決着）
+  5. **第5課：要注意と対策札の切り札**（相当老のHP6以上特効→追撃の順）
+  6. **第6課：調合とカレー変身（第2弾）**（ターメリック隣接全回復変身→隣接3ダメ）
+  7. **第7課：連繋マークと追撃（第3弾）**（別ユニットへのマーク付与→別味方4ダメ連繋）
+  8. **第8課：特殊勝利（佐々木強さ議論スレ）**（中央列カウント3達成）
+- 各課とも短編（1〜2手）・ヒント表示・やり直し・**いつでもスキップ可能**。修得進捗は `localStorage`（`tutorialDojoCleared`）に永続化。
 
-### 4-2. 実機2タブ PeerJS P2P E2E 検証（`node scripts/verify-online-options.mjs`）
-- **ホスト設定UIゼロスクロール確認**：`390×844` / `375×667` / `1280×800` 全解像度でスクロールなし（`scrollHeight <= clientHeight`）。
-- **バージョン不整合検証**：`v1.7 (proto v1)` のゲスト接続をホストが拒否し、双方に `[data-online-version-error="1"]` を表示、ホスト開始ボタン無効化を確認（`screenshots/online-version-mismatch-guest.png`）。
-- **ホスト設定ライブ同期＆ゲスト同意・退出**：
-  - ホストで第1弾＋カレー編＋格ゲー編（54枚）・完全ランダム・2体破壊戦・BO3・ホスト先手へ変更 → ゲスト画面へ即時反映（`screenshots/online-host-options-bo3.png`, `screenshots/online-guest-consent-bo3.png`）。
-  - ゲスト同意前はホスト開始ボタン無効 → 同意後に有効化 → ホストが設定変更すると同意が自動リセットされ通知表示。
-  - 「設定が合わないため退出」で対戦選択画面へ戻れることを確認。
-- **BO3 実機2タブ完走（1-2 決着）**：
-  - 第1戦（`draftFirst=A`）：ホスト勝利 → スコア `1-0`（`screenshots/online-bo3-g1-result-host.png`）
-  - 第2戦（`draftFirst=B` に先後交代）：ヘッダー表示 `BO3 第2戦 1-0` / `0-1` を確認。バトル2手目でゲスト切断を発生させ（`screenshots/online-bo3-disconnect.png`）、「再接続を試す」から `STATE_SYNC` により盤面・手数・`BO3 第2戦 スコア 1-0` を完全復元 → ゲスト勝利で `1-1`。
-  - 第3戦（`draftFirst=A` に再交代）：ヘッダー表示 `BO3 第3戦 1-1` → ゲスト勝利で **Host 1 - 2 Guest（BO3決着）**（`screenshots/online-bo3-series-final-guest.png`）。
-- **同一ルーム・同一設定再戦**：決着画面から再戦開始し、同一ルームコード・同一設定（3弾54枚・2体破壊戦・BO3）のまま新シリーズ第1戦（`0-0`）へ遷移することを確認。
-- **コンソールエラー / ページエラー**：全タブ通じて **0件**。
+---
+
+## 4. チャレンジモード（詰将棋・全110問）
+
+- モジュール構成（弾追加で自動的に問題が増える拡張構造）：
+  - `src/challenges/types.ts`（難易度5段階・問題／パック型定義）
+  - `src/challenges/engine.ts`（`buildChallengeState`・完全探索ミニマックス検証器 `solveChallengePuzzle`・最適防衛AI `chooseChallengeDefenderAction`）
+  - `src/challenges/packs/exp01.ts`：**第1弾 基本セット 50問**（単独50問）
+  - `src/challenges/packs/exp02.ts`：**第2弾 カレー編 30問**（単独20問＋第1〜2弾混合10問）
+  - `src/challenges/packs/exp03.ts`：**第3弾 格ゲー編 30問**（単独20問＋第1〜3弾混合10問）
+  - `src/challenges/registry.ts`（弾パック動的登録レジストリ）
+- **難易度5段階**：`入門` / `初級` / `中級` / `上級` / `達人`（必要自手数1〜3手および紛らわしい手順・罠手で段階付け）。
+- **厳密な探索検証（`tests/challenges.test.ts`）**：
+  - 全110問について、実エンジン（`reduceGame` / `getAllActions`）上で**敵側のあらゆる合法応手に対して指定手数以内の必勝（詰み）が成立すること、かつより短い手数での自明な詰みが存在しないこと**を完全ミニマックス探索で自動証明（全110問PASS）。
+  - プレイ中は別解を含め、指定手数以内に勝利条件を満たした全手順を正解として判定。
+- **プレイ支援機能**：
+  - 2段階ヒント（ヒント1：狙い・カード効果の考え方 ／ ヒント2：現局面からの具体的な次の一手を探索器が提示）。
+  - **1手戻す（Undo）**・**最初からやり直す（Reset）**・クリア解説表示・次問遷移。
+  - クリア印（`済`）を `localStorage`（`challengeCleared`）に永続化、パック／難易度／単独・混合／進捗フィルタを搭載。
+
+---
+
+## 5. 検証結果
+
+### 5-1. ビルド・自動テスト
+- `npm run build`：成功（`dist/app.js` / `dist/sim-worker.js` / `dist/sim.js`）
+- `node --test tests/engine.test.ts tests/online.test.ts tests/cpu-algorithms.test.ts tests/big-match.test.ts tests/sim-gui.test.ts tests/challenges.test.ts`：**全67件 PASS / FAIL 0**
+  - 既存テスト全62件 PASS
+  - 新規チャレンジモード・全110問ミニマックス探索検証・チュートリアル道場8課検証 5件 PASS
+
+### 5-2. Playwright 実機ブラウザ E2E・オンラインBO3検証（`scripts/verify-graphics-update.mjs`）
+- **コンソールエラー／ページエラー：0件**
+- **ドラフト画面**：9枚表示・ホバーによる右常設パネル即時更新（移動範囲図＋射程図）・相手ピック朱枠ハンコを確認。
+- **対戦画面**：3カラム常設（左番付＋侵食ゲージ・中央大盤面＋ダメージ予測・右常設詳細＋ログ）・ホバー即時更新（選択状態非破壊）を確認。
+- **札一覧テーブル**：全54枚表示・HPソート・ホバー詳細プレビューを確認。
+- **チャレンジモード実プレイ**：詰将棋クリア→`localStorage`永続化・2段階ヒント表示を確認。
+- **チュートリアル道場実プレイ**：講座クリア→`localStorage`永続化を確認。
+- **アーケード記録カードPNG出力**：正常生成を確認（`turn-ta-arcade-20270102-0wins.png`・86,600 bytes）。
+- **オンライン対戦（BO3・2タブ完走）**：PeerJS P2P 2タブ間で設定同期・同意・ドラフト・配置・バトル・BO3シリーズ決着まで完走（コンソールエラー0）。
+- **モバイルフォールバック（390×844）**：タイトル→詰将棋選択の正常遷移・操作性を確認。
+
+---
+
+## 6. スクリーンショット一覧（1920×1080 / 1366×768 全24枚）
+
+### 1920×1080
+- タイトル画面：`screenshots/graphics-update/1920x1080-01-title.png`
+- ドラフト画面（ホバー詳細表示）：`screenshots/graphics-update/1920x1080-02-draft.png`
+- 対戦画面（3カラム・ダメージ予測・ホバー詳細）：`screenshots/graphics-update/1920x1080-03-battle.png`
+- 対戦選択画面：`screenshots/graphics-update/1920x1080-04-match-select.png`
+- 札一覧（比較テーブル＋常設詳細）：`screenshots/graphics-update/1920x1080-05-dex-table.png`
+- 設定画面：`screenshots/graphics-update/1920x1080-06-settings.png`
+- ストーリー選択画面：`screenshots/graphics-update/1920x1080-07-story-select.png`
+- ストーリー会話（拡大イベント画＋高可読性セリフ）：`screenshots/graphics-update/1920x1080-08-story-adv.png`
+- チュートリアル道場（全8課一覧）：`screenshots/graphics-update/1920x1080-09-tutorial-dojo-select.png`
+- チュートリアル道場（演習画面）：`screenshots/graphics-update/1920x1080-10-tutorial-dojo-lesson.png`
+- チャレンジモード選択（全110問）：`screenshots/graphics-update/1920x1080-11-challenge-select.png`
+- チャレンジモード対局（2段階ヒント展開）：`screenshots/graphics-update/1920x1080-12-challenge-play-hint.png`
+
+### 1366×768
+- タイトル画面：`screenshots/graphics-update/1366x768-01-title.png`
+- ドラフト画面：`screenshots/graphics-update/1366x768-02-draft.png`
+- 対戦画面：`screenshots/graphics-update/1366x768-03-battle.png`
+- 対戦選択画面：`screenshots/graphics-update/1366x768-04-match-select.png`
+- 札一覧（比較テーブル＋常設詳細）：`screenshots/graphics-update/1366x768-05-dex-table.png`
+- 設定画面：`screenshots/graphics-update/1366x768-06-settings.png`
+- ストーリー選択画面：`screenshots/graphics-update/1366x768-07-story-select.png`
+- ストーリー会話：`screenshots/graphics-update/1366x768-08-story-adv.png`
+- チュートリアル道場（全8課一覧）：`screenshots/graphics-update/1366x768-09-tutorial-dojo-select.png`
+- チュートリアル道場（演習画面）：`screenshots/graphics-update/1366x768-10-tutorial-dojo-lesson.png`
+- チャレンジモード選択：`screenshots/graphics-update/1366x768-11-challenge-select.png`
+- チャレンジモード対局（ヒント展開）：`screenshots/graphics-update/1366x768-12-challenge-play-hint.png`
