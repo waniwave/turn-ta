@@ -863,6 +863,10 @@ function startArcadeStageMatch(): void {
   ui.arcadeActiveMatchStage = cfg;
   ui.arcadeMatchRecorded = false;
   ui.activeStoryEpisodeId = null;
+  ui.challengeRuntime = null;
+  ui.activeTutorialLessonId = null;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
   ui.tutorialLines = [];
   ui.tutorialLineIndex = 0;
   ui.tutorialActionHint = null;
@@ -953,7 +957,13 @@ async function triggerArcadeImageSave(preferDownload = false): Promise<void> {
 }
 
 function localSide(): Side {
-  return ui.online.active ? ui.online.localSide : 'A';
+  if (ui.online.active) return ui.online.localSide;
+  if (ui.game.mode === 'hotseat') {
+    if (ui.game.phase === 'draft') return ui.game.pickTurn;
+    if (ui.game.phase === 'place') return ui.game.placeTurn ?? 'A';
+    if (ui.game.phase === 'battle') return ui.game.turnSide;
+  }
+  return 'A';
 }
 
 function remoteSide(): Side {
@@ -968,6 +978,9 @@ function opponentShortLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'ゲスト' : 'ホスト';
   }
+  if (ui.game.mode === 'hotseat') {
+    return localSide() === 'A' ? '2P' : '1P';
+  }
   if (isChallengeMode()) return '詰将棋';
   if (isTutorialDojoMode()) return '稽古相手';
   if (isArcadeMode() && ui.arcadeActiveMatchStage) {
@@ -980,6 +993,9 @@ function opponentShortLabel(): string {
 function opponentFullLabel(): string {
   if (ui.online.active) {
     return ui.online.role === 'host' ? 'フレンド（ゲスト）' : 'フレンド（ホスト）';
+  }
+  if (ui.game.mode === 'hotseat') {
+    return localSide() === 'A' ? '2P（後手側）' : '1P（先手側）';
   }
   if (isChallengeMode()) return '詰将棋（防衛CPU）';
   if (isTutorialDojoMode()) return '道場稽古相手';
@@ -2096,6 +2112,10 @@ function startStoryBattle(epId: number): void {
   ui.arcadeActiveMatchStage = null;
   ui.arcadeMatchRecorded = false;
   ui.activeStoryEpisodeId = ep.id;
+  ui.challengeRuntime = null;
+  ui.activeTutorialLessonId = null;
+  ui.tutorialLessonCompleted = false;
+  ui.tutorialLessonHintShown = false;
   ui.storyArcTab = ep.arc;
   ui.screen = 'game';
   ui.tutorialLines = [];
@@ -2383,8 +2403,14 @@ function dispatch(
 
   const me = localSide();
 
-  // When transitioning into placement phase, prepare player's staging slots
-  if (prevPhase === 'draft' && next.phase === 'place') {
+  // When transitioning into placement phase (or switching hotseat placer), prepare player's staging slots
+  if (
+    (prevPhase === 'draft' && next.phase === 'place') ||
+    (prevPhase === 'place' &&
+      next.phase === 'place' &&
+      prevState.placeTurn !== next.placeTurn &&
+      next.mode === 'hotseat')
+  ) {
     ui.placeSlots = [null, null, null];
     ui.placeSelectedCardId = next.picks[me][0] ?? null;
     ui.inspectedCardId = next.picks[me][0] ?? null;
@@ -5569,14 +5595,23 @@ function renderBoard(st: GameState): string {
       : null;
 
   const deployCells = new Set<string>();
+  const deployBlockedCells = new Set<string>();
   if (ui.deployMode && st.phase === 'battle' && st.turnSide === me && st.reserve[me]) {
     if (isFixedTut) {
       if (tutBattleGuide && tutBattleGuide.step.kind === 'DEPLOY') {
         deployCells.add(`${tutBattleGuide.step.targetX},${tutBattleGuide.step.targetY}`);
       }
     } else {
-      for (const d of getDeployDestinations(st, me)) {
-        deployCells.add(`${d.x},${d.y}`);
+      const dests = getDeployDestinations(st, me);
+      if (dests.length > 0) {
+        for (const d of dests) {
+          deployCells.add(`${d.x},${d.y}`);
+        }
+      } else {
+        const by = backRow(me);
+        for (let bx = 0; bx < BOARD_W; bx++) {
+          deployBlockedCells.add(`${bx},${by}`);
+        }
       }
     }
   }
@@ -5773,6 +5808,8 @@ function renderBoard(st: GameState): string {
           if (isTutTargetBattleCell) classes.push('tut-target-cell');
           cellAction = `data-cell-deploy="${key}"`;
           targetTagHtml = `<span class="cell-target-tag is-deploy">出撃</span>`;
+        } else if (deployBlockedCells.has(key)) {
+          classes.push('hl-deploy-blocked');
         } else if (hl.moveCells.has(key)) {
           classes.push('hl-move');
           if (isInOwnRange) {
@@ -6322,8 +6359,8 @@ function renderActionDeck(st: GameState): string {
       const deployDests = getDeployDestinations(st, me);
       const hintHtml =
         deployDests.length > 0
-          ? `<span class="deck-hint is-deploy">青緑マスをタップで「${escapeHtml(resCard.name)}」を出撃（1手番消費・出撃ターン行動不可）</span>`
-          : `<span class="deck-hint is-warn">自陣最後列がすべて埋まっているため出撃不可</span>`;
+          ? `<span class="deck-hint is-deploy">青緑に光る自陣最後列マス（空き${deployDests.length}）をクリックで「${escapeHtml(resCard.name)}」を出撃（1手番消費・出撃ターン行動不可）</span>`
+          : `<span class="deck-hint is-warn">出撃不可：自陣最後列3マスがすべて埋まっています（駒を動かして空きマスを作ってください）</span>`;
       return `
         <div class="action-deck">
           ${hintHtml}
@@ -6341,7 +6378,7 @@ function renderActionDeck(st: GameState): string {
       const guide = getTutorialPlayerBattleGuide(st);
       const guideText = guide
         ? guide.step.kind === 'DEPLOY'
-          ? '下の光る自控え『レオンの弾丸』をタップして右端(C5)へ出撃'
+          ? '光る自控え『レオンの弾丸』をクリックして右端(C5)へ出撃'
           : !u
             ? `光る駒（${getCard(guide.step.cardId).name}）をタップしてください`
             : guide.step.kind === 'MOVE'
@@ -6355,9 +6392,13 @@ function renderActionDeck(st: GameState): string {
 
     if (!u) {
       const hasRes = Boolean(st.reserve[me]);
-      buttons.push(
-        `<span class="deck-hint">${hasRes ? '盤面の駒をタップで移動・発動／下の控え枠で出撃' : '自軍の駒をタップで移動・発動（敵の駒で効果確認）'}</span>`,
-      );
+      const deployCount = hasRes ? getDeployDestinations(st, me).length : 0;
+      const idleHint = !hasRes
+        ? '自軍の駒をクリックで移動・発動（敵の駒で効果確認）'
+        : deployCount > 0
+          ? `盤面の駒をクリックで移動・発動／左の自軍番付（控え）で出撃（最後列空き${deployCount}マス）`
+          : '盤面の駒をクリックで移動・発動（控えは最後列満員のため出撃不可）';
+      buttons.push(`<span class="deck-hint">${idleHint}</span>`);
     } else if (!hl.canActivate) {
       buttons.push(
         `<span class="deck-hint is-warn">${escapeHtml(hl.activeDisabledReason || '発動不可')}</span>`,
@@ -9178,20 +9219,51 @@ function render(): void {
     return;
   }
 
+  const tutGuideForBanzuke = isFixedTut ? getTutorialPlayerBattleGuide(st) : null;
+  const tutReadingForBanzuke = isFixedTut && isTutorialReadingDialogue();
   const canDeploySelf =
     st.phase === 'battle' &&
     st.turnSide === me &&
     st.reserve[me] !== null &&
     (!isChallengeMode() || ui.challengeRuntime?.status === 'playing') &&
     (!isTutorialDojoMode() || !ui.tutorialLessonCompleted) &&
-    !isTutorialReadingDialogue();
+    (!isFixedTut || (!tutReadingForBanzuke && tutGuideForBanzuke?.step.kind === 'DEPLOY'));
+
+  const deployBlockedReason =
+    isFixedTut && st.phase === 'battle' && st.turnSide === me && !canDeploySelf
+      ? tutReadingForBanzuke
+        ? '会話を確認中'
+        : '案内手順を優先'
+      : (isChallengeMode() && ui.challengeRuntime?.status !== 'playing') ||
+          (isTutorialDojoMode() && ui.tutorialLessonCompleted)
+        ? '対局終了'
+        : null;
+
+  const tutReserveTarget = Boolean(
+    isFixedTut &&
+      st.phase === 'battle' &&
+      st.turnSide === 'A' &&
+      !tutReadingForBanzuke &&
+      tutGuideForBanzuke?.step.kind === 'DEPLOY' &&
+      !ui.deployMode,
+  );
+  const tutReserveMasked = Boolean(
+    isFixedTut &&
+      st.phase === 'battle' &&
+      st.turnSide === 'A' &&
+      (tutReadingForBanzuke || (tutGuideForBanzuke && tutGuideForBanzuke.step.kind !== 'DEPLOY')),
+  );
 
   const banzukeOpts = {
     localSide: me,
+    selfLabel: st.mode === 'hotseat' ? (me === 'A' ? '1P' : '2P') : 'あなた',
     opponentLabel: opponentShortLabel(),
     selectedUnitUid: ui.selectedUnitUid,
     deployMode: ui.deployMode,
     canDeploySelf,
+    deployBlockedReason,
+    tutReserveTarget,
+    tutReserveMasked,
   };
 
   const leftBanzukeHtml = `
@@ -10124,8 +10196,9 @@ rootEl.addEventListener('click', (e) => {
       return;
     }
     if (act === 'inspect-reserve') {
-      const cid = actionEl.dataset.cardId || null;
-      const rSide: Side = actionEl.dataset.side === 'B' ? 'B' : 'A';
+      const cid = actionEl.dataset.cardId || actionEl.dataset.hoverCard || null;
+      const rawSide = actionEl.dataset.side || actionEl.dataset.reserveSide;
+      const rSide: Side = rawSide === 'B' ? 'B' : 'A';
       if (cid) {
         const alreadyInspected = ui.inspectedReserveSide === rSide && ui.inspectedCardId === cid;
         ui.selectedUnitUid = null;
@@ -10134,6 +10207,9 @@ rootEl.addEventListener('click', (e) => {
         ui.inspectedUnitUid = null;
         ui.inspectedCardId = cid;
         ui.inspectedReserveSide = rSide;
+        ui.hoverCardId = null;
+        ui.hoverUnitUid = null;
+        ui.hoverOwnerSide = null;
         ui.animEvents = [];
         sfx.playWoodClack(560, 0.1);
         if (alreadyInspected) {
@@ -10145,7 +10221,13 @@ rootEl.addEventListener('click', (e) => {
       }
       return;
     }
-    if (act === 'tap-own-reserve') {
+    if (act === 'tap-own-reserve' || act === 'toggle-deploy') {
+      if (
+        (isChallengeMode() && ui.challengeRuntime?.status !== 'playing') ||
+        (isTutorialDojoMode() && ui.tutorialLessonCompleted)
+      ) {
+        return;
+      }
       if (isEp1TutorialActive()) {
         if (isTutorialReadingDialogue()) {
           advanceTutorialDialogue();
@@ -10155,7 +10237,8 @@ rootEl.addEventListener('click', (e) => {
         if (!guide || guide.step.kind !== 'DEPLOY') return;
       }
       const me = localSide();
-      const cid = actionEl.dataset.cardId || null;
+      const cid =
+        actionEl.dataset.cardId || actionEl.dataset.hoverCard || ui.game.reserve[me] || null;
       if (cid) {
         clearTransientAnimations();
         ui.animEvents = [];
@@ -10163,11 +10246,15 @@ rootEl.addEventListener('click', (e) => {
         ui.inspectedUnitUid = null;
         ui.inspectedCardId = cid;
         ui.inspectedReserveSide = me;
+        ui.hoverCardId = null;
+        ui.hoverUnitUid = null;
+        ui.hoverOwnerSide = null;
         if (ui.game.phase === 'battle' && ui.game.turnSide === me && ui.game.reserve[me] === cid) {
           ui.selectedUnitUid = null;
           ui.nekoRushDest = null;
           ui.deployMode = !ui.deployMode;
-          sfx.playWoodClack(ui.deployMode ? 600 : 480, 0.14);
+          const hasDests = getDeployDestinations(ui.game, me).length > 0;
+          sfx.playWoodClack(hasDests ? (ui.deployMode ? 600 : 480) : 340, 0.14);
         } else {
           ui.deployMode = false;
           sfx.playWoodClack(540, 0.1);
@@ -10540,6 +10627,16 @@ rootEl.addEventListener('keydown', (e) => {
     e.preventDefault();
     const input = el as HTMLInputElement;
     void connectGuestToRoom(input.value);
+    return;
+  }
+  if (
+    (e.key === 'Enter' || e.key === ' ') &&
+    el &&
+    el.getAttribute('role') === 'button' &&
+    el.dataset.action
+  ) {
+    e.preventDefault();
+    el.click();
   }
 });
 
@@ -10606,9 +10703,16 @@ rootEl.addEventListener('pointerleave', () => {
   }
 });
 
-// Keyboard advance for PC users in story dialogue screen & Ep1 tutorial dialogue
+// Keyboard advance for PC users in story dialogue screen & Ep1 tutorial dialogue, plus Escape to cancel deploy
 window.addEventListener('keydown', (e) => {
   if (ui.modal !== null) return;
+  if (e.key === 'Escape' && ui.screen === 'game' && ui.deployMode) {
+    e.preventDefault();
+    ui.deployMode = false;
+    sfx.playWoodClack(460, 0.1);
+    render();
+    return;
+  }
   if (e.key === 'Enter' || e.key === ' ') {
     if (ui.screen === 'story-adv') {
       e.preventDefault();
