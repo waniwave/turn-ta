@@ -10986,8 +10986,33 @@ html, body {
   border-color: var(--accent-teal);
 }
 
+.pc-bz-card.is-can-deploy {
+  border-style: solid;
+  border-color: var(--accent-teal);
+  box-shadow: 0 0 0 1px rgba(108, 200, 189, 0.5), 0 2px 8px rgba(108, 200, 189, 0.25);
+}
+
 .pc-bz-card.is-deploy-active {
-  box-shadow: 0 0 0 2.5px var(--accent-teal), 0 0 12px rgba(108, 200, 189, 0.55);
+  border-style: solid;
+  border-color: var(--accent-teal);
+  box-shadow: 0 0 0 2.5px var(--accent-teal), 0 0 14px rgba(108, 200, 189, 0.65);
+  animation: reserveDeployPulse 1.1s ease-in-out infinite;
+}
+
+.pc-bz-card.is-deploy-blocked {
+  border-style: dashed;
+  border-color: var(--accent-vermilion);
+}
+
+.pc-bz-card.tut-target-reserve {
+  outline: 3px solid var(--accent-amber) !important;
+  outline-offset: 1px;
+  box-shadow: 0 0 14px rgba(242, 182, 72, 0.9) !important;
+  animation: tutPulseGlow 1.05s ease-in-out infinite;
+}
+
+.pc-bz-card.tut-masked {
+  opacity: 0.42;
 }
 
 .pc-bz-card.is-selected {
@@ -11099,7 +11124,8 @@ html, body {
 .pc-bz-tag.is-curry,
 .pc-bz-tag.is-chougou { background: var(--accent-amber); color: var(--bg-night); }
 .pc-bz-tag.is-marked,
-.pc-bz-tag.is-sasaki { background: var(--accent-vermilion); color: var(--surface-wood); }
+.pc-bz-tag.is-sasaki,
+.pc-bz-tag.is-danger-warn { background: var(--accent-vermilion); color: var(--surface-wood); }
 
 .pc-bz-deploy-cta {
   font-size: 11px;
@@ -11108,6 +11134,30 @@ html, body {
   background: var(--accent-amber);
   padding: 1px 7px;
   border-radius: 3px;
+}
+
+.pc-bz-deploy-cta.is-deploying {
+  background: var(--bg-night);
+  color: var(--accent-teal);
+  border: 1px solid var(--accent-teal);
+}
+
+.pc-bz-deploy-cta.is-blocked {
+  background: var(--bg-night);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-vermilion);
+}
+
+.pc-bz-deploy-cta.is-waiting {
+  background: rgba(74, 78, 105, 0.22);
+  color: var(--ink-muted);
+  border: 1px solid rgba(74, 78, 105, 0.45);
+}
+
+.pc-bz-card.is-threat .pc-bz-deploy-cta.is-waiting {
+  background: rgba(23, 26, 46, 0.45);
+  color: var(--surface-wood);
+  border-color: rgba(239, 230, 208, 0.4);
 }
 
 .pc-bz-empty {
@@ -11208,6 +11258,41 @@ html, body {
 .pc-center-action-deck .deck-hint {
   font-size: 13px;
   line-height: 1.4;
+  color: var(--surface-wood);
+}
+
+.pc-center-action-deck .deck-hint.is-deploy {
+  color: var(--accent-teal);
+}
+
+.pc-center-action-deck .deck-hint.is-warn {
+  color: var(--accent-amber);
+}
+
+.pc-center-action-deck .deck-hint.is-active {
+  color: #ff9c8a;
+}
+
+/* Distinct deploy cell visibility on PC (including over erosion) and blocked back-row indicator */
+.pc-board-center .cell.hl-deploy::after {
+  background: rgba(108, 200, 189, 0.48);
+  box-shadow: inset 0 0 0 3.5px var(--accent-teal), inset 0 0 18px rgba(108, 200, 189, 0.68);
+}
+
+.pc-board-center .cell-target-tag.is-deploy {
+  font-size: 13px;
+  padding: 2px 8px;
+  box-shadow: 0 2px 6px rgba(23, 26, 46, 0.45);
+}
+
+.cell.hl-deploy-blocked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgba(226, 85, 63, 0.16);
+  box-shadow: inset 0 0 0 2.5px var(--accent-vermilion);
 }
 
 /* Right Permanent Card Detail Inspector + Action Log Column */
